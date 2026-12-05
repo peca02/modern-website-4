@@ -507,7 +507,7 @@ The site's goal in one line (§2.5). Then 3 to 6 checkable claims for this site 
 
 <past_site_examples>
 
-These are solutions from three past sites, so Claude Code can see what worked and how far it was worked out. None is a default: none is a recommendation or a prohibition. This site's decisions are in §3 and in docs/ART_DIRECTION.md and come first; an example is used only where it fits them. It may be changed or combined with another, and something entirely different, which none of these sites had, is equally allowed. The blocks below are the ones that touch this site's decisions, plus the options for the open choices in §3.6.
+These are solutions from three past sites, so Claude Code can see what worked and how far it was worked out. None is a default: none is a recommendation or a prohibition. This site's decisions are in §3 and in docs/ART_DIRECTION.md and come first; an example is used only where it fits them. It may be changed or combined with another, and something entirely different, which none of these sites had, is equally allowed. The blocks below are the ones that help carry out this site's decisions, plus the options for the open choices in §3.6.
 
 ### 13.1 The sites the examples refer to
 
@@ -533,10 +533,6 @@ These are solutions from three past sites, so Claude Code can see what worked an
 - Camera moves for the story (turning and moving, to show the object from another angle) were the direction's job, independent of the layout per screen shape (see §13.6).
 - On M&V the scroll-bound folds were pure functions of the position in the story, on stepped tracks (a steep part, then a plateau), with no tweens that depend on history. Even the trace a fold left after unfolding was computed from the direction file, not from history.
 
-### 13.5 Post-processing on a dark page
-
-- SKEIN: bloom, chromatic aberration, grain, vignette and tone mapping, switched off on weaker devices.
-
 ### 13.6 Subject and text layout
 
 - Composition: on a wide screen the subject on one side and the text in a side column; on a portrait screen the subject above or below the text. That is one of the possible compositions.
@@ -549,17 +545,6 @@ These are solutions from three past sites, so Claude Code can see what worked an
 
 - A contrast halo or a soft shadow behind the text: on a dark page a dark shadow, on a light page a light halo.
 - M&V: a halo in the page colour only behind body text, as insurance; headings had no halo (on the white sheet it smeared), so they could cross over the sheet.
-
-### 13.8 Grid, variants and typography classes
-
-- Grid: 4 columns on phones, 12 from tablets up.
-- Tailwind variants: wide: (landscape aspect ratio), scene-live:, scripting:, fine: (precise pointer), in-data-pinned:, in-data-loaded:.
-- Typography classes: type-hero, type-display, type-title, type-micro.
-
-### 13.9 Motion language
-
-- Named curves and two or three durations, the same everywhere.
-- M&V: the curves crease (fast start, hard end), spring (hard end with a small overshoot) and flat (linear, for values tied to scroll).
 
 ### 13.10 Pinned chapters
 
@@ -597,10 +582,6 @@ These are solutions from three past sites, so Claude Code can see what worked an
 - Labels, list rows or markers stood next to points of the scene, through the anchors in the store (TARN: a list whose rows stood next to droplets).
 - The same model on the CPU and the GPU: one file without three imports that JavaScript uses and that generates GLSL constants from the same numbers, so DOM labels could follow 3D points.
 - M&V: three paper tags stood next to the crown, the foot and the opening of the vault and read the same vertices the CPU computed (see §13.2).
-
-### 13.17 Cursor as a detail from the theme
-
-- M&V: a small folded corner that unfolded over interactive elements, on its own small fixed layer, only for precise pointers.
 
 ### 13.18 Ambient sound
 
