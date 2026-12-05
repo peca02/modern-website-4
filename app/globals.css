@@ -1,1 +1,133 @@
 @import "tailwindcss";
+
+/* Hex values match lib/palette.ts; scripts/check-palette.mjs (part of npm run lint) fails when they differ. */
+@theme {
+  --color-*: initial;
+  --color-sea-fog: #D3DBDD;
+  --color-chart-ink: #15283A;
+  --color-granite: #6F7779;
+  --color-night-water: #0D2233;
+  --color-lamp: #F2E6CC;
+  --color-light: #CC3478;
+  /* Written every frame by the scroll driver from the time of day; sea-fog before it runs and without JS. */
+  --color-page: var(--color-sea-fog);
+
+  --font-*: initial;
+  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --default-font-family: var(--font-serif);
+
+  --font-weight-*: initial;
+  --font-weight-light: 300;
+  --font-weight-title: 340;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+
+  --text-*: initial;
+  --text-display: clamp(2.75rem, 2.08rem + 2.85vw, 5.5rem);
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.015em;
+  --text-title: clamp(1.5rem, 1.32rem + 0.78vw, 2.25rem);
+  --text-title--line-height: 1.2;
+  --text-title--letter-spacing: -0.005em;
+  --text-body: clamp(1.0625rem, 1.02rem + 0.19vw, 1.25rem);
+  --text-body--line-height: 1.55;
+  --text-body--letter-spacing: 0em;
+  --text-log: clamp(1.0625rem, 1.02rem + 0.19vw, 1.25rem);
+  --text-log--line-height: 1.5;
+  --text-log--letter-spacing: 0em;
+  --text-reading: clamp(0.9375rem, 0.906rem + 0.13vw, 1.0625rem);
+  --text-reading--line-height: 1.4;
+  --text-reading--letter-spacing: 0.01em;
+  --text-ui: clamp(0.875rem, 0.845rem + 0.13vw, 1rem);
+  --text-ui--line-height: 1.25;
+  --text-ui--letter-spacing: 0.02em;
+
+  --container-measure: 26em;
+
+  --spacing-margin: clamp(1.25rem, 0.5rem + 3.2vw, 4rem);
+  --spacing-gutter: clamp(1rem, 0.75rem + 1vw, 2rem);
+
+  /* Motion language: lib/gsap.ts reads these, so curves and durations live only here. */
+  --ease-*: initial;
+  --ease-set: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-lift: cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-flash: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-flat: linear;
+  --transition-duration-beat: 180ms;
+  --transition-duration-set: 900ms;
+  --transition-duration-tide: 2400ms;
+}
+
+@custom-variant wide (@media (min-aspect-ratio: 1 / 1));
+@custom-variant fine (@media (hover: hover) and (pointer: fine));
+@custom-variant scripting (@media (scripting: enabled));
+@custom-variant scene-live (&:where([data-scene="ready"], [data-scene="ready"] *));
+@custom-variant night (&:where([data-night], [data-night] *));
+@custom-variant in-data-pinned (&:where([data-pinned] *));
+
+@utility type-display {
+  font-family: var(--font-serif);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  letter-spacing: var(--text-display--letter-spacing);
+  font-weight: var(--font-weight-light);
+  font-style: normal;
+}
+
+@utility type-title {
+  font-family: var(--font-serif);
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  letter-spacing: var(--text-title--letter-spacing);
+  font-weight: var(--font-weight-title);
+  font-style: normal;
+}
+
+@utility type-body {
+  font-family: var(--font-serif);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  letter-spacing: var(--text-body--letter-spacing);
+  font-weight: var(--font-weight-regular);
+  font-style: normal;
+}
+
+@utility type-log {
+  font-family: var(--font-serif);
+  font-size: var(--text-log);
+  line-height: var(--text-log--line-height);
+  letter-spacing: var(--text-log--letter-spacing);
+  font-weight: var(--font-weight-regular);
+  font-style: italic;
+}
+
+@utility type-reading {
+  font-family: var(--font-serif);
+  font-size: var(--text-reading);
+  line-height: var(--text-reading--line-height);
+  letter-spacing: var(--text-reading--letter-spacing);
+  font-weight: var(--font-weight-regular);
+  font-style: italic;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@utility type-ui {
+  font-family: var(--font-serif);
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  letter-spacing: var(--text-ui--letter-spacing);
+  font-weight: var(--font-weight-medium);
+  font-style: normal;
+}
+
+@utility grid-page {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: var(--spacing-gutter);
+  padding-inline: var(--spacing-margin);
+
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}

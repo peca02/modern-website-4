@@ -43,6 +43,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - Live axis: the weight of the First light chapter title follows the clockwork winding from light to bold and stays bold after the climax; with reduced motion it changes at the climax.
 - Classes: type-display (chapter titles), type-title (the hero line, sub-titles), type-body (the engineer's text), type-log (the keeper's log, italic), type-reading (live readings and the notation, italic, lining tabular figures), type-ui (controls, header, chapter index).
 - Sentence case everywhere: capitals only at sentence starts and in names. Readings use lining tabular figures.
+- Newsreader's figures are lining and tabular by default (0.6 em each, measured); in the italic the 7 is 0.05 em wider, so a changing italic reading moves by under 1 px when a 7 enters or leaves. Accepted: no second face and no roman figures in readings for it.
 - Headings: one h1 (the hero: Holdfast and its line); each chapter an h2; parts inside a chapter h3.
 - Body and log lines hold at most 65 characters.
 - Not: a second typeface; monospace for readings; all-caps labels or eyebrows; italic, weight or colour on a single word inside a heading.
