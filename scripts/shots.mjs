@@ -4,13 +4,15 @@
 //                          [--name step] [--out shots] [--port 3100] [--reuse] [--reduced] [--dsf 1]
 //
 // Starts `next start` on the port (run `npm run build` first) and stops it at the end; a server that
-// already answers there is used only with --reuse, since it may serve an old build. For each width it loads the page once (with ?tier= and ?clock=), waits for the fonts and
-// the scroll driver (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene
-// (data-scene="ready"); then for each story position it scrolls to it, waits until <html data-story>
-// settles at the target (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
+// already answers there is used only with --reuse, since it may serve an old build. For each width it
+// loads the page once (with ?tier= and ?clock=), waits for the fonts and the scroll driver
+// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-scene="ready");
+// then for each story position it scrolls to it, waits until <html data-story> settles at the target
+// (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
 // Widths take an optional height (1440x900); the defaults are 375x812, 768x1024, 1024x768, 1440x900
 // and 1920x1080. --reduced emulates prefers-reduced-motion. With the scene ready, each line reports
-// whether the top left pixel (the scene's clear colour) equals the page colour. Files go to shots/<name>-<width>-<position>.png.
+// whether the top left pixel (the scene's clear colour) equals the page colour.
+// Files go to shots/<name>-<width>-<position>.png.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
