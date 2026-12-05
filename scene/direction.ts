@@ -30,6 +30,9 @@ const climbIn = at("climb", 0);
 const climbCentred = at("climb", 0.12);
 const climbOut = at("climb", 0.92);
 const nightFramed = at("night", 0.05);
+/** Holdfast closes centred: the subject on the vertical axis above the text, a little wider. */
+const closingIn = at("landfall", 0.9);
+const closingFramed = at("holdfast", 0.1);
 
 const azimuth: readonly Key[] = [
   [0, -0.35],
@@ -40,8 +43,14 @@ const height: readonly Key[] = [[0, 3.5]];
 const targetY: readonly Key[] = [[0, 3.2]];
 
 const fov: PerShape = {
-  wide: [[0, 32]],
-  portrait: [[0, 44]],
+  wide: [
+    [closingIn, 32],
+    [closingFramed, 38],
+  ],
+  portrait: [
+    [closingIn, 44],
+    [closingFramed, 52],
+  ],
 };
 
 const shiftX: PerShape = {
@@ -50,17 +59,24 @@ const shiftX: PerShape = {
     [climbCentred, 0],
     [climbOut, 0],
     [nightFramed, 0.2],
+    [closingIn, 0.2],
+    [closingFramed, 0],
   ],
   portrait: [[0, 0]],
 };
 
 const shiftY: PerShape = {
-  wide: [[0, 0]],
+  wide: [
+    [closingIn, 0],
+    [closingFramed, 0.14],
+  ],
   portrait: [
     [climbIn, 0.18],
     [climbCentred, 0],
     [climbOut, 0],
     [nightFramed, 0.18],
+    [closingIn, 0.18],
+    [closingFramed, 0.22],
   ],
 };
 

@@ -60,6 +60,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 ## Layout and framing
 - One grid for the whole site: 12 columns from tablet width, 4 below. Text is aligned left, ragged right.
 - Wide screens: the text sits in a narrow column on the left (at most 5 of 12 columns), the subject right of centre. Portrait: the subject in the upper part of the frame, the text below. Per-chapter exceptions are in Chapters.
+- Centred framing in Holdfast (11) puts the subject on the vertical axis in the upper part of the frame and the text centred low beneath it, on both screen shapes, so the text never covers the tower; in The climb (7) the camera is inside the tower, so the text sits centred mid-frame.
 - Framing per screen shape is done by lens shift (view offset): the camera sees the same and the image moves, so the tower looks the same on every screen and only stands elsewhere. Story camera moves are separate from it.
 - A chapter shows one title and at most three short text blocks at once (paragraphs, log entries or readings); the rest of the frame is sky, sea or fog.
 - The light label sits bottom left on wide screens and at the bottom on portrait, clear of the text column.

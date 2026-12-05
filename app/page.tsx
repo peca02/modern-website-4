@@ -10,7 +10,7 @@ import { chapters } from "@/lib/content";
 const placements: Partial<Readonly<Record<ChapterId, Placement>>> = {
   climb: "centre",
   landfall: "bottom",
-  holdfast: "centre",
+  holdfast: "closing",
 };
 
 export default function Home() {
