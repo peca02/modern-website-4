@@ -50,14 +50,18 @@ A single-page, statically rendered Next.js site with scroll animation and a proc
 
 ## Commands
 
-Verified in the setup session (Node 22.23.5, npm 10.9.9):
+Verified in the setup session and phase 0 (Node 22.23.5, npm 10.9.9):
 
 - `npm ci`: installs the exact verified versions from package-lock.json. Never upgrade or add a package without pinning an exact version and checking it with the stack.
-- `npm run lint` (eslint .), `npm run typecheck` (tsc --noEmit), `npm run build` (next build, Turbopack, static prerender), `npm run start -- -p <port>` and `npm run dev`. These were verified on a throwaway app with these exact versions; they work once the app and its config files exist (PROMPT.md §8.1).
-- create-next-app does not work in the repository root (it refuses a folder with files). Build the skeleton by hand, or run create-next-app in a temporary folder and copy only the missing files. Keep package.json and the lock file as verified.
+- `npm run lint` (ESLint, then scripts/check-palette.mjs), `npm run typecheck` (tsc --noEmit), `npm run build` (next build, Turbopack, static prerender; `/` must stay ○ Static), `npm run start -- -p <port>` and `npm run dev`. Run lint and typecheck after every code change and build before every shot run and commit.
+- scripts/check-palette.mjs (inside lint): lib/palette.ts, the @theme hex values in app/globals.css and the palette table in docs/ART_DIRECTION.md must match, and every pair in contrastPairs must reach its minimum.
+- scripts/shots.mjs, after a visual change and at the end of a phase (after `npm run build`; it starts `next start` itself and refuses a port that already answers, which may serve an old build, unless `--reuse`): `node scripts/shots.mjs --widths 1440,375 --at 0,5.5,10.95 --tier high --name <step>`. Options: `--widths` (375, 768, 1024, 1440, 1920 or WxH), `--at` story positions (0–11), `--tier`, `--clock` (default 0), `--no-scene` (do not wait for the scene), `--reduced`, `--dsf`, `--port`. It writes shots/<name>-<width>-<position>.png and reports per shot whether the canvas corner equals the page colour. Look at the shots (a contact sheet saves tokens).
+- `<html>` attributes the scripts and CSS rely on: `data-load` (finished phases: code context shaders frame fonts), `data-scene` (loading, ready, failed), `data-preloader` (held, released), `data-story` (story position, 4 decimals), `data-story-bounds` (scroll offset where each chapter starts, then the story end), `data-chapter`, `data-motion` (full: smooth scroll and pins; still), `data-tier`, `data-night`.
+- URL parameters: `?tier=high|medium|low|minimal` forces a tier and stops lowering; `?clock=<seconds>` freezes the scene clock.
+- scripts/lib/png.mjs decodes Playwright PNGs for pixel checks.
 - Playwright 1.63.0 is pinned to the Chromium preinstalled in the container (/opt/pw-browsers, through PLAYWRIGHT_BROWSERS_PATH). `chromium.launch()` needs no options. Never run `playwright install`, and never upgrade Playwright.
 - Playwright scripts wait for a state (an attribute on `<html>`), never for a fixed time. In the cloud the scene renders on the CPU (SwiftShader), so shots are slow; take several in one run.
-- Add each check script here as soon as it exists (scripts/shots.mjs, scripts/flow.mjs, scripts/check-palette.mjs), with when it runs.
+- Add each check script here as soon as it exists (scripts/flow.mjs is still to come), with when it runs.
 
 ## Versions
 
