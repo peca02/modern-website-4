@@ -16,6 +16,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 
 ## Page tone and palette
 - Tone follows the scene's time of day: morning fog (chapters 1–2), day (3–5), sunset (6), dusk (7), night (8–10), storm night, then calm night (11). Page colours are computed from the same time-of-day value as the sky.
+- Between day and night the page colour is sea-fog mixed into night-water in OKLab by the time of day, so it stays cool; the sun sets right of the tower, so warm sunset colours stay on the tower's side of the frame, away from the text.
 
 | Token | Hex | Role | In words |
 | --- | --- | --- | --- |
@@ -28,7 +29,8 @@ A decision about look, motion, voice or behavior is written here in the same com
 
 - The accent appears only on: the flare mark in the wordmark and in the light label; the filled part of the crank and of the stone control; the keyboard focus ring; the cursor's bearing tick; the notation when it is set at 24 px or larger. Never in the 3D scene.
 - Text pairs: chart-ink on sea-fog at least 4.5:1 (about 10.7:1); lamp on night-water at least 4.5:1 (about 13:1); light against sea-fog and against night-water at least 3:1, so it is used only for non-text marks and text of 24 px or larger; granite is never used for text smaller than 24 px.
-- The text pair switches from chart-ink to lamp when the page colour passes mid-luminance (the night: variant). In dusk frames text sits on a soft scrim in the current page colour, so its pair keeps 4.5:1 against what is actually behind it.
+- The text pair switches from chart-ink to lamp when the page colour's relative luminance falls below about 0.19, where both pairs have equal contrast (the night: variant).
+- Behind text sits a soft scrim (always in dusk frames, elsewhere as the readability fallback). Its colour is the current page colour moved in lightness just far enough that the current pair keeps 4.5:1 against it (lighter under chart-ink, darker under lamp), because at dusk the page colour is a mid grey-blue (relative luminance about 0.14–0.26) against which neither pair reaches 4.5:1.
 - A dark page with one saturated accent is intentional: the night is the second half of the story, night-water is clearly blue, and the accent marks only the light.
 - Scene: by day the sky and fog at the horizon behind the text column match sea-fog; by night the sky and sea at the horizon match night-water; the lamp's emissive colour is lamp; granite is the base of the stone's albedo.
 - Not: a cream or beige page; a neutral or near-black night; the accent as a fill of large areas, in a gradient or anywhere in the scene; a second accent hue.
@@ -48,7 +50,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 ## Visual signature
 - Motif: the light's characteristic, Fl(3) W 15s: three white flashes in a group, every 15 seconds.
 - In the scene: the lens has three bullseye panels for the group; once lit, three beams sweep past in the group rhythm.
-- In the DOM: a light label fixed on screen like a chart label (flare mark and italic notation). From chapter 3 it reads "Unlit" and the tower's current height above high water in metres, which grows as the tower rises; at the climax it becomes the full notation Fl(3) W 15s 42m 24M.
+- In the DOM: a light label fixed on screen like a chart label (flare mark and italic notation). It appears in chapter 3 when the top of the tower clears high water (the first courses lie below it) and reads "Unlit" and the tower's current height above high water in metres, which grows as the tower rises; at the climax it becomes the full notation Fl(3) W 15s 42m 24M.
 - After the climax the flare mark in the header flashes in the group rhythm, in step with the lens in the scene; with reduced motion it stays lit without flashing.
 - Boldness is spent in the scene, on the climb and on first light; everything in the DOM around it stays quiet.
 - DOM shapes: no cards, shadows, gradients or ornamental icons; text sits on the scene. Controls and the chapter index are drawn with 1 px lines and square corners (chart boxes). Labels connect to scene points with 1 px leader lines ending in a small dot (chart callouts: they point at something real).
@@ -60,8 +62,9 @@ A decision about look, motion, voice or behavior is written here in the same com
 - Framing per screen shape is done by lens shift (view offset): the camera sees the same and the image moves, so the tower looks the same on every screen and only stands elsewhere. Story camera moves are separate from it.
 - A chapter shows one title and at most three short text blocks at once (paragraphs, log entries or readings); the rest of the frame is sky, sea or fog.
 - The light label sits bottom left on wide screens and at the bottom on portrait, clear of the text column.
-- Readability: first by composition (text over sky, fog or dark sea, never over the tower, the lantern or the beam); fallback: a soft scrim in the current page colour behind each text block.
-- Not: text over the tower, the lantern or the beam; centred body text outside the climb and the last chapter; a text block wider than 5 of 12 columns on wide screens.
+- Readability: first by composition (text over sky, fog or dark sea, never over the tower, the lantern or the beam); fallback: a soft scrim behind each text block (its colour: Page tone and palette).
+- Beams sweep past and the climax flash fills the frame, so they do cross behind text; while they do, the scrim holds 4.5:1 (its opacity follows the brightness behind it).
+- Not: text framed over the tower, the lantern or the beam; centred body text outside the climb and the last chapter; a text block wider than 5 of 12 columns on wide screens.
 
 ## Motion language
 - Character: stone and flash. Stone: things arrive decelerating, stop firmly and settle 1–2 px, never overshoot, in a lift, place, set rhythm. Light: it switches on at once and dies away slowly. Reason: granite courses are set, not thrown, and a lighthouse flashes.
@@ -89,6 +92,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - Controls say what happens: "Lower the stone", "Wind the clockwork", "Sound off" and "Sound on". An action keeps its name through its states.
 - Errors say what to do, without apology, e.g. "That light flashes twice. Count again."
 - Facts: Holdfast, the Anvil and the light are fictional and the copy never claims otherwise; techniques, formulas and chart conventions are stated correctly; no real lighthouse, keeper or company is presented as ours.
+- The readings' geographic range (computed from the model) and the notation's 24M (nominal range) are different quantities; the copy always names which one it gives.
 - Not: superlatives or sales language; exclamation marks; second person in running text (only on controls and in the Landfall question); the two registers mixed in one block.
 
 ## Chapters
@@ -98,7 +102,7 @@ Total scroll: about 30 screen heights on wide screens; exact lengths live in lib
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Low water | The tide falls and the reef emerges from fog | h1: wordmark and the story line; tide reading | pin, short | reef right of centre / upper part | morning fog |
 | 2 | Foundation | A section plane cuts the reef; the bed is cut into the rock; the first course is set into it; the tide returns over the work and falls again | title, two paragraphs, log line; labels for the bed and the first course | pin, long | text left, rock right / text below | morning |
-| 3 | Courses | The solid base rises course by course, each stone lifted, placed and set by the crane; the dovetail pattern shows in section | title, paragraph, readings (height, stones, weight, geographic range), Lower the stone; the light label appears | pin, long | text left / text below | day |
+| 3 | Courses | The solid base rises course by course, each stone lifted, placed and set by the crane; the camera looks down on the course being laid, whose top face shows the dovetails, while the cut shows courses, joints and dowels | title, paragraph, readings (height, stones, weight, geographic range), Lower the stone; the light label appears | pin, long | text left / text below | day |
 | 4 | The shaft | Above the solid base the tower turns hollow: spiral stair, weight tube, windows | title, paragraph, labels | pin, medium | text left / text below | noon |
 | 5 | Rooms | Floors are laid and five rooms furnished item by item: store, kitchen, bedroom with curved bunks, sitting room, watch room | title, log lines, room labels | pin, long | text left / text below | afternoon |
 | 6 | Lantern and lens | Gallery and railing, lantern frame and glazing, dome; the Fresnel lens ring by ring; the clockwork | title, paragraph, lens labels | pin, long | text left / text below | sunset |
@@ -109,10 +113,14 @@ Total scroll: about 30 screen heights on wide screens; exact lengths live in lib
 | 11 | Holdfast | A storm breaks over the tower while the light keeps its rhythm; the storm passes; calm | title, one line, then the footer | pin, long, then flow | centred / centred | storm night, then calm night |
 
 - Transitions: one continuous scene with no cuts; time of day and tide advance with the scroll; outgoing text leaves while the next chapter's scene change begins, so no frame is empty.
+- Landfall to Holdfast: the ship turns, and the camera rises off the rail and flies low over the swell toward the light while the storm builds.
+- The section: a vertical plane through the tower's axis cuts the masonry tower and the reef, never the lantern or the lens. It opens in Foundation and stays open through Lantern and lens.
+- In The climb the camera reaches the door on the uncut side. The section switches off while the camera is in the passage through the wall and back on while the bullseye's rings fill the frame on the way out; neither moment is seen. So the climb is inside a whole tower, and Night shows the finished, dark tower in section.
+- In First light the weight rises in its tube in section; after the climax the plane sweeps shut in view, so Landfall and the storm show the whole, lit tower.
 
 ## Signature moments
 1. Low water. The tide staff of the preloader falls with the real loading phases; at low water the fog thins and the reef emerges where the waterline stopped (DOM into scene, no cut). Reduced motion: the preloader ends on the first still frame.
-2. Lower the stone (chapter 3). The last stone of a course hangs from the crane. A real range input, "Lower the stone", lowers it (drag, touch or arrow keys); at the bottom the stone slides sideways into its dovetail and locks with a dull granite knock and a puff of dust; the course completes and the readings step up. Without input the stone sets itself by the end of the chapter; scrolling back above the chapter lifts it again. Reduced motion: the stone changes between hanging and set without travel.
+2. Lower the stone (chapter 3). The last stone of a course hangs from the crane. A real range input, "Lower the stone", lowers it (drag, touch or arrow keys); at the bottom it drops the last few centimetres straight down into its dovetail seat and locks with a dull granite knock and a puff of dust (a dovetailed stone between two set neighbours can only go in from above); the course completes and the readings step up. Without input the stone sets itself by the end of the chapter; scrolling back above the chapter lifts it again. Reduced motion: the stone changes between hanging and set without travel.
 3. The climb (chapter 7). At the door the orbit camera blends into a rail camera that climbs the spiral stair looking slightly ahead; the field of view widens on entry; it passes the rooms, windows flash the sea, log lines come from depth and pass; it rises into the lens, where prisms surround it with spectral edges. The wind drops to the room tone of the tower. Reduced motion: three still frames (door, stair, inside the lens).
 4. Out through the bullseye (chapter 8). The camera passes out through the central bullseye; its concentric rings become the lantern seen from afar as the camera pulls back; the page turns to night. Reduced motion: a still of the dark tower at night.
 5. First light (chapter 9). The crank is a real slider (role slider, value 0–100, value text such as "Clockwork wound 40 percent"): circular drag with mouse or touch, arrow keys, Page Up and Page Down, Home and End. Winding raises the weight in its tube (visible in section); at a third the lamp lights; at two thirds the lens starts turning; at full the rhythm locks. Climax: a beam sweeps across the camera, a lamp-white flash fills the screen and dies away, the diaphone foghorn sounds, the chapter title changes and reaches full weight, and the light label becomes the full notation. If the visitor scrolls on without winding, the keeper winds it and the same climax plays as the chapter ends. Scrolling back above chapter 9 returns the tower to dark. Reduced motion: no white flash; the light state changes at once.
@@ -127,24 +135,27 @@ Total scroll: about 30 screen heights on wide screens; exact lengths live in lib
 - Smooth scroll: heavy, like a camera on a crane (about 1.2 s of smoothing); off with reduced motion.
 - Header (fixed): the wordmark (flare mark and Holdfast) on the left, the sound button on the right. Chapter index: a vertical scale on the right edge with 11 numbered marks (the chapters are a sequence); the current mark is drawn in the text colour; names show on hover and focus; activating a mark scrolls to its chapter. On phones the index is a "Chapters" button that opens the list.
 - Footer: after the storm, in normal flow: the wordmark, the story line and a credit line "Designed by" followed by the owner's name. Open: the name and link in the credit line (a placeholder until then); decided by the owner at the end of the project.
-- Links, buttons and fields: square corners, a 1 px line in the current text colour, label in type-ui. Hover: the line is 2 px; pressed: set down 1 px; focus: a 2 px ring in the accent with a 2 px offset; error: an italic line under the control in the text colour.
+- Links, buttons and fields: square corners, a 1 px line in the current text colour, label in type-ui. Hover: the line is 2 px; pressed: set down 1 px; focus: a 2 px ring with a 2 px offset, in the accent where it reaches 3:1 against the backdrop (relative luminance at least 0.60 or at most 0.022, as on the day and night pages) and in the current text colour in between (sunset and dusk); error: an italic line under the control in the text colour.
 - Text selection: lamp background with chart-ink text, by day and by night.
 - OG image and icon: drawn in code. The OG image shows the tower in section on sea-fog with the wordmark and the notation; the icon is the flare mark in the accent on night-water.
 
 ## Scene and rendering
 - One continuous scene: the reef, the sea, the sky, the tower and its interior, the lens, and in Landfall a ship's rail and two other lights. All geometry comes from the lighthouse model; stones and prisms are instanced. Reason: every part is computed from one model, so it belongs to the tower.
+- Every part has its arrival moment in story time; the vertex shader computes its lift, place, set and glint from the story position, so the build costs no per-frame CPU work and plays backwards exactly, and the DOM readings use the same moments in JavaScript.
 - Look: cinematic realism, with real materials in physically based light. The section shows the inside without breaking the realism: cut faces are stone.
+- Section: one clipping plane with stencil caps; the cap shader draws the joints, dowels and rock strata from the lighthouse model. When it opens and closes: Chapters.
 - Materials: physically based materials extended with procedural shader code: granite, darker and glossier below the high-water line and where the tide has just left; bronze for the lantern frame; wood and iron in the rooms; brass in the clockwork.
-- Sea: a sum of Gerstner waves (the same function in JavaScript and GLSL), foam on crests and around the reef, the sky's reflection, a lighter tint in shallow water.
-- Sky: an analytic sky from the sun's position (time of day), procedural cloud layers, height fog; at night a moon and procedural stars; in the storm a low cloud deck and rain.
+- Sea: a sum of Gerstner waves (the same function in JavaScript and GLSL) on a grid that follows the camera to the horizon, foam on crests and around the reef, the sky's reflection, a lighter tint in shallow water.
+- Sky: an analytic sky from the sun's position (time of day), procedural cloud layers, height fog; at night a moon and procedural stars; in the storm a low cloud deck and rain. The horizon colour behind the text column is solved through the inverse of the tone mapping, so it equals the page colour.
 - Glass: an own shader with refraction of what lies behind, dispersion on prism edges and reflections; lower tiers refract only the computed environment.
 - Beams: cones of light lit in the haze (in-scattering), three for the group.
-- Spray and rain: particles. Open: particle technique (stateless particles computed in the vertex shader, or GPGPU particles); decided in the planning session.
-- Light: one sun or moon light following the time of day, ambient light from the sky, the lamp as emissive plus a point light at night; one shadow map on the two highest tiers.
+- Spray and rain: stateless particles computed in the vertex shader from the story position, the clock and the wave model (spray is launched from the wave crests and falls under gravity; rain is a falling field), so they reverse with the scroll and run on every tier; GPGPU particles were not chosen, because they hold state between frames.
+- Light: one sun or moon light following the time of day, ambient light from the sky, the lamp as emissive plus a point light at night; during the climb a warm point light travels with the camera (the keeper's hand lamp, never in frame), so the interior reads at dusk; one shadow map on the two highest tiers.
 - Secondary elements: the crane that lifts the stones climbs with the tower and leaves when the lantern is built; the tide; in Landfall the ship's rail and two distant lights.
 - Camera: moved by the story: orbit for the build, closer for the rooms, a rail through the stair and the lens, a pull-back for the night, the ship's rail, wide for the storm. Framing per screen shape by lens shift (see Layout and framing).
 - Renderer: WebGL 2 with GLSL (reasons in PROMPT.md §3.2).
-- Post-processing: tone mapping in the renderer; selective bloom for the lamp, the beams, sun glints and the climax flash; light film grain and vignette. Bloom, grain and vignette are off on the two lower tiers, where glow is drawn in the materials. Open: tone mapping operator (AgX or ACES); decided by comparing screenshots in the phase that first lights the scene (the planning session names it).
+- Post-processing: tone mapping with one operator on every tier, as the last effect of the chain where post-processing runs and in the renderer where it does not; selective bloom for the lamp, the beams, sun glints and the climax flash (selective by HDR brightness: only they exceed the bloom threshold); light film grain and vignette. Bloom, grain and vignette are off on the two lower tiers, where glow is drawn in the materials. Open: tone mapping operator (AgX or ACES); decided in phase 1 by comparing the same frames (morning fog, sunset, and night with a test lamp) with both operators.
+- The whole scene is mounted from the start and its shaders are compiled during the preloader, so scrolling never waits for a shader.
 - Canvas: one fixed, opaque, full-viewport canvas behind the DOM. The CSS page colour equals the scene's horizon colour at the current time of day, so the page matches before the first frame and in fallbacks.
 
 ## The lighthouse model
@@ -164,7 +175,7 @@ Total scroll: about 30 screen heights on wide screens; exact lengths live in lib
   - Minimal: DPR 1, the fewest waves, no particles except the storm's spray.
   - Never lost: the build sequence, the climb, the lit beams and their rhythm, the readings and the three interactions.
 - Reduced motion, and screens shorter than 560 px: no smooth scroll and no pins; each chapter shows its key scene state as a still frame next to its text; the controls still work and change the state without travel; no white flash.
-- Fallback: without WebGL, without JavaScript and after a lost context, each chapter shows a still SVG section drawing of the tower in its state, projected from the lighthouse model in the page colours; without JavaScript the hero shows the finished tower.
+- Fallback: without WebGL, without JavaScript and after a lost context, each chapter shows a still SVG section drawing of the tower in its state, projected from the lighthouse model in the page colours; the hero shows the finished tower in all three cases (a bare reef says nothing as a drawing).
 
 ## Quality bar
 - Goal: a brutally modern, beautiful, non-template site with scroll animation and 3D at Awwwards level that looks like it cost tens of thousands of dollars and is highly interactive.

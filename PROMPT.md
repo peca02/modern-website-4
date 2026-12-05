@@ -83,6 +83,7 @@ Verified with the rest of the stack (exact versions in CLAUDE.md):
 - Colours: lib/palette.ts is the single source of the hex values; app/globals.css (@theme) holds the same values, and scripts/check-palette.mjs, run together with lint, fails when they differ. The palette table in docs/ART_DIRECTION.md is the spec both follow.
 - Screens shorter than 560 px get the reduced-motion variant (still frames, no pins), because a chapter's text does not fit one such screen.
 - Footer credit: "Designed by" with a placeholder for the owner's name, replaced by the owner at the end of the project.
+- Fallback drawings: the tower's parts are drawn once in a shared SVG library (`<defs>`) in the HTML, and each chapter's drawing references them with `<use>`, so the HTML stays light without JavaScript.
 
 ### 3.5 Deviations from fixed rules
 
@@ -90,8 +91,8 @@ None agreed.
 
 ### 3.6 Open for the planning session
 
-- Particle technique for spray and rain. Options: stateless particles computed in the vertex shader from time and the wave model (no state between frames, cheapest); or GPGPU particles whose positions live in a texture (see §13.17). The plan picks one with a reason.
-- The tone mapping operator (AgX or ACES) is decided by comparing screenshots in the phase that first lights the scene; the plan names that phase.
+- Particle technique for spray and rain (settled by the plan): stateless particles computed in the vertex shader from the story position, the clock and the wave model. The other option was GPGPU particles whose positions live in a texture (§13.17). Reasons: a stateless particle is a pure function of the story position and the clock, so scrolling back reverses it like everything else and screenshots are reproducible; no texture is updated between frames, so it runs on every tier, including Minimal, which keeps the storm's spray; spray (launched from the wave crests, falling under gravity) and rain (a falling field) are closed forms, so the state and flow fields of GPGPU particles bring nothing here.
+- The tone mapping operator (AgX or ACES) is decided in phase 1, the phase that first lights the scene (named by the plan), by comparing the same frames (morning fog, sunset, and night with a test lamp) with both operators; the choice is written into docs/ART_DIRECTION.md (Scene and rendering).
 - Every item marked "Open" in docs/ART_DIRECTION.md names who decides it.
 
 ## 4 Working conditions (fixed rules)
