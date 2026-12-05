@@ -23,7 +23,7 @@ export function generateMetadata(): Metadata {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`${newsreader.variable} bg-page`}>
-      <body className="bg-page text-chart-ink antialiased selection:bg-lamp selection:text-chart-ink night:text-lamp">
+      <body className="text-chart-ink antialiased selection:bg-lamp selection:text-chart-ink night:text-lamp">
         {children}
       </body>
     </html>

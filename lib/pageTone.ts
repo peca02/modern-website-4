@@ -28,4 +28,5 @@ export function applyPageTone(mix: number): void {
   }
   store.page.mix = mix;
   store.page.night = isNight;
+  store.page.colour = rgb;
 }

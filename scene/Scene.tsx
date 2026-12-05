@@ -1,0 +1,65 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { PerformanceMonitor } from "@react-three/drei";
+import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+import { lowerTier, tiers } from "@/lib/quality";
+import { store } from "@/lib/store";
+import { Director } from "@/scene/Director";
+import { Readiness } from "@/scene/Readiness";
+import { TestSubject } from "@/scene/TestSubject";
+import type { TierName } from "@/types/quality";
+
+function hasWebGL2(): boolean {
+  try {
+    return document.createElement("canvas").getContext("webgl2") !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The one canvas: opaque, full viewport, behind the DOM, mounted whole from the start. It draws nothing
+ * until Readiness has compiled every shader, then runs every frame.
+ */
+export function Scene() {
+  const [supported] = useState(hasWebGL2);
+  const [tier, setTier] = useState<TierName>(store.tier);
+
+  useEffect(() => {
+    if (!supported) markSceneFailed();
+  }, [supported]);
+
+  if (!supported) return null;
+
+  const lower = () => {
+    if (store.tierForced) return;
+    const next = lowerTier(store.tier);
+    if (!next) return;
+    store.tier = next;
+    document.documentElement.dataset.tier = next;
+    setTier(next);
+  };
+
+  return (
+    <Canvas
+      dpr={[1, tiers[tier].maxDpr]}
+      gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
+      camera={{ fov: 32, near: 0.1, far: 4000, position: [0, 3.5, 26] }}
+      frameloop="never"
+      onCreated={({ gl }) => {
+        markLoaded("context");
+        gl.domElement.addEventListener("webglcontextlost", (event) => {
+          event.preventDefault();
+          markSceneFailed();
+        });
+      }}
+    >
+      <PerformanceMonitor onDecline={lower} />
+      <Director />
+      <TestSubject />
+      <Readiness />
+    </Canvas>
+  );
+}

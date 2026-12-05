@@ -1,4 +1,5 @@
 import { tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
+import { rgbOf, type Rgb } from "@/lib/palette";
 import type { TierName } from "@/types/quality";
 
 /**
@@ -62,6 +63,8 @@ export type Store = {
     mix: number;
     /** The text pair is lamp on the page (the night: variant). */
     night: boolean;
+    /** The page colour, sRGB 0–1; the scene clears to it. */
+    colour: Rgb;
   };
   /** Screen positions of 3D points, keyed by anchor id, written by the scene. */
   anchors: Map<string, ScreenAnchor>;
@@ -96,7 +99,7 @@ export const store: Store = {
   tierForced: false,
   timeOfDay: timeOfDayAt(0),
   tide: tideAt(0),
-  page: { mix: 0, night: false },
+  page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
   interaction: { stone: 0, stoneTouched: false, crank: 0, crankTouched: false, landfall: "none" },
   flash: 0,

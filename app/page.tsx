@@ -1,6 +1,7 @@
 import { Blocks } from "@/components/Blocks";
 import { Chapter, type Placement } from "@/components/Chapter";
 import { Hero } from "@/components/Hero";
+import { SceneLayer } from "@/components/SceneLayer";
 import { ScrollStage } from "@/components/ScrollStage";
 import { StoreSync } from "@/components/StoreSync";
 import { chapterIds, type ChapterId } from "@/lib/beats";
@@ -16,6 +17,7 @@ export default function Home() {
   return (
     <>
       <StoreSync />
+      <SceneLayer />
       <ScrollStage>
         <main>
           <Chapter id="low-water">

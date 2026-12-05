@@ -9,11 +9,13 @@
 // (data-scene="ready"); then for each story position it scrolls to it, waits until <html data-story>
 // settles at the target (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
 // Widths take an optional height (1440x900); the defaults are 375x812, 768x1024, 1024x768, 1440x900
-// and 1920x1080. --reduced emulates prefers-reduced-motion. Files go to shots/<name>-<width>-<position>.png.
+// and 1920x1080. --reduced emulates prefers-reduced-motion. With the scene ready, each line reports
+// whether the top left pixel (the scene's clear colour) equals the page colour. Files go to shots/<name>-<width>-<position>.png.
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { decodePng } from "./lib/png.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
@@ -115,9 +117,21 @@ try {
       });
       const file = `${args.out}/${args.name}-${viewport.width}-${position}.png`;
       await page.screenshot({ path: `${root}${file}` });
-      const story = await page.getAttribute("html", "data-story");
-      const night = await page.evaluate(() => document.documentElement.hasAttribute("data-night"));
-      files.push(`${file} (story ${story}${night ? ", night" : ""})`);
+      const { story, night, pageColour, scene } = await page.evaluate(() => {
+        const html = document.documentElement;
+        const probe = document.createElement("div");
+        probe.style.color = "var(--color-page)";
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return { story: html.dataset.story, night: html.hasAttribute("data-night"), pageColour: colour, scene: html.dataset.scene };
+      });
+      // The top left corner shows the scene's clear colour; it must equal the page colour.
+      const expected = pageColour.match(/\d+/g).slice(0, 3).map(Number);
+      const corner = decodePng(readFileSync(`${root}${file}`)).at(2 * args.dsf, 2 * args.dsf);
+      const delta = Math.max(...corner.map((c, i) => Math.abs(c - expected[i])));
+      const colourNote = scene === "ready" ? `, corner ${delta <= 2 ? "matches" : "differs from"} page colour by ${delta}` : "";
+      files.push(`${file} (story ${story}${night ? ", night" : ""}${colourNote})`);
     }
     await page.close();
   }

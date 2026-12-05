@@ -1,0 +1,22 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { markLoaded } from "@/lib/loadClock";
+
+const Scene = dynamic(
+  () =>
+    import("@/scene/Scene").then((module) => {
+      markLoaded("code");
+      return module.Scene;
+    }),
+  { ssr: false },
+);
+
+/** The fixed, decorative canvas layer behind the DOM, outside the smooth-scroll wrapper; shown once the scene is ready. */
+export function SceneLayer() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 opacity-0 scene-live:opacity-100">
+      <Scene />
+    </div>
+  );
+}
