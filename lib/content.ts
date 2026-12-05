@@ -1,3 +1,5 @@
+import type { ChapterId } from "@/lib/beats";
+
 export const site = {
   name: "Holdfast",
   title: "Holdfast: a light on the Anvil",
@@ -6,3 +8,85 @@ export const site = {
   storyLine:
     "Everything on this rock gives way except what is made to hold: stone locked into stone, and a light that keeps its rhythm.",
 } as const;
+
+/** text: the engineer (roman); log: the keeper (italic); reading: a live reading (italic, tabular figures). */
+export type Block = { readonly kind: "text" | "log" | "reading"; readonly text: string };
+
+export type ChapterCopy = { readonly title: string; readonly blocks: readonly Block[] };
+
+export const hero = {
+  wordmark: site.name,
+  line: site.storyLine,
+  reading: "Tide 4.6 m above chart datum, falling",
+} as const;
+
+/** Temporary copy for phase 0; the final copy is written in phase 8. */
+export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
+  "low-water": { title: "Low water", blocks: [] },
+  foundation: {
+    title: "Foundation",
+    blocks: [
+      { kind: "text", text: "We cut the bed two metres into the gneiss, below the weed line, where the rock is sound." },
+      { kind: "text", text: "The first course is set into the bed while the sea is out. Each stone weighs about three tonnes." },
+      { kind: "log", text: "07:58. The flood comes back over the work. We wait on the ledge." },
+    ],
+  },
+  courses: {
+    title: "Courses",
+    blocks: [
+      {
+        kind: "text",
+        text: "Each stone is dovetailed to its neighbours and doweled to the course below. Nothing here is held by mortar alone.",
+      },
+      { kind: "reading", text: "Height 12.4 m · 312 stones · 1 040 t" },
+    ],
+  },
+  shaft: {
+    title: "The shaft",
+    blocks: [
+      {
+        kind: "text",
+        text: "Above the solid base the tower turns hollow: a spiral stair, a tube for the clockwork weight, and windows set away from the weather.",
+      },
+    ],
+  },
+  rooms: {
+    title: "Rooms",
+    blocks: [
+      { kind: "log", text: "13:10. The kitchen range is lit. Smoke finds the flue on the first try." },
+      { kind: "log", text: "15:40. The bunks are curved to the wall. The bedroom smells of new pine." },
+    ],
+  },
+  lantern: {
+    title: "Lantern and lens",
+    blocks: [
+      {
+        kind: "text",
+        text: "We build the lens ring by ring around the lamp: three bullseye panels, refracting prisms around them, reflecting prisms above and below.",
+      },
+    ],
+  },
+  climb: {
+    title: "The climb",
+    blocks: [
+      { kind: "log", text: "19:52. Up the stair with the hand lamp. The windows show the sea going grey." },
+      { kind: "log", text: "20:05. Into the lens. Every prism holds a piece of the lamp." },
+    ],
+  },
+  night: {
+    title: "Night",
+    blocks: [{ kind: "text", text: "The tower stands finished and dark." }],
+  },
+  "first-light": {
+    title: "First light",
+    blocks: [{ kind: "text", text: "The clockwork turns the lens once every 15 seconds. Three panels give three flashes." }],
+  },
+  landfall: {
+    title: "Landfall",
+    blocks: [{ kind: "text", text: "Three lights on the horizon. Which one is Holdfast?" }],
+  },
+  holdfast: {
+    title: "Holdfast",
+    blocks: [{ kind: "log", text: "02:10. The storm has passed. The light keeps its rhythm." }],
+  },
+};

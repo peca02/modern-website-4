@@ -18,6 +18,10 @@ export const chapterIds = [
 
 export type ChapterId = (typeof chapterIds)[number];
 
+export function isChapterId(value: string | undefined): value is ChapterId {
+  return chapterIds.some((id) => id === value);
+}
+
 /** Chapter lengths in screen heights of scroll (docs/ART_DIRECTION.md, Chapters). */
 const lengthOf = { short: 1.5, medium: 2.25, long: 3.25 } as const;
 

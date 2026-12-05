@@ -51,6 +51,8 @@ export type Store = {
     wide: boolean;
   };
   tier: TierName;
+  /** Set by ?tier=: the tier is never lowered. */
+  tierForced: boolean;
   /** Hours (lib/beats.ts timeOfDay). */
   timeOfDay: number;
   /** 0 at low water, 1 at high water. */
@@ -91,6 +93,7 @@ export const store: Store = {
   pointer: { x: 0, y: 0, nx: 0, ny: 0, inside: false },
   viewport: { width: 1, height: 1, dpr: 1, wide: true },
   tier: "high",
+  tierForced: false,
   timeOfDay: timeOfDayAt(0),
   tide: tideAt(0),
   page: { mix: 0, night: false },

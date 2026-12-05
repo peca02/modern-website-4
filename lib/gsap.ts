@@ -23,12 +23,9 @@ export type Motion = {
   readonly duration: Readonly<Record<DurationName, number>>;
 };
 
-const curveNames = ["set", "lift", "flash"] as const;
-const durationNames = ["beat", "set", "tide"] as const;
-
 let resolved: Motion | null = null;
 
-function readCurve(style: CSSStyleDeclaration, name: (typeof curveNames)[number]): string {
+function readCurve(style: CSSStyleDeclaration, name: Exclude<CurveName, "flat">): string {
   const value = style.getPropertyValue(`--ease-${name}`);
   const points = value.match(/cubic-bezier\(([^)]+)\)/)?.[1];
   if (!points) throw new Error(`app/globals.css: --ease-${name} is not a cubic-bezier()`);
@@ -36,7 +33,7 @@ function readCurve(style: CSSStyleDeclaration, name: (typeof curveNames)[number]
   return name;
 }
 
-function readDuration(style: CSSStyleDeclaration, name: (typeof durationNames)[number]): number {
+function readDuration(style: CSSStyleDeclaration, name: DurationName): number {
   const value = style.getPropertyValue(`--transition-duration-${name}`).trim();
   const amount = Number.parseFloat(value);
   if (Number.isNaN(amount)) throw new Error(`app/globals.css: --transition-duration-${name} is missing`);
