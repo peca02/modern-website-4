@@ -90,7 +90,7 @@ None agreed.
 
 ### 3.6 Open for the planning session
 
-- Particle technique for spray and rain. Options: stateless particles computed in the vertex shader from time and the wave model (no state between frames, cheapest); or GPGPU particles whose positions live in a texture (see §13.21). The plan picks one with a reason.
+- Particle technique for spray and rain. Options: stateless particles computed in the vertex shader from time and the wave model (no state between frames, cheapest); or GPGPU particles whose positions live in a texture (see §13.17). The plan picks one with a reason.
 - The tone mapping operator (AgX or ACES) is decided by comparing screenshots in the phase that first lights the scene; the plan names that phase.
 - Every item marked "Open" in docs/ART_DIRECTION.md names who decides it.
 
@@ -341,7 +341,7 @@ The foundation that worked on past sites and applies to this one. It does not pr
 
 - One `<Canvas>`.
 - Direction: one component (Director) computes the camera and all scene parameters from the scroll position. All scene timing is in one direction file (scene/direction.ts); the numbers it shares with the DOM it reads from the shared file, so no timing number exists in two places.
-- Every shot is framed for both wide and portrait screens, so the text always has its space. This site frames by lens shift (docs/ART_DIRECTION.md, Layout and framing; how it was done before: §13.6).
+- Every shot is framed for both wide and portrait screens, so the text always has its space. This site frames by lens shift (docs/ART_DIRECTION.md, Layout and framing; how it was done before: §13.5).
 - If the DOM follows points that a shader moves, the same formula also exists in JavaScript, from the same constants, so the DOM and the scene do not drift apart.
 - Shader uniforms are written through refs or class instances (e.g. an own material class), because the React Compiler lint forbids mutating memoized values (verified patterns in §8.1).
 
@@ -530,10 +530,10 @@ These are solutions from three past sites, so Claude Code can see what worked an
 ### 13.4 Direction through keyframe tracks
 
 - The direction computed the camera and all scene parameters from the scroll position through keyframe tracks, like a list of shots in a film (scene/direction.ts).
-- Camera moves for the story (turning and moving, to show the object from another angle) were the direction's job, independent of the layout per screen shape (see §13.6).
+- Camera moves for the story (turning and moving, to show the object from another angle) were the direction's job, independent of the layout per screen shape (see §13.5).
 - On M&V the scroll-bound folds were pure functions of the position in the story, on stepped tracks (a steep part, then a plateau), with no tweens that depend on history. Even the trace a fold left after unfolding was computed from the direction file, not from history.
 
-### 13.6 Subject and text layout
+### 13.5 Subject and text layout
 
 - Composition: on a wide screen the subject on one side and the text in a side column; on a portrait screen the subject above or below the text. That is one of the possible compositions.
 - The layout per screen shape, so that the text had its space, was solved by shifting the lens (lens shift / view offset, e.g. camera.setViewOffset): the camera looks at the same thing and the image moves, so the object looks the same on every screen and only stands in another place.
@@ -541,65 +541,65 @@ These are solutions from three past sites, so Claude Code can see what worked an
 - This was kept separate from the camera moves for the story (see §13.4). When the layout is solved by turning the camera, the object is seen from a different angle on different screens.
 - M&V, with the same lens shift: on a wide screen the text was on the left and the sheet on the right in chapters 1, 3 and 5, and the other way round in 2 and 4; the sheet changed sides while the chapter was leaving.
 
-### 13.7 Text readability over the scene
+### 13.6 Text readability over the scene
 
 - A contrast halo or a soft shadow behind the text: on a dark page a dark shadow, on a light page a light halo.
 - M&V: a halo in the page colour only behind body text, as insurance; headings had no halo (on the white sheet it smeared), so they could cross over the sheet.
 
-### 13.10 Pinned chapters
+### 13.7 Pinned chapters
 
 - A chapter was ordinary vertical flow; a client component set data-pinned when motion was allowed, and the in-data-pinned: variant then turned the flow into a stage that ScrollTrigger pinned.
 
-### 13.11 Text reveals
+### 13.8 Text reveals
 
 - SplitText revealed text line by line.
 - TARN: text rose out of a mask like a liquid level.
 - M&V: each line unfolded from its top edge, as on a hinge, when the story passed its threshold, and folded back when the chapter began to leave.
 
-### 13.12 Reduced motion
+### 13.9 Reduced motion
 
 - In the reduced-motion variant every chapter showed its scene state as a still frame.
 - M&V: the same still variant was also given to screens lower than 600 px (small phones and phones on their side), because a chapter's text did not fit on one screen; the header then stood on a band in the page colour.
 
-### 13.13 Preloader that becomes the first frame
+### 13.10 Preloader that becomes the first frame
 
 - The preloader turned into the subject of the first chapter without a cut (TARN: a drop that grows).
 - M&V: the preloader was a sheet filling the screen, with the real loading phases as steps; on the first frame it was replaced by a 3D sheet of the same colour, which withdrew into the first chapter without a cut.
 - Other options, e.g. a preloader that clearly steps aside before the story starts, were equally allowed.
 
-### 13.14 A real DOM element drives the scene
+### 13.11 A real DOM element drives the scene
 
 - An accessible `<input type="range">` whose value at the same time changed the scene, a variable-font axis in the heading and the sound (TARN: a field slider that raised spikes and thickened the letters).
 - M&V: the packing slider at the same time drove the Miura fold, the width axis in the heading, the fold sound and a readout of the dimensions computed from the model.
 
-### 13.15 Variable-font axes tied to the scene
+### 13.12 Variable-font axes tied to the scene
 
-- Variable-font axes were tied to the state of the scene (TARN: the letters thickened with the field slider, see §13.14).
+- Variable-font axes were tied to the state of the scene (TARN: the letters thickened with the field slider, see §13.11).
 - M&V: the chapter headings narrowed along the width axis while the sheet folded, from the same fold value the scene showed.
 
-### 13.16 DOM follows 3D
+### 13.13 DOM follows 3D
 
 - Labels, list rows or markers stood next to points of the scene, through the anchors in the store (TARN: a list whose rows stood next to droplets).
 - The same model on the CPU and the GPU: one file without three imports that JavaScript uses and that generates GLSL constants from the same numbers, so DOM labels could follow 3D points.
 - M&V: three paper tags stood next to the crown, the foot and the opening of the vault and read the same vertices the CPU computed (see §13.2).
 
-### 13.18 Ambient sound
+### 13.14 Ambient sound
 
 - An ambient layer that followed the chapter, the scroll speed and the state of the scene, plus short UI sounds.
 - M&V: paper as filtered noise: a short band-pass burst for a fold, a quiet rustle following the scroll speed, and a quiet room tone for each chapter.
 
-### 13.19 Quality tiers
+### 13.15 Quality tiers
 
 - Four quality tiers; drops in frame rate were watched by Drei's PerformanceMonitor. The phone got fewer particles and no expensive effect.
 - From Drei, all three sites used only PerformanceMonitor; the rest was written by hand, because the look of those sites needed their own shaders. That was a consequence of those sites, not a rule.
 - M&V: also four tiers; one shadow map only on the two highest, and on the lower ones shading by fold angle and an alpha contact shadow. The phone got the tier without a shadow map.
 
-### 13.20 Fallback
+### 13.16 Fallback
 
 - The fallback was an SVG drawing of the subject.
 - M&V: every chapter showed its still pose as flat SVG facets, projected from the same fold models and lit by the same key light, with a full shadow in the ink colour. The OG image and the icon were drawn the same way.
 
-### 13.21 GPGPU particles (one option for the open particle choice, §3.6)
+### 13.17 GPGPU particles (one option for the open particle choice, §3.6)
 
 - The particles' positions lived in a texture that a shader updated every frame; each particle followed a target shape computed by a formula, with curl-noise turbulence.
 - They were used for backgrounds, interactive effects and changes of shape (morphing).
