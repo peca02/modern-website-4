@@ -1,0 +1,103 @@
+import { tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
+import type { TierName } from "@/types/quality";
+
+/**
+ * The one mutable object that connects the DOM and the scene. GSAP and DOM controls write it, the scene
+ * reads it every frame and writes screen positions of 3D points back into anchors. Never React state.
+ */
+
+export type ScreenAnchor = {
+  /** CSS pixels from the viewport's top left. */
+  x: number;
+  y: number;
+  /** In front of the camera and inside the frame. */
+  visible: boolean;
+};
+
+export type LandfallAnswer = "none" | "right" | "wrong" | "skipped";
+
+export type MotionVariant = "full" | "still";
+
+export type Store = {
+  scroll: {
+    /** Scroll offset in CSS pixels and its maximum. */
+    y: number;
+    max: number;
+    /** Pixels per second, signed. */
+    velocity: number;
+  };
+  story: {
+    /** 0 to chapterCount: chapter index plus the fraction of the chapter (lib/beats.ts). */
+    position: number;
+    chapter: number;
+    fraction: number;
+    /** Story units per second, signed. */
+    velocity: number;
+  };
+  pointer: {
+    /** CSS pixels. */
+    x: number;
+    y: number;
+    /** -1 to 1 across the viewport, y up. */
+    nx: number;
+    ny: number;
+    inside: boolean;
+  };
+  viewport: {
+    width: number;
+    height: number;
+    dpr: number;
+    /** width / height at or above layout.wideAspect. */
+    wide: boolean;
+  };
+  tier: TierName;
+  /** Hours (lib/beats.ts timeOfDay). */
+  timeOfDay: number;
+  /** 0 at low water, 1 at high water. */
+  tide: number;
+  page: {
+    /** 0 sea-fog to 1 night-water (OKLab mix). */
+    mix: number;
+    /** The text pair is lamp on the page (the night: variant). */
+    night: boolean;
+  };
+  /** Screen positions of 3D points, keyed by anchor id, written by the scene. */
+  anchors: Map<string, ScreenAnchor>;
+  interaction: {
+    /** Lower the stone: 0 hanging, 1 set in its seat. */
+    stone: number;
+    stoneTouched: boolean;
+    /** Wind the clockwork: 0 to 100. */
+    crank: number;
+    crankTouched: boolean;
+    landfall: LandfallAnswer;
+  };
+  /** Climax flash intensity, 0 to 1. */
+  flash: number;
+  sound: {
+    enabled: boolean;
+  };
+  motion: MotionVariant;
+  clock: {
+    /** Scene time in seconds; frozen when ?clock= is set. */
+    time: number;
+    frozen: boolean;
+  };
+};
+
+export const store: Store = {
+  scroll: { y: 0, max: 0, velocity: 0 },
+  story: { position: 0, chapter: 0, fraction: 0, velocity: 0 },
+  pointer: { x: 0, y: 0, nx: 0, ny: 0, inside: false },
+  viewport: { width: 1, height: 1, dpr: 1, wide: true },
+  tier: "high",
+  timeOfDay: timeOfDayAt(0),
+  tide: tideAt(0),
+  page: { mix: 0, night: false },
+  anchors: new Map(),
+  interaction: { stone: 0, stoneTouched: false, crank: 0, crankTouched: false, landfall: "none" },
+  flash: 0,
+  sound: { enabled: false },
+  motion: "full",
+  clock: { time: 0, frozen: false },
+};

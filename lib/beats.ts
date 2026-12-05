@@ -1,0 +1,125 @@
+import { sample, smoothstep, type Key } from "@/lib/track";
+
+/** Numbers shared by the DOM and the scene. Scene timing builds on these in scene/direction.ts. */
+
+export const chapterIds = [
+  "low-water",
+  "foundation",
+  "courses",
+  "shaft",
+  "rooms",
+  "lantern",
+  "climb",
+  "night",
+  "first-light",
+  "landfall",
+  "holdfast",
+] as const;
+
+export type ChapterId = (typeof chapterIds)[number];
+
+/** Chapter lengths in screen heights of scroll (docs/ART_DIRECTION.md, Chapters). */
+const lengthOf = { short: 1.5, medium: 2.25, long: 3.25 } as const;
+
+export const chapterLength: Readonly<Record<ChapterId, number>> = {
+  "low-water": lengthOf.short,
+  foundation: lengthOf.long,
+  courses: lengthOf.long,
+  shaft: lengthOf.medium,
+  rooms: lengthOf.long,
+  lantern: lengthOf.long,
+  climb: lengthOf.long,
+  night: lengthOf.medium,
+  "first-light": lengthOf.medium,
+  landfall: lengthOf.medium,
+  holdfast: lengthOf.long,
+};
+
+export const chapterCount = chapterIds.length;
+
+/** The story position runs from 0 to chapterCount: the chapter index plus the fraction of the chapter. */
+export const storyEnd = chapterCount;
+
+export function at(chapter: ChapterId, fraction: number): number {
+  return chapterIds.indexOf(chapter) + fraction;
+}
+
+export function chapterIndexAt(position: number): number {
+  return Math.min(Math.max(Math.floor(position), 0), chapterCount - 1);
+}
+
+/** Layout thresholds; app/globals.css repeats them in the wide: variant and the motion media query. */
+export const layout = {
+  /** width / height at or above which a screen is wide (text left, subject right). */
+  wideAspect: 1,
+  /** Screens shorter than this get still frames and no pins, like reduced motion. */
+  stillBelowHeight: 560,
+} as const;
+
+/** Pins and smooth scroll run only when this matches. */
+export const motionQuery = `(prefers-reduced-motion: no-preference) and (min-height: ${layout.stillBelowHeight}px)`;
+
+/** Time of day in hours, from the Time column of the chapter table; past 24 is after midnight. */
+const timeKeys: readonly Key[] = [
+  [at("low-water", 0), 5.7],
+  [at("foundation", 0), 7.2],
+  [at("courses", 0), 9.5],
+  [at("shaft", 0), 12],
+  [at("rooms", 0), 14],
+  [at("lantern", 0), 17.6],
+  [at("climb", 0), 19.3],
+  [at("night", 0), 20.6],
+  [at("first-light", 0), 21.5],
+  [at("landfall", 0), 22.5],
+  [at("holdfast", 0), 23.5],
+  [storyEnd, 24.5],
+];
+
+export function timeOfDay(position: number): number {
+  return sample(timeKeys, position, "linear");
+}
+
+/** Hours over which the page turns from sea-fog to night-water (sunset through dusk). */
+export const dusk = { start: 18, end: 20.8 } as const;
+
+/** 0 by day, 1 by night: how far the page colour has moved from sea-fog into night-water. */
+export function nightMix(hours: number): number {
+  const h = hours % 24;
+  if (h < 12) return 1 - smoothstep(4, 5, h);
+  return smoothstep(dusk.start, dusk.end, h);
+}
+
+/** Tide level: 0 at low water, 1 at high water. */
+const tideKeys: readonly Key[] = [
+  [at("low-water", 0), 0.9],
+  [at("low-water", 0.8), 0.06],
+  [at("foundation", 0.55), 0.05],
+  [at("foundation", 0.75), 0.85],
+  [at("foundation", 0.93), 0.06],
+  [at("courses", 1), 0.45],
+  [at("shaft", 1), 0.6],
+  [at("rooms", 1), 0.55],
+  [at("lantern", 1), 0.5],
+  [at("climb", 1), 0.6],
+  [at("night", 1), 0.7],
+  [at("first-light", 1), 0.75],
+  [at("landfall", 1), 0.8],
+  [at("holdfast", 0.5), 1],
+  [storyEnd, 0.75],
+];
+
+export function tide(position: number): number {
+  return sample(tideKeys, position);
+}
+
+/** Story positions of the moments both layers act on. */
+export const thresholds = {
+  /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
+  stoneAutoStart: at("courses", 0.6),
+  stoneAutoSet: at("courses", 0.85),
+  /** Without input the keeper winds the clockwork from here; the climax plays at crankAutoWound. */
+  crankAutoStart: at("first-light", 0.55),
+  crankAutoWound: at("first-light", 0.85),
+  /** Without an answer the ship turns here. */
+  landfallTurn: at("landfall", 0.85),
+} as const;

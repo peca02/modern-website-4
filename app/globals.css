@@ -47,8 +47,10 @@
 
   --spacing-margin: clamp(1.25rem, 0.5rem + 3.2vw, 4rem);
   --spacing-gutter: clamp(1rem, 0.75rem + 1vw, 2rem);
+}
 
-  /* Motion language: lib/gsap.ts reads these, so curves and durations live only here. */
+/* Motion language. Static, so every variable is emitted: lib/gsap.ts reads them at runtime, and curves and durations live only here. */
+@theme static {
   --ease-*: initial;
   --ease-set: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-lift: cubic-bezier(0.32, 0, 0.67, 0);
