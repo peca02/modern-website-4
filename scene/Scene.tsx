@@ -8,6 +8,7 @@ import { lowerTier, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
+import { Bed } from "@/scene/reef/Bed";
 import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
@@ -80,6 +81,7 @@ export function Scene() {
       <Sky />
       <Sea />
       <Reef />
+      <Bed />
       <Readiness />
     </Canvas>
   );

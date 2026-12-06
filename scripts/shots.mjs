@@ -135,7 +135,8 @@ try {
         document.body.append(probe);
         const colour = getComputedStyle(probe).color;
         probe.remove();
-        const text = document.querySelector(`[data-chapter="${html.dataset.chapter}"] .grid-page > div`);
+        // <html> carries data-chapter too, so the section is named by its tag.
+        const text = document.querySelector(`section[data-chapter="${html.dataset.chapter}"] .grid-page > div`);
         const rect = text?.getBoundingClientRect();
         return {
           story: html.dataset.story,

@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, layout, storyEnd, tide } from "@/lib/beats";
+import { at, build, layout, storyEnd, tide } from "@/lib/beats";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { sample, type Key } from "@/lib/track";
 
@@ -59,40 +59,60 @@ const lanternAzimuth = 0.83;
 const lowWaterIn = at("low-water", 0);
 const lowWaterOut = at("low-water", 1);
 const lowWaterAzimuth = -2.06;
-/** The temporary build orbit takes over here, until phase 2 frames Foundation. */
-const orbitIn = at("foundation", 0.4);
 
+/**
+ * Foundation (chapter 2): while the section opens the camera swings round from the low water view, off the sunlit
+ * side, until it faces the cut with the reef broadside and the morning sun on its right; then it closes in slowly
+ * while the bed is cut, the first course is laid, and the tide floods over the work and falls again. It looks down
+ * enough to see into the bed, and the lens shift keeps the horizon behind the text on wide screens.
+ */
+const foundationFramed = at("foundation", 0.2);
+const foundationOut = at("foundation", 1);
+/** The temporary build orbit takes over here, until phase 3 frames the shaft. */
+const orbitIn = at("courses", 1);
+
+/** Sampled smoothly, so the camera eases into and out of each swing. */
 const azimuth: readonly Key[] = [
   [lowWaterIn, lowWaterAzimuth],
   [lowWaterOut, lowWaterAzimuth],
+  [foundationFramed, -0.55],
+  [foundationOut, -0.45],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
   [lowWaterIn, 76],
   [lowWaterOut, 66],
+  [foundationFramed, 40],
+  [foundationOut, 37],
   [orbitIn, 42],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
   [lowWaterOut, 9.5],
-  [orbitIn, 10],
+  [foundationFramed, 12],
+  [foundationOut, 12],
+  [orbitIn, 14],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
   [lowWaterOut, 1.8],
-  [orbitIn, 6],
+  [foundationFramed, 3],
+  [foundationOut, 3.2],
+  [orbitIn, 7],
 ];
 
 const fov: PerShape = {
   wide: [
     [lowWaterOut, 40],
+    [foundationFramed, 34],
     [orbitIn, 32],
     [closingIn, 32],
     [closingFramed, 38],
   ],
   portrait: [
     [lowWaterOut, 56],
+    [foundationFramed, 50],
     [orbitIn, 44],
     [closingIn, 44],
     [closingFramed, 52],
@@ -102,6 +122,7 @@ const fov: PerShape = {
 const shiftX: PerShape = {
   wide: [
     [lowWaterOut, 0.24],
+    [foundationFramed, 0.2],
     [orbitIn, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
@@ -116,12 +137,15 @@ const shiftX: PerShape = {
 const shiftY: PerShape = {
   wide: [
     [lowWaterOut, -0.1],
+    [foundationFramed, -0.25],
+    [foundationOut, -0.25],
     [orbitIn, 0],
     [closingIn, 0],
     [closingFramed, 0.14],
   ],
   portrait: [
     [lowWaterOut, 0.1],
+    [foundationFramed, 0.15],
     [orbitIn, 0.18],
     [climbIn, 0.18],
     [climbCentred, 0],
@@ -139,7 +163,7 @@ export function createShot(): Shot {
 /** Fills `out` with the shot at this story position on a screen of this width / height, so the Director allocates nothing per frame. */
 export function shotAt(position: number, aspect: number, out: Shot): Shot {
   const shape = shapeOf(aspect);
-  out.azimuth = sample(azimuth, position, "linear");
+  out.azimuth = sample(azimuth, position);
   out.distance = sample(distance, position);
   out.height = sample(height, position);
   out.targetY = sample(targetY, position);
@@ -241,15 +265,34 @@ const dryingRate: readonly Key[] = [
 const dryingWindow = 2.5;
 const dryingSteps = 96;
 
-/** Height (metres above datum) below which the rock is still wet from the tide at this story position. */
-export function wetLine(position: number): number {
+/**
+ * Height (metres above datum) below which the rock is still wet from the tide at this story position, counting only
+ * the tide after `since` (a face cut then was dry inside the rock before).
+ */
+export function wetLine(position: number, since = -Infinity): number {
   const step = dryingWindow / dryingSteps;
   let line = tideHeight(tide(position));
   let dried = 0;
   for (let i = 1; i <= dryingSteps; i += 1) {
     const then = position - i * step;
+    if (then < since) break;
     dried += sample(dryingRate, then + step / 2) * step;
     line = Math.max(line, tideHeight(tide(then)) - dried);
   }
   return line;
+}
+
+/**
+ * The bed is cut over Foundation's first part, before the first course is laid into it: from 0, nothing cut, to 1,
+ * the cut down to the bed's floor. Smooth at both ends: the work starts and stops, it does not jump.
+ */
+export const bedCutEnd = at("foundation", 0.28);
+const bedCutKeys: readonly Key[] = [
+  [at("foundation", 0.1), 0],
+  [bedCutEnd, 1],
+];
+if (bedCutEnd > (build.firstCourse.span[0] ?? 0)) throw new Error("the bed must be cut before the first course is laid");
+
+export function bedCut(position: number): number {
+  return sample(bedCutKeys, position);
 }

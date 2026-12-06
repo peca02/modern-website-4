@@ -1,0 +1,183 @@
+import { Color, SRGBColorSpace, type Vector3 } from "three";
+import type { CSMPatchMap } from "three-custom-shader-material/vanilla";
+import { seaState } from "@/lib/beats";
+import { float } from "@/lib/lighthouse/glsl";
+import { reefTop } from "@/lib/lighthouse/reef";
+import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
+import { wetLine } from "@/scene/direction";
+
+/** How far above still water the swell keeps the rock wet, in metres at a sea state of 1. */
+const splash = 1.1;
+
+/**
+ * The water rockSurface reads, into `out`: still water at this tide level (0–1), the wet line the tide left (counting
+ * only what it did after `since`, the story position at which a face was cut), and the swell's reach above still water.
+ */
+export function rockWater(position: number, tideLevel: number, since: number, out: Vector3): Vector3 {
+  return out.set(tideHeight(tideLevel), wetLine(position, since), splash * seaState(position));
+}
+
+/**
+ * Dry wrack, a dark olive-brown. It exists only in the scene, never in the page palette (lib/palette.ts), which
+ * check-palette compares with the CSS and the art direction.
+ */
+const weedColour = new Color().setRGB(0.29, 0.27, 0.15, SRGBColorSpace);
+
+/**
+ * The Anvil's gneiss as a surface: rockSurface gives the albedo, roughness, bumped world normal and weed canopy at a
+ * world point from its geometric normal, the pixel's footprint, the sky the rock around leaves open (occlusion) and
+ * the water (still water, the wet line the tide left, the swell's reach above still water, metres). `fresh` is 0 for
+ * the weathered reef and 1 for faces the masons have just cut: no weed or tide stain, flatter, paler, the bedding
+ * plain. Needs noiseGlsl and reefGlsl before it.
+ */
+export const rockGlsl = /* glsl */ `
+void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, float fresh, vec3 base,
+    out vec3 albedo, out float roughness, out vec3 bumped, out float canopy) {
+  // Relief finer than the mesh: triplanar gradient noise, smooth at the largest scale and creased into sharp
+  // fractures below it, faded where a pixel covers it; the slopes that fade out roughen the surface instead. A cut
+  // face keeps little of the broad relief and the tool's finer pitting.
+  vec3 weights = pow(abs(n), vec3(4.0));
+  weights /= weights.x + weights.y + weights.z;
+  vec3 broad = vec3(0.0);
+  vec3 relief = vec3(0.0);
+  float grain = 0.0;
+  float lost = 0.0;
+  float wavelength = 0.6;
+  float depth = 0.16;
+  for (int i = 0; i < 4; i++) {
+    float keep = 1.0 - smoothstep(0.25, 0.6, footprint / wavelength);
+    float slope = depth / wavelength * (i == 0 ? 1.0 - 0.85 * fresh : 1.0 - 0.65 * fresh);
+    lost += (1.0 - keep * keep) * 0.5 * slope * slope;
+    if (keep > 0.0) {
+      vec2 shift = vec2(5.3, 1.7) * float(i);
+      vec3 a = gradientNoise(p.zy / wavelength + shift);
+      vec3 b = gradientNoise(p.xz / wavelength + shift);
+      vec3 c = gradientNoise(p.xy / wavelength + shift);
+      // Weathering creases the finer relief into fractures; a cut keeps the tool's even pitting.
+      if (i > 0) {
+        a = mix(vec3(abs(a.x) - 0.25, sign(a.x) * a.yz), a, fresh);
+        b = mix(vec3(abs(b.x) - 0.25, sign(b.x) * b.yz), b, fresh);
+        c = mix(vec3(abs(c.x) - 0.25, sign(c.x) * c.yz), c, fresh);
+      }
+      grain += keep * (weights.x * a.x + weights.y * b.x + weights.z * c.x);
+      vec3 octave = keep * slope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+      if (i == 0) broad = octave;
+      else relief += octave;
+    }
+    wavelength *= 0.33;
+    depth *= 0.4;
+  }
+
+  // Tone: broad mottling, a shade per layer of the bedding, the grain, and dark joints and hollows. A cut shows the
+  // gneiss without its tidal stain, paler, banded along its layers: broad soft bands and fine foliation, each fading
+  // where a pixel is wider than it.
+  float mottle = 0.6 * gradientNoise(p.xz / 2.7 + 3.1).x + 0.4 * gradientNoise(p.xz / 7.9 - 1.3).x;
+  float stratum = reefStratum(p) + 0.18 * gradientNoise(p.xz / 6.0 + 8.4).x;
+  float layer = noiseGradient(vec2(floor(stratum + 0.5), 17.0)).x;
+  float tone = 1.0 + 0.2 * mottle + 0.14 * layer + 0.25 * grain;
+  if (fresh > 0.0) {
+    float bands = 1.4 * gradientNoise(vec2(stratum * 1.3, 17.0)).x;
+    float wobble = 0.25 * gradientNoise(p.xz / 1.7 - 2.2).x;
+    float fine = 0.6 * sin(6.2831853 * (stratum * 7.0 + wobble)) * (1.0 - smoothstep(0.01, 0.03, footprint));
+    fine += 0.4 * sin(6.2831853 * (stratum * 19.0 + 2.0 * wobble)) * (1.0 - smoothstep(0.004, 0.012, footprint));
+    tone = mix(tone, (0.92 + 0.1 * mottle + 0.12 * bands + 0.12 * grain) * (1.0 + 0.08 * fine), fresh);
+  }
+  // The joint's crack: a line a few centimetres wide, widened and faded where a pixel is wider.
+  vec2 jointSlope;
+  float jointOffset;
+  float jointStrength;
+  float groove = reefJoint(p.xz, jointSlope, jointOffset, jointStrength);
+  float crackWidth2 = 0.0016 + 0.25 * footprint * footprint;
+  float crack = jointStrength * sqrt(0.0016 / crackWidth2) * exp(-jointOffset * jointOffset / crackWidth2);
+  float hollow = 1.0 - smoothstep(0.5, 0.95, occlusion);
+  tone *= (1.0 - 0.8 * crack) * (1.0 - 0.25 * groove * (1.0 - fresh)) * (1.0 - 0.4 * hollow);
+
+  // Wet: below the line the tide left, drying in patches from the top, and within the swell's reach; cracks and
+  // hollows hold water longer, and it stands on flat ledges a while.
+  float edge = 0.3 * gradientNoise(p.xz * 0.45 + 2.0).x + 0.12 * gradientNoise(p.xz * 1.7 - 4.0).x;
+  float held = 0.5 * crack + 0.4 * hollow;
+  float freshWater = 1.0 - smoothstep(water.y - 0.8, water.y, p.y + edge - held);
+  float swell = 1.0 - smoothstep(water.x, water.x + water.z, p.y + 0.5 * edge);
+  float wet = max(freshWater, swell);
+  float pool = wet * smoothstep(0.988, 0.998, n.y) * smoothstep(-0.1, 0.25, gradientNoise(p.xz * 0.6 + 7.7).x);
+  float intertidal = (1.0 - fresh) * (1.0 - smoothstep(${float(highWater - 0.4)}, ${float(highWater + 0.2)}, p.y + edge));
+
+  // The wet film drains unevenly: patches of rough grain go matte and paler first, smooth faces stay dark and glossy.
+  float film = smoothstep(-0.25, 0.35, gradientNoise(p.xz * 0.55 + 4.4).x + 0.5 * grain);
+
+  // Weed: below about mean sea level wrack covers the rock, its upper edge wandering and frayed, reaching higher
+  // in gullies, cracks and hollows, never onto the top. The fronds lie over the creased relief in soft lumps; lying
+  // every way, they widen the highlight like relief too fine for the pixel, and the canopy hides the sky's
+  // reflection and the sun's glint from all but the fronds on top of the clumps.
+  float weedEdge = 0.7 * gradientNoise(p.xz / 2.6 + 5.6).x + 0.3 * gradientNoise(p.xz / 1.0 - 7.3).x
+    + 0.14 * gradientNoise(p.xz / 0.3 + 1.9).x;
+  float weedReach = 0.35 * crack + 0.3 * groove + 0.45 * hollow;
+  float weedLine = min(${float(meanSeaLevel)} + weedEdge + weedReach, ${float(reefTop - 0.25)});
+  float weed = (1.0 - fresh) * (1.0 - smoothstep(weedLine - 0.08, weedLine + 0.05, p.y));
+  float clump = 0.6 * gradientNoise(p.xz / 1.1 + 2.9).x + 0.4 * gradientNoise(p.xz / 0.35 - 1.1).x;
+  vec3 weedAlbedo = vec3(${float(weedColour.r)}, ${float(weedColour.g)}, ${float(weedColour.b)});
+  weedAlbedo *= (1.0 + 0.3 * clump) * (1.0 - 0.3 * crack) * mix(1.0, 0.55, wet);
+  vec3 lumps = vec3(0.0);
+  float lumpSlope = 0.27;
+  float lumpKeep = 1.0 - smoothstep(0.25, 0.6, footprint / 0.45);
+  if (weed > 0.0 && lumpKeep > 0.0) {
+    vec3 a = gradientNoise(p.zy / 0.45 + 9.1);
+    vec3 b = gradientNoise(p.xz / 0.45 + 9.1);
+    vec3 c = gradientNoise(p.xy / 0.45 + 9.1);
+    lumps = lumpKeep * lumpSlope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+  }
+  relief = mix(broad + relief, 0.5 * broad + lumps, weed);
+  lost = mix(lost, 0.02 + (1.0 - lumpKeep * lumpKeep) * 0.5 * lumpSlope * lumpSlope, weed);
+  canopy = weed * (0.92 - 0.4 * smoothstep(0.15, 0.55, clump));
+
+  albedo = base * tone;
+  albedo *= mix(1.0, 0.6, intertidal);
+  albedo *= mix(1.0, mix(0.58, 0.38, film), wet);
+  albedo = mix(albedo, weedAlbedo, weed);
+  roughness = mix(0.86, 0.74, intertidal);
+  roughness = mix(roughness, mix(0.62, 0.3, film), wet);
+  roughness = mix(roughness, mix(0.6, mix(0.28, 0.36, film), wet), weed);
+  roughness = mix(roughness, 0.05, pool);
+  // Relief too fine for the pixel widens the highlight (GGX: alpha squared grows by twice the slope variance).
+  float alpha = roughness * roughness;
+  roughness = sqrt(sqrt(alpha * alpha + 2.0 * lost * (1.0 - pool)));
+
+  bumped = normalize(n - (relief - dot(relief, n) * n));
+  bumped = normalize(mix(bumped, vec3(0.0, 1.0, 0.0), pool));
+}
+`;
+
+/**
+ * The sky and the sea around light the rock (irradiance and reflections from skyGlsl, less what the rock around
+ * hides: `occlusion`, and less what the weed hides: `canopy`), and the height fog stands between it and the eye
+ * before tone mapping, as for the sea and the sky. The arguments name the fragment shader's GLSL values.
+ */
+export function rockPatchMap(world: string, occlusion: string, canopy: string): CSMPatchMap {
+  return {
+    "*": {
+      "#include <lights_fragment_maps>": {
+        type: "fs",
+        value: /* glsl */ `
+          #include <lights_fragment_maps>
+          {
+            vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
+            vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+            float skyOpen = ${occlusion};
+            iblIrradiance += skyIrradiance(skyNormal) * skyOpen;
+            float nDotV = saturate(dot(geometryNormal, geometryViewDir));
+            float specularOpen = saturate(pow(nDotV + skyOpen, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + skyOpen);
+            radiance += skySpecular(skyMirror, skyNormal, material.roughness) * specularOpen * (1.0 - ${canopy});
+            reflectedLight.directSpecular *= 1.0 - ${canopy};
+          }
+        `,
+      },
+      "#include <opaque_fragment>": {
+        type: "fs",
+        value: /* glsl */ `
+          #include <opaque_fragment>
+          gl_FragColor.rgb = applyFog(gl_FragColor.rgb, ${world});
+        `,
+      },
+    },
+  };
+}

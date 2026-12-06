@@ -153,6 +153,8 @@ export function seaState(position: number): number {
 export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   /** Low water: the reef stands clear of the falling tide and the thinning fog. */
   "low-water": at("low-water", 0.8),
+  /** Foundation: the first course lies set in the bed, the cut open, before the flood returns. */
+  foundation: at("foundation", 0.53),
 };
 
 /**

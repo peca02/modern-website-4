@@ -42,6 +42,33 @@ function worldZ(u: number, v: number): number {
   return u * strikeZ + v * strikeX;
 }
 
+/**
+ * The height of the drawn surface at (x, z): the reef's height at the grid's nodes, interpolated across the triangle
+ * of the cell that holds the point, as the GPU draws it. Edges that must meet the reef without a seam (the bed's
+ * wall) take their heights from here.
+ */
+export function reefMeshHeight(x: number, z: number): number {
+  const gi = (x * strikeX + z * strikeZ - along[0]) / spacing;
+  const gj = (-x * strikeZ + z * strikeX - across[0]) / spacing;
+  const i = Math.floor(gi);
+  const j = Math.floor(gj);
+  const fu = gi - i;
+  const fv = gj - j;
+  const node = (a: number, b: number) => {
+    const u = along[0] + (i + a) * spacing;
+    const v = across[0] + (j + b) * spacing;
+    return reefHeight(worldX(u, v), worldZ(u, v));
+  };
+  if ((i + j) % 2 === 0) {
+    // Diagonal from (0, 0) to (1, 1): triangles (a, d, e) and (a, e, b).
+    if (fv >= fu) return node(0, 0) + fu * (node(1, 1) - node(0, 1)) + fv * (node(0, 1) - node(0, 0));
+    return node(0, 0) + fu * (node(1, 0) - node(0, 0)) + fv * (node(1, 1) - node(1, 0));
+  }
+  // Diagonal from (0, 1) to (1, 0): triangles (a, d, b) and (b, d, e).
+  if (fu + fv <= 1) return node(0, 0) + fu * (node(1, 0) - node(0, 0)) + fv * (node(0, 1) - node(0, 0));
+  return node(1, 1) + (1 - fu) * (node(0, 1) - node(1, 1)) + (1 - fv) * (node(1, 0) - node(1, 1));
+}
+
 type CoarseGrid = { columns: number; rows: number; height: Float32Array; occlusion: Float32Array };
 
 /** Heights on the coarse grid and, from them, the share of the sky each node sees past the rock around it. */
