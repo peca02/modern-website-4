@@ -155,6 +155,27 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   "low-water": at("low-water", 0.8),
 };
 
+/**
+ * The build schedule, shared by the scene and the readings: the story spans in which courses are laid. Within a
+ * course the model gives the laying order (lib/lighthouse/tower.ts), and lib/build.ts turns both into each stone's
+ * arrival.
+ */
+export const build: {
+  /**
+   * The first course is laid into the bed while the sea is out (the flood returns from Foundation 0.55), slowly
+   * enough to follow stone by stone: each stone's lift, place and set takes this share of the course's span.
+   */
+  readonly firstCourse: { readonly span: readonly [from: number, to: number]; readonly stoneShare: number };
+  /** The rest of the solid base, one course after another up to its closing stone, as a time-lapse. */
+  readonly solidBase: { readonly span: readonly [from: number, to: number]; readonly stoneShare: number };
+  /** The closing stone is lifted and placed over this span, ending where it hangs (thresholds.stoneAutoStart). */
+  readonly closingLift: number;
+} = {
+  firstCourse: { span: [at("foundation", 0.3), at("foundation", 0.52)], stoneShare: 0.12 },
+  solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.3 },
+  closingLift: 0.05,
+};
+
 /** Story positions of the moments both layers act on. */
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
