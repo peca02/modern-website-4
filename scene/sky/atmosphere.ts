@@ -2,7 +2,7 @@ import { Vector3, Vector4, type IUniform } from "three";
 import { float } from "@/lib/lighthouse/glsl";
 import { srgbToLinear, type Rgb } from "@/lib/palette";
 import { sample, smoothstep, type Key } from "@/lib/track";
-import { inverseToneMap, type Operator } from "@/scene/sky/toneMapping";
+import { inverseToneMap } from "@/scene/sky/toneMapping";
 
 /**
  * The sky, its glow and the height fog, shared by every material that shows sky or stands in fog. The Director
@@ -248,7 +248,6 @@ export type AtmosphereInput = {
   sunDirection: Vector3;
   /** The page colour (sRGB 0–1) the horizon must display as behind the text column. */
   page: Rgb;
-  operator: Operator;
   exposure: number;
   /** Unit direction at the horizon behind the text column. */
   probe: Vector3;
@@ -375,12 +374,12 @@ function projectEnvironment(): void {
 
 /** Writes the shared uniforms for this frame. */
 export function updateAtmosphere(input: AtmosphereInput): void {
-  const { sunDirection, page, operator, exposure, probe } = input;
+  const { sunDirection, page, exposure, probe } = input;
   const elevation = Math.asin(Math.min(Math.max(sunDirection.y, -1), 1));
   const degrees = elevation * (180 / Math.PI);
 
   const display: [number, number, number] = [srgbToLinear(page[0]), srgbToLinear(page[1]), srgbToLinear(page[2])];
-  const target = inverseToneMap(display, operator, exposure);
+  const target = inverseToneMap(display, exposure);
   const luminance = 0.2126 * target[0] + 0.7152 * target[1] + 0.0722 * target[2];
 
   tintAt(glowTint, degrees, glow).multiplyScalar(luminance * input.glow);

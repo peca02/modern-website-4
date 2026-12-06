@@ -69,7 +69,6 @@ export function Director() {
     updateAtmosphere({
       sunDirection: sunDirection(store.timeOfDay, sunDir),
       page: store.page.colour,
-      operator: toneMapping.operator,
       exposure: toneMapping.exposure,
       probe,
       maskGlow: aside,

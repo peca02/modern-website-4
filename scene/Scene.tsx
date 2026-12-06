@@ -11,7 +11,7 @@ import { Readiness } from "@/scene/Readiness";
 import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
-import { threeOperator, toneMapping } from "@/scene/sky/toneMapping";
+import { toneMapping } from "@/scene/sky/toneMapping";
 import type { TierName } from "@/types/quality";
 
 function hasWebGL2(): boolean {
@@ -52,7 +52,7 @@ export function Scene() {
         antialias: true,
         alpha: false,
         powerPreference: "high-performance",
-        toneMapping: threeOperator[toneMapping.operator],
+        toneMapping: toneMapping.operator,
         toneMappingExposure: toneMapping.exposure,
       }}
       camera={{ fov: 32, near: 0.1, far: 30000, position: [0, 3.5, 26] }}

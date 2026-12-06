@@ -1,12 +1,11 @@
-import { ACESFilmicToneMapping, AgXToneMapping, type ToneMapping } from "three";
+import { ACESFilmicToneMapping, type ToneMapping } from "three";
 
 /**
- * The tone mapping operator and its inverse in JavaScript, mirroring three's tonemapping_pars_fragment chunk
- * (postprocessing's ToneMappingEffect includes the same chunk). The inverse turns the page colour into the
- * scene radiance that displays as exactly that colour, so the horizon behind the text column equals the page.
+ * The tone mapping operator, ACES filmic (the choice and its reason: docs/ART_DIRECTION.md, Post-processing), and
+ * its inverse in JavaScript, mirroring three's tonemapping_pars_fragment chunk (postprocessing's ToneMappingEffect
+ * includes the same chunk). The inverse turns the page colour into the scene radiance that displays as exactly
+ * that colour, so the horizon behind the text column equals the page.
  */
-
-export type Operator = "agx" | "aces";
 
 type Vec = readonly [number, number, number];
 /** Row-major 3×3. */
@@ -62,73 +61,20 @@ function rrtAndOdtFitInverse(y: number): number {
   return (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
 }
 
-const rec2020ToSrgb = fromColumns([1.6605, -0.1246, -0.0182], [-0.5876, 1.1329, -0.1006], [-0.0728, -0.0083, 1.1187]);
-const srgbToRec2020 = fromColumns([0.6274, 0.0691, 0.0164], [0.3293, 0.9195, 0.088], [0.0433, 0.0113, 0.8956]);
-const agxInset = fromColumns(
-  [0.856627153315983, 0.137318972929847, 0.11189821299995],
-  [0.0951212405381588, 0.761241990602591, 0.0767994186031903],
-  [0.0482516061458583, 0.101439036467562, 0.811302368396859],
-);
-const agxOutset = fromColumns(
-  [1.1271005818144368, -0.1413297634984383, -0.14132976349843826],
-  [-0.11060664309660323, 1.157823702216272, -0.11060664309660294],
-  [-0.016493938717834573, -0.016493938717834257, 1.2519364065950405],
-);
-const rec2020ToSrgbInverse = invert(rec2020ToSrgb);
-const srgbToRec2020Inverse = invert(srgbToRec2020);
-const agxInsetInverse = invert(agxInset);
-const agxOutsetInverse = invert(agxOutset);
-const agxMinEv = -12.47393;
-const agxMaxEv = 4.026069;
-
-function agxContrast(x: number): number {
-  const x2 = x * x;
-  const x4 = x2 * x2;
-  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
-}
-
-/** agxContrast rises over 0–1, so bisection finds its inverse to double precision. */
-function agxContrastInverse(y: number): number {
-  let low = 0;
-  let high = 1;
-  for (let i = 0; i < 60; i += 1) {
-    const mid = (low + high) / 2;
-    if (agxContrast(mid) < y) low = mid;
-    else high = mid;
-  }
-  return (low + high) / 2;
-}
-
 /** Scene-linear radiance to display-linear sRGB (before the sRGB transfer), as the shaders do. */
-export function toneMap(colour: Vec, operator: Operator, exposure: number): Vec {
-  if (operator === "aces") {
-    const fitted = map(multiply(acesInput, map(colour, (c) => (c * exposure) / 0.6)), rrtAndOdtFit);
-    return map(multiply(acesOutput, fitted), saturate);
-  }
-  const encoded = map(multiply(agxInset, multiply(srgbToRec2020, map(colour, (c) => c * exposure))), (c) =>
-    saturate((Math.log2(Math.max(c, 1e-10)) - agxMinEv) / (agxMaxEv - agxMinEv)),
-  );
-  const shaped = multiply(agxOutset, map(encoded, agxContrast));
-  return map(multiply(rec2020ToSrgb, map(shaped, (c) => Math.max(c, 0) ** 2.2)), saturate);
+export function toneMap(colour: Vec, exposure: number): Vec {
+  const fitted = map(multiply(acesInput, map(colour, (c) => (c * exposure) / 0.6)), rrtAndOdtFit);
+  return map(multiply(acesOutput, fitted), saturate);
 }
 
 /** Display-linear sRGB to the scene-linear radiance that toneMap turns back into it. */
-export function inverseToneMap(display: Vec, operator: Operator, exposure: number): Vec {
-  if (operator === "aces") {
-    const fitted = multiply(acesOutputInverse, display);
-    return map(multiply(acesInputInverse, map(fitted, rrtAndOdtFitInverse)), (c) => (c * 0.6) / exposure);
-  }
-  const shaped = map(multiply(rec2020ToSrgbInverse, display), (c) => Math.max(c, 0) ** (1 / 2.2));
-  const encoded = map(multiply(agxOutsetInverse, shaped), agxContrastInverse);
-  const logs = map(encoded, (c) => 2 ** (c * (agxMaxEv - agxMinEv) + agxMinEv));
-  return map(multiply(srgbToRec2020Inverse, multiply(agxInsetInverse, logs)), (c) => c / exposure);
+export function inverseToneMap(display: Vec, exposure: number): Vec {
+  const fitted = multiply(acesOutputInverse, display);
+  return map(multiply(acesInputInverse, map(fitted, rrtAndOdtFitInverse)), (c) => (c * 0.6) / exposure);
 }
 
-/** The renderer's operator for an Operator name. */
-export const threeOperator: Readonly<Record<Operator, ToneMapping>> = {
-  agx: AgXToneMapping,
-  aces: ACESFilmicToneMapping,
+/** The renderer's operator and exposure; scene/Scene.tsx sets them and the horizon's inverse reads the exposure. */
+export const toneMapping: { readonly operator: ToneMapping; readonly exposure: number } = {
+  operator: ACESFilmicToneMapping,
+  exposure: 1,
 };
-
-/** The operator and exposure the renderer uses; phase 1, step 7 compares the two and keeps one. */
-export const toneMapping: { readonly operator: Operator; readonly exposure: number } = { operator: "agx", exposure: 1 };
