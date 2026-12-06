@@ -217,7 +217,7 @@ function orderOf(angle: number, course: number): number {
 const farSide = sectionEdge + Math.PI / 2;
 
 /** Ring joints of a course, from the centre stone's edge out to the face (at the course's top). */
-function ringJoints(course: Course): number[] {
+export function ringJoints(course: Course): number[] {
   const pattern = jointPatterns[course.index % 2] ?? jointPatterns[0];
   if (!pattern) return [];
   const last = pattern.inner[pattern.inner.length - 1] ?? 0;
@@ -346,7 +346,165 @@ export function geographicRange(height: number): number {
   return 2.08 * (Math.sqrt(eyeHeight) + Math.sqrt(Math.max(0, height)));
 }
 
-/** GLSL with the same profile: towerRadius(y). */
+/** Half the open joint: every face of a stone but the tower's outer face stands this far inside its share. */
+const inset = joint / 2;
+
+/**
+ * A point of a stone's template: u along its span (0 at its start, 1 at its end), da metres along the ring's middle
+ * circle past that, v across its ring (0 inner, 1 outer) and dr metres outward past that. In a ring stone's own terms
+ * its tenon is at the end of its span; a stone with tenon −1 is the mirror image (u → 1 − u, da → −da).
+ */
+export type TemplatePoint = { readonly u: number; readonly da: number; readonly v: number; readonly dr: number };
+
+/**
+ * The plan outline of a ring or facing stone, going round its top face from the inner corner at its start: the
+ * inner arc, the end with the tenon, the outer arc, the start with the mortise. Every edge stands `inset` inside the
+ * stone's share, the tenon's and mortise's too, so a set stone keeps its joint open on every side but the face.
+ */
+export function ringStoneOutline(arcSegments: number, facing: boolean): TemplatePoint[] {
+  const { neck, head, depth } = dovetail;
+  const outerInset = facing ? 0 : -inset;
+  const outline: TemplatePoint[] = [];
+  for (let k = 0; k <= arcSegments; k += 1) {
+    outline.push({ u: k / arcSegments, da: k === 0 ? inset : k === arcSegments ? -inset : 0, v: 0, dr: inset });
+  }
+  outline.push(
+    { u: 1, da: -inset, v: 0.5, dr: -(neck / 2 - inset) },
+    { u: 1, da: depth - inset, v: 0.5, dr: -(head / 2 - inset) },
+    { u: 1, da: depth - inset, v: 0.5, dr: head / 2 - inset },
+    { u: 1, da: -inset, v: 0.5, dr: neck / 2 - inset },
+  );
+  for (let k = arcSegments; k >= 0; k -= 1) {
+    outline.push({ u: k / arcSegments, da: k === 0 ? inset : k === arcSegments ? -inset : 0, v: 1, dr: outerInset });
+  }
+  outline.push(
+    { u: 0, da: inset, v: 0.5, dr: neck / 2 + inset },
+    { u: 0, da: depth + inset, v: 0.5, dr: head / 2 + inset },
+    { u: 0, da: depth + inset, v: 0.5, dr: -(head / 2 + inset) },
+    { u: 0, da: inset, v: 0.5, dr: -(neck / 2 + inset) },
+  );
+  return outline;
+}
+
+/**
+ * The radius of a ring's middle circle, where its dovetails sit and along which `da` is measured: halfway across the
+ * ring at the course's top, so the dovetails of a facing stone stand plumb while its face follows the profile.
+ */
+export function ringMiddle(stone: Stone): number {
+  const outer = stone.kind === "facing" ? towerRadius(stone.bottom + stone.height) : stone.outer;
+  return (stone.inner + outer) / 2;
+}
+
+export type Vec3 = { x: number; y: number; z: number };
+
+/**
+ * Where a template point of a stone lies once the stone is set, at height share w of its course (0 at its bed, 1 at
+ * its top), in world coordinates. The centre stone's template points are (cos, sin) of their angle in u and da and
+ * 0 or 1 in v (axis or rim).
+ */
+export function stonePoint(stone: Stone, point: TemplatePoint, w: number, out: Vec3): Vec3 {
+  const y = stone.bottom + inset + w * (stone.height - 2 * inset);
+  out.y = y;
+  if (stone.kind === "centre") {
+    const radius = point.v * (stone.outer - inset);
+    out.x = point.u * radius;
+    out.z = point.da * radius;
+    return out;
+  }
+  const middle = ringMiddle(stone);
+  const outer = stone.kind === "facing" && point.v > 0.99 ? towerRadius(y) : 2 * middle - stone.inner;
+  const radius = stone.inner + point.v * (outer - stone.inner) + point.dr;
+  const along = stone.tenon < 0 ? (1 - point.u) * stone.span - point.da / middle : point.u * stone.span + point.da / middle;
+  const angle = stone.start + along;
+  out.x = Math.cos(angle) * radius;
+  out.z = Math.sin(angle) * radius;
+  return out;
+}
+
+/**
+ * A stone's arrival over its window (lib/build.ts), t from 0 to 1, in the stone rhythm of lift, place and set: it
+ * shows and rises while it is lifted, moves out along the crane's jib until it hangs over its seat, and is lowered,
+ * decelerating to a stop just above the seat, then settles the last few centimetres (a pixel or two from the build's
+ * cameras). Never an overshoot. The closing stone is lifted and placed, then lowered by "Lower the stone" and drops
+ * the last few centimetres into its seat when it is set.
+ */
+export const arrival = {
+  showEnd: 0.22,
+  liftEnd: 0.3,
+  placeEnd: 0.55,
+  lowerEnd: 0.9,
+  settleStart: 0.92,
+  /** Heights above the seat in metres: where the lift starts, where the stone hangs, where it stops before settling. */
+  liftFrom: 1.1,
+  hang: 1.7,
+  settle: 0.025,
+  /** How far toward the axis it hangs before it is placed, metres. */
+  inward: 0.6,
+  /** The closing stone hangs this far above its seat at the bottom of the control's travel, then drops into it. */
+  closingDrop: 0.05,
+} as const;
+
+function smooth(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** The set curve: strong deceleration to a stop. */
+function setEase(x: number): number {
+  const t = 1 - Math.min(Math.max(x, 0), 1);
+  return 1 - t * t * t;
+}
+
+export type ArrivalPose = { height: number; inward: number; shown: number };
+
+/** The pose of a stone at arrival progress t (0 to 1). */
+export function arrivalAt(t: number, out: ArrivalPose): ArrivalPose {
+  out.shown = smooth(0, arrival.showEnd, t);
+  if (t < arrival.placeEnd) {
+    out.height = arrival.liftFrom + (arrival.hang - arrival.liftFrom) * smooth(0, arrival.liftEnd, t);
+    out.inward = arrival.inward * (1 - setEase((t - arrival.liftEnd) / (arrival.placeEnd - arrival.liftEnd)));
+    return out;
+  }
+  out.inward = 0;
+  const lowered = setEase((t - arrival.placeEnd) / (arrival.lowerEnd - arrival.placeEnd));
+  out.height = (arrival.settle + (arrival.hang - arrival.settle) * (1 - lowered)) * (1 - smooth(arrival.settleStart, 1, t));
+  return out;
+}
+
+/** The closing stone's pose: lifted and placed by `lift` (0 to 1), then lowered by `lowered` (closingProgress). */
+export function closingPoseAt(lift: number, lowered: number, out: ArrivalPose): ArrivalPose {
+  arrivalAt(lift * arrival.placeEnd, out);
+  if (lift >= 1) out.height = lowered >= 1 ? 0 : arrival.hang + (arrival.closingDrop - arrival.hang) * lowered;
+  return out;
+}
+
+const pose: ArrivalPose = { height: 0, inward: 0, shown: 0 };
+
+/**
+ * Where a template point of a stone is at arrival progress t (its own window; for the closing stone, its lift and
+ * place), the closing stone lowered by `lowered`: its seat raised by the pose's height and moved toward the axis
+ * along the stone's middle. Returns how much of the stone shows.
+ */
+export function stoneWorld(stone: Stone, point: TemplatePoint, w: number, t: number, lowered: number, out: Vec3): number {
+  stonePoint(stone, point, w, out);
+  if (stone.id === closingStone.id) closingPoseAt(t, lowered, pose);
+  else arrivalAt(t, pose);
+  out.y += pose.height;
+  if (stone.kind !== "centre") {
+    const middle = stone.start + stone.span / 2;
+    out.x -= Math.cos(middle) * pose.inward;
+    out.z -= Math.sin(middle) * pose.inward;
+  }
+  return pose.shown;
+}
+
+/**
+ * GLSL with the same profile and stones: towerRadius(y); stonePoint, which places a template point of a stone from
+ * its instance data (stone0: cos and sin of its start angle, its span, inner radius; stone1: its ring's middle
+ * radius, bed, course height, tenon; kind 0 centre, 1 ring, 2 facing); stoneArrival and closingPose. The angles
+ * inside a stone are small, so their cosine and sine come from series exact to single precision: the GPU's own sine
+ * is not (lib/lighthouse/reef.ts).
+ */
 export const towerGlsl = /* glsl */ `
 const float towerBaseLevel = ${float(baseLevel)};
 const float towerBaseRadius = ${float(baseRadius)};
@@ -354,5 +512,73 @@ const float towerBaseRadius = ${float(baseRadius)};
 float towerRadius(float y) {
   if (y <= towerBaseLevel) return towerBaseRadius;
   return ${float(profileAsymptote)} + ${float(profileK)} / (y - ${float(baseLevel - profileB)});
+}
+
+// cos and sin of an angle within about 1.6 rad, by their series.
+vec2 towerTurn(float a) {
+  float a2 = a * a;
+  float c = 1.0 - a2 / 2.0 * (1.0 - a2 / 12.0 * (1.0 - a2 / 30.0 * (1.0 - a2 / 56.0 * (1.0 - a2 / 90.0 * (1.0 - a2 / 132.0)))));
+  float s = a * (1.0 - a2 / 6.0 * (1.0 - a2 / 20.0 * (1.0 - a2 / 42.0 * (1.0 - a2 / 72.0 * (1.0 - a2 / 110.0 * (1.0 - a2 / 156.0))))));
+  return vec2(c, s);
+}
+
+vec3 stonePoint(vec4 stone0, vec4 stone1, float kind, vec4 point, float w) {
+  float y = stone1.y + ${float(inset)} + w * (stone1.z - ${float(2 * inset)});
+  if (kind < 0.5) {
+    float radius = point.z * (stone1.x - ${float(inset)});
+    return vec3(point.x * radius, y, point.y * radius);
+  }
+  float middle = stone1.x;
+  float outer = kind > 1.5 && point.z > 0.99 ? towerRadius(y) : 2.0 * middle - stone0.w;
+  float radius = stone0.w + point.z * (outer - stone0.w) + point.w;
+  float along = stone1.w < 0.0 ? (1.0 - point.x) * stone0.z - point.y / middle : point.x * stone0.z + point.y / middle;
+  vec2 turn = towerTurn(along);
+  vec2 direction = vec2(stone0.x * turn.x - stone0.y * turn.y, stone0.y * turn.x + stone0.x * turn.y);
+  return vec3(direction.x * radius, y, direction.y * radius);
+}
+
+// dr/dy of the outer face at height y.
+float towerSlope(float y) {
+  if (y <= towerBaseLevel) return 0.0;
+  float s = y - ${float(baseLevel - profileB)};
+  return ${float(-profileK)} / (s * s);
+}
+
+float stoneSetEase(float x) {
+  float t = 1.0 - clamp(x, 0.0, 1.0);
+  return 1.0 - t * t * t;
+}
+
+// The pose at arrival progress t: height above the seat, distance toward the axis, and how much of the stone shows.
+vec3 stoneArrival(float t) {
+  float shown = smoothstep(0.0, ${float(arrival.showEnd)}, t);
+  if (t < ${float(arrival.placeEnd)}) {
+    float height = ${float(arrival.liftFrom)} + ${float(arrival.hang - arrival.liftFrom)} * smoothstep(0.0, ${float(arrival.liftEnd)}, t);
+    float inward = ${float(arrival.inward)} * (1.0 - stoneSetEase((t - ${float(arrival.liftEnd)}) / ${float(arrival.placeEnd - arrival.liftEnd)}));
+    return vec3(height, inward, shown);
+  }
+  float lowered = stoneSetEase((t - ${float(arrival.placeEnd)}) / ${float(arrival.lowerEnd - arrival.placeEnd)});
+  float height = (${float(arrival.settle)} + ${float(arrival.hang - arrival.settle)} * (1.0 - lowered)) * (1.0 - smoothstep(${float(arrival.settleStart)}, 1.0, t));
+  return vec3(height, 0.0, shown);
+}
+
+vec3 closingPose(float lift, float lowered) {
+  vec3 pose = stoneArrival(lift * ${float(arrival.placeEnd)});
+  if (lift >= 1.0) pose.x = lowered >= 1.0 ? 0.0 : ${float(arrival.hang)} + ${float(arrival.closingDrop - arrival.hang)} * lowered;
+  return pose;
+}
+
+// stoneWorld: the point at arrival progress t (closing: 1 for the closing stone, lowered by \`lowered\`); w is how much
+// of the stone shows.
+vec4 stoneWorld(vec4 stone0, vec4 stone1, float kind, float closing, vec4 point, float w, float t, float lowered) {
+  vec3 seat = stonePoint(stone0, stone1, kind, point, w);
+  vec3 pose = closing > 0.5 ? closingPose(t, lowered) : stoneArrival(t);
+  vec3 world = seat + vec3(0.0, pose.x, 0.0);
+  if (kind > 0.5) {
+    vec2 turn = towerTurn(0.5 * stone0.z);
+    vec2 middle = vec2(stone0.x * turn.x - stone0.y * turn.y, stone0.y * turn.x + stone0.x * turn.y);
+    world -= vec3(middle.x, 0.0, middle.y) * pose.y;
+  }
+  return vec4(world, pose.z);
 }
 `;

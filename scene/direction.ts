@@ -68,6 +68,15 @@ const lowWaterAzimuth = -2.06;
  */
 const foundationFramed = at("foundation", 0.2);
 const foundationOut = at("foundation", 1);
+
+/**
+ * Courses (chapter 3): the camera rises with the tower and looks down on the course being laid, a little more
+ * steeply as the solid base nears its closing stone, so the dovetails of the top face read while the cut shows the
+ * courses below; it turns slowly so the late morning sun falls across the faces from the right.
+ */
+const coursesFramed = at("courses", 0.12);
+const coursesClosing = at("courses", 0.6);
+const coursesOut = at("courses", 0.9);
 /** The temporary build orbit takes over here, until phase 3 frames the shaft. */
 const orbitIn = at("courses", 1);
 
@@ -77,6 +86,9 @@ const azimuth: readonly Key[] = [
   [lowWaterOut, lowWaterAzimuth],
   [foundationFramed, -0.5],
   [foundationOut, -0.42],
+  [coursesFramed, -0.55],
+  [coursesClosing, -0.62],
+  [coursesOut, -0.65],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
@@ -85,6 +97,9 @@ const distance: readonly Key[] = [
   [lowWaterOut, 66],
   [foundationFramed, 34],
   [foundationOut, 31],
+  [coursesFramed, 25],
+  [coursesClosing, 24],
+  [coursesOut, 24],
   [orbitIn, 42],
 ];
 const height: readonly Key[] = [
@@ -92,6 +107,9 @@ const height: readonly Key[] = [
   [lowWaterOut, 9.5],
   [foundationFramed, 10.5],
   [foundationOut, 10.5],
+  [coursesFramed, 16],
+  [coursesClosing, 24.5],
+  [coursesOut, 25],
   [orbitIn, 14],
 ];
 const targetY: readonly Key[] = [
@@ -99,6 +117,9 @@ const targetY: readonly Key[] = [
   [lowWaterOut, 1.8],
   [foundationFramed, 2.6],
   [foundationOut, 3],
+  [coursesFramed, 4.2],
+  [coursesClosing, 10],
+  [coursesOut, 10.6],
   [orbitIn, 7],
 ];
 
@@ -106,6 +127,9 @@ const fov: PerShape = {
   wide: [
     [lowWaterOut, 40],
     [foundationFramed, 34],
+    [foundationOut, 34],
+    [coursesFramed, 38],
+    [coursesOut, 38],
     [orbitIn, 32],
     [closingIn, 32],
     [closingFramed, 38],
@@ -113,6 +137,9 @@ const fov: PerShape = {
   portrait: [
     [lowWaterOut, 56],
     [foundationFramed, 50],
+    [foundationOut, 50],
+    [coursesFramed, 54],
+    [coursesOut, 54],
     [orbitIn, 44],
     [closingIn, 44],
     [closingFramed, 52],
@@ -123,6 +150,7 @@ const shiftX: PerShape = {
   wide: [
     [lowWaterOut, 0.24],
     [foundationFramed, 0.22],
+    [coursesFramed, 0.2],
     [orbitIn, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
@@ -139,6 +167,8 @@ const shiftY: PerShape = {
     [lowWaterOut, -0.1],
     [foundationFramed, -0.24],
     [foundationOut, -0.24],
+    [coursesFramed, -0.15],
+    [coursesOut, -0.15],
     [orbitIn, 0],
     [closingIn, 0],
     [closingFramed, 0.14],
@@ -146,6 +176,9 @@ const shiftY: PerShape = {
   portrait: [
     [lowWaterOut, 0.1],
     [foundationFramed, 0.15],
+    [foundationOut, 0.15],
+    [coursesFramed, 0.2],
+    [coursesOut, 0.2],
     [orbitIn, 0.18],
     [climbIn, 0.18],
     [climbCentred, 0],

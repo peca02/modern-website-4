@@ -87,7 +87,7 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
     float wobble = 0.25 * gradientNoise(p.xz / 1.7 - 2.2).x;
     float fine = 0.6 * sin(6.2831853 * (stratum * 7.0 + wobble)) * (1.0 - smoothstep(0.01, 0.03, footprint));
     fine += 0.4 * sin(6.2831853 * (stratum * 19.0 + 2.0 * wobble)) * (1.0 - smoothstep(0.004, 0.012, footprint));
-    float cut = 0.84 + 0.1 * mottle + 0.16 * shade * steep + 0.1 * bands + 0.06 * grain;
+    float cut = 0.76 + 0.1 * mottle + 0.16 * shade * steep + 0.1 * bands + 0.06 * grain;
     tone = mix(tone, cut * (1.0 + 0.16 * fine), fresh);
   }
   // The joint's crack: a line a few centimetres wide, widened and faded where a pixel is wider.
@@ -189,3 +189,49 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string): 
     },
   };
 }
+
+/**
+ * Dressed granite: rockSurface's tide on a fine-grained stone the masons have dressed. Each block has its own shade
+ * (seed 0–1), a speckle of feldspar, quartz and mica too fine to draw at a distance, and the even pitting of the
+ * tools; it darkens and turns glossy where the tide has wetted it. Needs noiseGlsl before it.
+ */
+export const graniteGlsl = /* glsl */ `
+void graniteSurface(vec3 p, vec3 n, float footprint, vec3 water, vec3 base, float seed,
+    out vec3 albedo, out float roughness, out vec3 bumped) {
+  vec3 weights = pow(abs(n), vec3(4.0));
+  weights /= weights.x + weights.y + weights.z;
+  vec3 relief = vec3(0.0);
+  float lost = 0.0;
+  float speckle = 0.0;
+  float wavelength = 0.12;
+  float slope = 0.06;
+  for (int i = 0; i < 2; i++) {
+    float keep = 1.0 - smoothstep(0.25, 0.6, footprint / wavelength);
+    lost += (1.0 - keep * keep) * 0.5 * slope * slope;
+    if (keep > 0.0) {
+      vec2 shift = vec2(3.7, 8.1) * float(i) + seed * 17.0;
+      vec3 a = gradientNoise(p.zy / wavelength + shift);
+      vec3 b = gradientNoise(p.xz / wavelength + shift);
+      vec3 c = gradientNoise(p.xy / wavelength + shift);
+      speckle += keep * (weights.x * a.x + weights.y * b.x + weights.z * c.x);
+      relief += keep * slope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+    }
+    wavelength *= 0.4;
+    slope *= 0.8;
+  }
+  float mottle = gradientNoise(p.xz / 1.3 + p.y * 0.7 + seed * 9.0).x;
+  float tone = (0.76 + 0.2 * (seed - 0.5)) * (1.0 + 0.1 * mottle + 0.12 * speckle);
+
+  float edge = 0.12 * gradientNoise(p.xz * 1.7 - 4.0).x;
+  float freshWater = 1.0 - smoothstep(water.y - 0.6, water.y, p.y + edge);
+  float swell = 1.0 - smoothstep(water.x, water.x + water.z, p.y + 0.5 * edge);
+  float wet = max(freshWater, swell);
+  float film = smoothstep(-0.2, 0.4, gradientNoise(p.xz * 0.8 + 4.4).x + 0.4 * speckle);
+
+  albedo = base * tone * mix(1.0, mix(0.6, 0.42, film), wet);
+  roughness = mix(0.72, mix(0.55, 0.22, film), wet);
+  float alpha = roughness * roughness;
+  roughness = sqrt(sqrt(alpha * alpha + 2.0 * lost));
+  bumped = normalize(n - (relief - dot(relief, n) * n));
+}
+`;

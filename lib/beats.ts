@@ -155,6 +155,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   "low-water": at("low-water", 0.8),
   /** Foundation: the first course lies set in the bed, the cut open, before the flood returns. */
   foundation: at("foundation", 0.53),
+  /** Courses: the solid base complete, its closing stone set, seen from above with the section below. */
+  courses: at("courses", 0.9),
 };
 
 /**
@@ -174,7 +176,7 @@ export const build: {
   readonly closingLift: number;
 } = {
   firstCourse: { span: [at("foundation", 0.32), at("foundation", 0.52)], stoneShare: 0.12 },
-  solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.3 },
+  solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.22 },
   closingLift: 0.05,
 };
 

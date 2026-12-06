@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import { MeshStandardMaterial, Vector3, type IUniform, type Mesh } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
+import { build } from "@/lib/beats";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { reefGlsl } from "@/lib/lighthouse/reef";
@@ -118,8 +119,8 @@ export function Bed() {
     const cut = bedCut(position);
     bedState.uBedLevel.value = lerp(bedRock.top + cutMargin, bed.floor, cut);
     rockWater(position, store.tide, bedCutEnd, bedState.uBedWater.value);
-    // Nothing to draw before the cut starts.
-    if (floorMesh.current) floorMesh.current.visible = cut > 0;
+    // Nothing to draw before the cut starts; the first course covers the floor once it is laid.
+    if (floorMesh.current) floorMesh.current.visible = cut > 0 && position < (build.firstCourse.span[1] ?? 0);
     if (wallMesh.current) wallMesh.current.visible = cut > 0;
   });
 
