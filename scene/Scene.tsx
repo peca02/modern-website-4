@@ -8,10 +8,10 @@ import { lowerTier, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
+import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { threeOperator, toneMapping } from "@/scene/sky/toneMapping";
-import { TestSubject } from "@/scene/TestSubject";
 import type { TierName } from "@/types/quality";
 
 function hasWebGL2(): boolean {
@@ -79,7 +79,7 @@ export function Scene() {
       <Director />
       <Sky />
       <Sea />
-      <TestSubject />
+      <Reef />
       <Readiness />
     </Canvas>
   );

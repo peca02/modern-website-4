@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight, type HemisphereLight } from "three";
+import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight } from "three";
 import { chapterIds, chapterPlacement, layout } from "@/lib/beats";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
@@ -25,7 +25,6 @@ const sideColumnCentre = 0.22;
 export function Director() {
   const background = useRef<Color>(null);
   const sun = useRef<DirectionalLight>(null);
-  const sky = useRef<HemisphereLight>(null);
   const shot = useRef(createShot());
   const air = useRef(createAir());
   const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
@@ -84,23 +83,16 @@ export function Director() {
     const [r, g, b] = store.page.colour;
     background.current?.setRGB(r, g, b, SRGBColorSpace);
 
-    const { uSunDirection, uSunLight, uHorizon, uZenith } = atmosphere;
+    const { uSunDirection, uSunLight } = atmosphere;
     if (sun.current) {
       sun.current.position.copy(uSunDirection.value).multiplyScalar(60);
       sun.current.color.setRGB(uSunLight.value.x, uSunLight.value.y, uSunLight.value.z);
-    }
-    if (sky.current) {
-      const zenith = uZenith.value;
-      const horizon = uHorizon.value;
-      sky.current.color.setRGB((zenith.x + horizon.x) * 1.5, (zenith.y + horizon.y) * 1.5, (zenith.z + horizon.z) * 1.5);
-      sky.current.groundColor.setRGB(horizon.x * 0.8, horizon.y * 0.8, horizon.z * 0.8);
     }
   });
 
   return (
     <>
       <color ref={background} attach="background" args={[palette.seaFog]} />
-      <hemisphereLight ref={sky} intensity={1} />
       <directionalLight ref={sun} intensity={1} />
     </>
   );

@@ -1,7 +1,7 @@
 import { Vector3, Vector4, type IUniform } from "three";
 import { float } from "@/lib/lighthouse/glsl";
 import { srgbToLinear, type Rgb } from "@/lib/palette";
-import { sample, type Key } from "@/lib/track";
+import { sample, smoothstep, type Key } from "@/lib/track";
 import { inverseToneMap, type Operator } from "@/scene/sky/toneMapping";
 
 /**
@@ -30,6 +30,11 @@ export const atmosphere = {
   uFog: { value: new Vector3(0.01, 50, 0) },
   /** Clouds: cover 0–1, sunlit brightness, shadowed brightness, drift time in seconds. */
   uCloud: { value: new Vector4(0, 1, 0.5, 0) },
+  /**
+   * What a surface near sea level sees all around (skyEnvironment) as nine spherical-harmonic coefficients of its
+   * radiance, in the basis of three's SphericalHarmonics3; skyIrradiance turns them into the light on a surface.
+   */
+  uSkySh: { value: Array.from({ length: 9 }, () => new Vector3()) },
 } satisfies Record<string, IUniform>;
 
 /** Sun-side glow: a broad lobe and a tighter one around the sun's direction (mu = cos of the angle to it). */
@@ -49,6 +54,11 @@ const maskOuter = Math.cos((36 * Math.PI) / 180);
 /** Angular radius of the sun's disc in radians, and the elevation scale of the blend from horizon to zenith. */
 const discRadius = 0.0047;
 const zenithScale = 0.26;
+
+/** Height of the surfaces the environment lights (metres): the reef and the tower's foot look down through this much fog. */
+const observerHeight = 2;
+/** Light coming back out of deep water, as a share of the sky's ambient (the sea's body colour in scene/sea/Sea.tsx). */
+const seaBody = [0.01, 0.024, 0.028] as const;
 
 /** Needs noiseGlsl (lib/lighthouse/noise.ts) before it. */
 export const skyGlsl = /* glsl */ `
@@ -153,6 +163,52 @@ vec3 applyFog(vec3 colour, vec3 worldPosition) {
   vec3 direction = ray / max(distance, 1e-4);
   return mix(skyHorizon(direction), colour, exp(-fogDepth(direction, distance)));
 }
+
+// The sky seen from sea level through the fog, without the sun's disc and the clouds.
+vec3 skyClear(vec3 direction) {
+  float up = max(direction.y, 0.0);
+  vec3 horizon = skyHorizon(direction);
+  vec3 sky = mix(horizon, uZenith + uGlow * 0.25 * skyGlowLobe(dot(direction, uSunDirection)), skyZenithBlend(up));
+  return mix(horizon, sky, exp(-uFog.x * uFog.y / max(up, 1e-3)));
+}
+
+// What a surface near sea level sees in a direction: above the horizon the clear sky, below it the sea mirroring
+// that sky over its dark body, through the fog. Mirrored in JavaScript to fill uSkySh.
+vec3 skyEnvironment(vec3 direction) {
+  if (direction.y >= 0.0) return skyClear(direction);
+  float down = -direction.y;
+  float fresnel = 0.02 + 0.98 * pow(1.0 - down, 5.0);
+  vec3 body = mix(uHorizon, uZenith, 0.45) * vec3(${float(seaBody[0])}, ${float(seaBody[1])}, ${float(seaBody[2])});
+  vec3 sea = mix(body, skyClear(vec3(direction.x, down, direction.z)), fresnel);
+  return mix(skyHorizon(direction), sea, exp(-uFog.x * ${float(observerHeight)} / max(down, 1e-3)));
+}
+
+uniform vec3 uSkySh[9];
+
+// Irradiance on a surface with this world normal from the whole environment (three's shGetIrradianceAt).
+vec3 skyIrradiance(vec3 normal) {
+  float x = normal.x;
+  float y = normal.y;
+  float z = normal.z;
+  vec3 result = uSkySh[0] * 0.886227;
+  result += uSkySh[1] * 1.023328 * y;
+  result += uSkySh[2] * 1.023328 * z;
+  result += uSkySh[3] * 1.023328 * x;
+  result += uSkySh[4] * 0.858086 * x * y;
+  result += uSkySh[5] * 0.858086 * y * z;
+  result += uSkySh[6] * (0.743125 * z * z - 0.247708);
+  result += uSkySh[7] * 0.858086 * x * z;
+  result += uSkySh[8] * 0.429043 * (x * x - y * y);
+  return max(result, vec3(0.0));
+}
+
+// Environment light reflected about the normal: the mirrored direction for smooth surfaces, turning toward the
+// normal and into the irradiance's average as the surface roughens.
+vec3 skySpecular(vec3 mirrored, vec3 normal, float roughness) {
+  float a = roughness * roughness;
+  vec3 dominant = normalize(mix(normal, mirrored, (1.0 - a) * (sqrt(1.0 - a) + a)));
+  return mix(skyEnvironment(dominant), skyIrradiance(normal) * ${float(1 / Math.PI)}, smoothstep(0.1, 0.7, a));
+}
 `;
 
 const zenithTint: readonly (readonly [number, readonly [number, number, number]])[] = [
@@ -209,6 +265,114 @@ export type AtmosphereInput = {
 const zenith = new Vector3();
 const glow = new Vector3();
 
+/**
+ * The environment's spherical harmonics, projected on an equal-area grid (rows even in height, columns in
+ * azimuth) with three's SphericalHarmonics3 basis, from a JavaScript twin of skyEnvironment.
+ */
+const shRows = 24;
+const shColumns = 48;
+const shSamples = shRows * shColumns;
+const shDirections = new Float64Array(shSamples * 3);
+const shBasis = new Float64Array(shSamples * 9);
+for (let row = 0; row < shRows; row += 1) {
+  const y = -1 + ((row + 0.5) * 2) / shRows;
+  const ring = Math.sqrt(1 - y * y);
+  for (let column = 0; column < shColumns; column += 1) {
+    const phi = ((column + 0.5) * 2 * Math.PI) / shColumns;
+    const x = ring * Math.cos(phi);
+    const z = ring * Math.sin(phi);
+    const i = row * shColumns + column;
+    shDirections.set([x, y, z], i * 3);
+    shBasis.set(
+      [
+        0.282095,
+        0.488603 * y,
+        0.488603 * z,
+        0.488603 * x,
+        1.092548 * x * y,
+        1.092548 * y * z,
+        0.315392 * (3 * z * z - 1),
+        1.092548 * x * z,
+        0.546274 * (x * x - y * y),
+      ],
+      i * 9,
+    );
+  }
+}
+const shSums = new Float64Array(27);
+type Rgb3 = [number, number, number];
+const horizonScratch: Rgb3 = [0, 0, 0];
+const zenithScratch: Rgb3 = [0, 0, 0];
+const clearScratch: Rgb3 = [0, 0, 0];
+const environmentScratch: Rgb3 = [0, 0, 0];
+
+const channel = (v: Vector3, c: number) => (c === 0 ? v.x : c === 1 ? v.y : v.z);
+
+/** skyHorizon: the horizon radiance plus the glow, faded around the text column. */
+function horizonAt(x: number, y: number, z: number, out: Rgb3): void {
+  const { uHorizon, uGlow, uGlowMask, uSunDirection } = atmosphere;
+  const sun = uSunDirection.value;
+  const mask = uGlowMask.value;
+  const level = Math.hypot(x, z);
+  const toText = level > 1e-4 ? (x * mask.x + z * mask.y) / level : 0;
+  const lobe = glowLobe(x * sun.x + y * sun.y + z * sun.z) * (1 - smoothstep(maskOuter, maskInner, toText) * mask.z);
+  for (let c = 0; c < 3; c += 1) out[c] = channel(uHorizon.value, c) + channel(uGlow.value, c) * lobe;
+}
+
+/** skyClear. */
+function clearAt(x: number, y: number, z: number, out: Rgb3): void {
+  const { uZenith, uGlow, uFog, uSunDirection } = atmosphere;
+  const sun = uSunDirection.value;
+  const up = Math.max(y, 0);
+  horizonAt(x, y, z, horizonScratch);
+  const zenithGlow = 0.25 * glowLobe(x * sun.x + y * sun.y + z * sun.z);
+  const e = up / zenithScale;
+  const blend = 1 - Math.exp(-e * e);
+  const clear = Math.exp((-uFog.value.x * uFog.value.y) / Math.max(up, 1e-3));
+  for (let c = 0; c < 3; c += 1) {
+    zenithScratch[c] = channel(uZenith.value, c) + channel(uGlow.value, c) * zenithGlow;
+    const horizon = horizonScratch[c];
+    out[c] = horizon + (zenithScratch[c] - horizon) * blend * clear;
+  }
+}
+
+/** skyEnvironment. */
+function environmentAt(x: number, y: number, z: number, out: Rgb3): void {
+  if (y >= 0) {
+    clearAt(x, y, z, out);
+    return;
+  }
+  const { uHorizon, uZenith, uFog } = atmosphere;
+  const down = -y;
+  const fresnel = 0.02 + 0.98 * (1 - down) ** 5;
+  clearAt(x, down, z, clearScratch);
+  horizonAt(x, y, z, horizonScratch);
+  const clear = Math.exp((-uFog.value.x * observerHeight) / Math.max(down, 1e-3));
+  for (let c = 0; c < 3; c += 1) {
+    const ambient = channel(uHorizon.value, c) + (channel(uZenith.value, c) - channel(uHorizon.value, c)) * 0.45;
+    const body = ambient * seaBody[c];
+    const sea = body + (clearScratch[c] - body) * fresnel;
+    const horizon = horizonScratch[c];
+    out[c] = horizon + (sea - horizon) * clear;
+  }
+}
+
+/** Projects the environment of this frame's uniforms onto uSkySh. */
+function projectEnvironment(): void {
+  shSums.fill(0);
+  for (let i = 0; i < shSamples; i += 1) {
+    environmentAt(shDirections[i * 3], shDirections[i * 3 + 1], shDirections[i * 3 + 2], environmentScratch);
+    for (let k = 0; k < 9; k += 1) {
+      const basis = shBasis[i * 9 + k];
+      for (let c = 0; c < 3; c += 1) shSums[k * 3 + c] += environmentScratch[c] * basis;
+    }
+  }
+  const weight = (4 * Math.PI) / shSamples;
+  atmosphere.uSkySh.value.forEach((coefficient, k) => {
+    coefficient.set(shSums[k * 3] * weight, shSums[k * 3 + 1] * weight, shSums[k * 3 + 2] * weight);
+  });
+}
+
 /** Writes the shared uniforms for this frame. */
 export function updateAtmosphere(input: AtmosphereInput): void {
   const { sunDirection, page, operator, exposure, probe } = input;
@@ -252,4 +416,5 @@ export function updateAtmosphere(input: AtmosphereInput): void {
   atmosphere.uFog.value.set(input.fogDensity, input.fogHeight, 0);
   const day = Math.min(Math.max((degrees + 4) / 14, 0), 1);
   atmosphere.uCloud.value.set(input.cloudCover, 0.55 + 0.5 * day, 0.28 + 0.3 * day, input.time);
+  projectEnvironment();
 }

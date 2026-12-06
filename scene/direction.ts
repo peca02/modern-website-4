@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
-import { at, storyEnd } from "@/lib/beats";
+import { at, storyEnd, tide } from "@/lib/beats";
+import { highWater, lowWater, tideHeight } from "@/lib/lighthouse/tide";
 import { sample, type Key } from "@/lib/track";
 
 /**
@@ -178,4 +179,23 @@ export function airAt(position: number, out: Air): Air {
   out.glow = sample(glow, position);
   out.cloudCover = sample(cloudCover, position);
   return out;
+}
+
+/**
+ * Rock the tide has left dries from the top down: the wet line trails the falling water at this many metres
+ * per story unit, so the highest rock dries first and a returning tide wets it again.
+ */
+const dryingRate = 2.2;
+/** Far enough back that the line has fallen from high to low water; sampled in this many steps. */
+const dryingWindow = (highWater - lowWater) / dryingRate + 0.25;
+const dryingSteps = 96;
+
+/** Height (metres above datum) below which the rock is still wet from the tide at this story position. */
+export function wetLine(position: number): number {
+  let line = tideHeight(tide(position));
+  for (let i = 1; i <= dryingSteps; i += 1) {
+    const back = (i / dryingSteps) * dryingWindow;
+    line = Math.max(line, tideHeight(tide(position - back)) - dryingRate * back);
+  }
+  return line;
 }
