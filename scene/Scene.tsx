@@ -8,6 +8,7 @@ import { lowerTier, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
+import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { threeOperator, toneMapping } from "@/scene/sky/toneMapping";
 import { TestSubject } from "@/scene/TestSubject";
@@ -77,6 +78,7 @@ export function Scene() {
       <PerformanceMonitor onDecline={lower} />
       <Director />
       <Sky />
+      <Sea />
       <TestSubject />
       <Readiness />
     </Canvas>

@@ -133,6 +133,16 @@ export function tide(position: number): number {
   return sample(tideKeys, position);
 }
 
+/** Sea state: the factor on every wave's height (lib/lighthouse/sea.ts). A calm dawn, a moderate swell by day. */
+const seaStateKeys: readonly Key[] = [
+  [at("low-water", 0), 0.8],
+  [at("courses", 0), 1],
+];
+
+export function seaState(position: number): number {
+  return sample(seaStateKeys, position);
+}
+
 /** Story positions of the moments both layers act on. */
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */

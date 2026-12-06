@@ -44,9 +44,9 @@ const azimuth: readonly Key[] = [
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
-const distance: readonly Key[] = [[0, 26]];
-const height: readonly Key[] = [[0, 3.5]];
-const targetY: readonly Key[] = [[0, 3.2]];
+const distance: readonly Key[] = [[0, 42]];
+const height: readonly Key[] = [[0, 10]];
+const targetY: readonly Key[] = [[0, 6]];
 
 const fov: PerShape = {
   wide: [

@@ -1,0 +1,183 @@
+"use client";
+
+import { useState, useRef } from "react";
+import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
+import { ShaderMaterial, Vector2 } from "three";
+import { seaState } from "@/lib/beats";
+import { noiseGlsl } from "@/lib/lighthouse/noise";
+import { reefGlsl } from "@/lib/lighthouse/reef";
+import { seaGlsl, waveCount, wavePhases } from "@/lib/lighthouse/sea";
+import { tideHeight } from "@/lib/lighthouse/tide";
+import { tiers } from "@/lib/quality";
+import { store } from "@/lib/store";
+import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
+import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+
+/** The grid follows the camera in steps of this many metres, so it does not swim under it. */
+const gridStep = 2;
+
+class SeaMaterial extends ShaderMaterial {
+  constructor() {
+    super({
+      uniforms: {
+        ...atmosphere,
+        uSeaPhase: { value: new Float32Array(waveCount) },
+        uSeaWaves: { value: waveCount },
+        uSeaAmplitude: { value: 1 },
+        uSeaLevel: { value: 0 },
+        uGridCentre: { value: new Vector2() },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        ${seaGlsl}
+        uniform float uSeaLevel;
+        uniform vec2 uGridCentre;
+        varying vec3 vWorld;
+        varying vec2 vGrid;
+        varying float vCrest;
+        void main() {
+          vec2 p = position.xz + uGridCentre;
+          // A cell is as wide as the arc between spokes at its radius.
+          float cell = max(length(position.xz), 0.8) * ${(gridGrowth - 1).toFixed(6)};
+          vec3 offset = seaOffset(p, cell);
+          vWorld = vec3(p.x + offset.x, uSeaLevel + offset.y, p.y + offset.z);
+          vGrid = p;
+          vCrest = offset.y;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        #include <common>
+        ${noiseGlsl}
+        ${seaGlsl}
+        ${reefGlsl}
+        ${skyGlsl}
+        #include <dithering_pars_fragment>
+        uniform float uSeaLevel;
+        varying vec3 vWorld;
+        varying vec2 vGrid;
+        varying float vCrest;
+
+        uniform float uTime;
+
+        // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
+        vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
+          vec2 slope = vec2(0.0);
+          float wavelength = 1.3;
+          float height = 0.03;
+          mat2 turn = mat2(0.6, -0.8, 0.8, 0.6);
+          vec2 drift = vec2(0.9, 0.35);
+          for (int i = 0; i < 4; i++) {
+            float keep = 1.0 - smoothstep(0.12, 0.4, footprint / wavelength);
+            vec3 n = gradientNoise(p / wavelength + drift * uTime / wavelength);
+            vec2 s = height / wavelength * n.yz;
+            slope += keep * s;
+            slopeVariance += (1.0 - keep * keep) * 0.5 * dot(s, s);
+            p = turn * p;
+            drift = turn * drift * 0.8;
+            wavelength *= 0.5;
+            height *= 0.45;
+          }
+          return slope;
+        }
+
+        // White water: filaments and patches; as coverage grows the gaps close.
+        float foam(vec2 p, float coverage) {
+          vec2 q = p * 0.5 + vec2(0.06, -0.035) * uTime;
+          float a = gradientNoise(q).x;
+          float b = gradientNoise(q * 2.6 + 3.1).x;
+          float lace = 1.0 - abs(a + 0.5 * b) * 2.4;
+          float patches = smoothstep(-0.15, 0.4, gradientNoise(q * 0.55 - 9.2).x + 0.4 * b);
+          float pattern = clamp(max(lace, patches), 0.0, 1.0);
+          return smoothstep(1.0 - coverage, 1.0 - coverage + 0.3, pattern) * coverage;
+        }
+
+        void main() {
+          float footprint = max(length(fwidth(vGrid)), 1e-3);
+          float jacobian;
+          float slopeVariance;
+          vec3 normal = seaNormal(vGrid, footprint, jacobian, slopeVariance);
+          vec2 slope = ripples(vGrid, footprint, slopeVariance);
+          normal = normalize(normal - vec3(slope.x, 0.0, slope.y));
+          vec3 toEye = cameraPosition - vWorld;
+          float distance = length(toEye);
+          vec3 view = toEye / distance;
+          float nDotV = max(dot(normal, view), 1e-3);
+
+          // Sky in the mirror, through Fresnel with the index of water.
+          vec3 mirrored = reflect(-view, normal);
+          float fresnel = 0.02 + 0.98 * pow(1.0 - nDotV, 5.0);
+          vec3 reflected = skyRadiance(mirrored, 2);
+
+          // Light into the water body and back out: dark and blue-green in deep water, lighter over the reef.
+          vec3 ambient = mix(uHorizon, uZenith, 0.45) + uSunLight * max(uSunDirection.y, 0.0) * ${(1 / Math.PI).toFixed(6)};
+          float depth = 50.0;
+          if (dot(vWorld.xz, vWorld.xz) < 6400.0) depth = vWorld.y - reefHeight(vWorld.xz);
+          float shallow = exp(-max(depth, 0.0) / 1.6);
+          vec3 body = ambient * mix(vec3(0.010, 0.024, 0.028), vec3(0.055, 0.085, 0.075), shallow);
+
+          // The sun's glint, widened by the slopes too fine to draw.
+          vec3 halfway = normalize(uSunDirection + view);
+          float nDotL = max(dot(normal, uSunDirection), 0.0);
+          float alpha2 = 0.0016 + 2.0 * slopeVariance;
+          float nDotH = max(dot(normal, halfway), 0.0);
+          float d = nDotH * nDotH * (alpha2 - 1.0) + 1.0;
+          float k = sqrt(alpha2) * 0.5;
+          float visibility = 0.25 / ((nDotL * (1.0 - k) + k) * (nDotV * (1.0 - k) + k));
+          float sunFresnel = 0.02 + 0.98 * pow(1.0 - max(dot(view, halfway), 0.0), 5.0);
+          vec3 glint = uSunLight * (alpha2 / (PI * d * d)) * visibility * sunFresnel * nDotL;
+
+          vec3 colour = mix(body, reflected, fresnel) + glint;
+
+          // Foam: where crests crowd together, where swell breaks over shallow still water, and along the waterline.
+          float still = uSeaLevel - (depth < 49.0 ? vWorld.y - depth : -50.0);
+          float crests = smoothstep(0.8, 0.5, jacobian) * 0.8;
+          float breaking = smoothstep(2.4, 0.5, still) * smoothstep(0.05, 0.55, vCrest);
+          float swash = smoothstep(0.45, 0.05, depth);
+          float coverage = clamp(max(max(crests, breaking), swash), 0.0, 1.0);
+          float white = foam(vGrid, coverage);
+          vec3 foamLight = 0.75 * (mix(uHorizon, uZenith, 0.35) + uSunLight * max(dot(normal, uSunDirection), 0.0) * ${(1 / Math.PI).toFixed(6)});
+          colour = mix(colour, foamLight, white);
+
+          gl_FragColor = vec4(applyFog(colour, vWorld), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <dithering_fragment>
+        }
+      `,
+      dithering: true,
+    });
+  }
+}
+
+extend({ SeaMaterial });
+
+declare module "@react-three/fiber" {
+  interface ThreeElements {
+    seaMaterial: ThreeElement<typeof SeaMaterial>;
+  }
+}
+
+/** The sea: Gerstner waves on a grid that follows the camera to the horizon, at the tide's level. */
+export function Sea() {
+  const [geometry] = useState(createSeaGrid);
+  const material = useRef<SeaMaterial>(null);
+
+  useFrame((state) => {
+    const uniforms = material.current?.uniforms;
+    if (!uniforms) return;
+    const { x, z } = state.camera.position;
+    uniforms.uGridCentre.value.set(Math.round(x / gridStep) * gridStep, Math.round(z / gridStep) * gridStep);
+    wavePhases(store.clock.time, uniforms.uSeaPhase.value);
+    uniforms.uSeaWaves.value = tiers[store.tier].waves;
+    uniforms.uSeaAmplitude.value = seaState(store.story.position);
+    uniforms.uSeaLevel.value = tideHeight(store.tide);
+    uniforms.uTime.value = store.clock.time;
+  });
+
+  return (
+    <mesh geometry={geometry} frustumCulled={false}>
+      <seaMaterial ref={material} />
+    </mesh>
+  );
+}
