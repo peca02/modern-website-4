@@ -22,7 +22,7 @@ const splash = 1.1;
  * Dry wrack, a dark olive-brown. It exists only in the scene, never in the page palette (lib/palette.ts), which
  * check-palette compares with the CSS and the art direction.
  */
-const weedColour = new Color().setRGB(0.33, 0.27, 0.12, SRGBColorSpace);
+const weedColour = new Color().setRGB(0.29, 0.27, 0.15, SRGBColorSpace);
 
 /** Still water, the wet line the tide left (scene/direction.ts) and the swell's reach above the water, in metres. */
 const reef = {

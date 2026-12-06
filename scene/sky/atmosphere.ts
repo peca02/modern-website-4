@@ -385,6 +385,14 @@ export function updateAtmosphere(input: AtmosphereInput): void {
   tintAt(glowTint, degrees, glow).multiplyScalar(luminance * input.glow);
   // Masked, the glow is gone behind the text; otherwise it is solved away at the probe.
   const lobe = input.maskGlow ? 0 : glowLobe(probe.dot(sunDirection));
+  // Near sunset the glow toward the probe can outshine the horizon solved there; it is dimmed until the horizon
+  // keeps a tenth of the target in every channel, so the solve still holds instead of clipping at zero.
+  const room = Math.min(
+    (0.9 * target[0]) / Math.max(glow.x * lobe, 1e-9),
+    (0.9 * target[1]) / Math.max(glow.y * lobe, 1e-9),
+    (0.9 * target[2]) / Math.max(glow.z * lobe, 1e-9),
+  );
+  if (room < 1) glow.multiplyScalar(room);
   atmosphere.uGlow.value.copy(glow);
   atmosphere.uGlowMask.value.set(probe.x, probe.z, input.maskGlow ? 1 : 0);
   atmosphere.uHorizon.value.set(
