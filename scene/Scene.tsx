@@ -8,6 +8,8 @@ import { lowerTier, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
+import { Sky } from "@/scene/sky/Sky";
+import { threeOperator, toneMapping } from "@/scene/sky/toneMapping";
 import { TestSubject } from "@/scene/TestSubject";
 import type { TierName } from "@/types/quality";
 
@@ -45,11 +47,27 @@ export function Scene() {
   return (
     <Canvas
       dpr={[1, tiers[tier].maxDpr]}
-      gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
-      camera={{ fov: 32, near: 0.1, far: 4000, position: [0, 3.5, 26] }}
+      gl={{
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        toneMapping: threeOperator[toneMapping.operator],
+        toneMappingExposure: toneMapping.exposure,
+      }}
+      camera={{ fov: 32, near: 0.1, far: 30000, position: [0, 3.5, 26] }}
       frameloop="never"
       onCreated={({ gl }) => {
         markLoaded("context");
+        // A shader that fails to compile would leave its part undrawn while the scene still reports ready.
+        gl.debug.onShaderError = (context, program, vertexShader, fragmentShader) => {
+          console.error(
+            "A scene shader failed to compile",
+            context.getProgramInfoLog(program),
+            context.getShaderInfoLog(vertexShader),
+            context.getShaderInfoLog(fragmentShader),
+          );
+          markSceneFailed();
+        };
         gl.domElement.addEventListener("webglcontextlost", (event) => {
           event.preventDefault();
           markSceneFailed();
@@ -58,6 +76,7 @@ export function Scene() {
     >
       <PerformanceMonitor onDecline={lower} />
       <Director />
+      <Sky />
       <TestSubject />
       <Readiness />
     </Canvas>

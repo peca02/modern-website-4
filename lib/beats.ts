@@ -52,6 +52,23 @@ export function chapterIndexAt(position: number): number {
   return Math.min(Math.max(Math.floor(position), 0), chapterCount - 1);
 }
 
+/** Where a chapter's text sits (docs/ART_DIRECTION.md, Chapters); the scene keeps its horizon behind it in the page colour. */
+export type Placement = "side" | "centre" | "bottom" | "closing";
+
+export const chapterPlacement: Readonly<Record<ChapterId, Placement>> = {
+  "low-water": "side",
+  foundation: "side",
+  courses: "side",
+  shaft: "side",
+  rooms: "side",
+  lantern: "side",
+  climb: "centre",
+  night: "side",
+  "first-light": "side",
+  landfall: "bottom",
+  holdfast: "closing",
+};
+
 /** Layout thresholds; app/globals.css repeats them in the wide: variant and the motion media query. */
 export const layout = {
   /** width / height at or above which a screen is wide (text left, subject right). */

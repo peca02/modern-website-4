@@ -6,12 +6,15 @@
 // Starts `next start` on the port (run `npm run build` first) and stops it at the end; a server that
 // already answers there is used only with --reuse, since it may serve an old build. For each width it
 // loads the page once (with ?tier= and ?clock=), waits for the fonts and the scroll driver
-// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-scene="ready");
+// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-scene="ready"; it stops
+// when the scene fails, e.g. on a shader error, and prints the page's console errors);
 // then for each story position it scrolls to it, waits until <html data-story> settles at the target
 // (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
 // Widths take an optional height (1440x900); the defaults are 375x812, 768x1024, 1024x768, 1440x900
-// and 1920x1080. --reduced emulates prefers-reduced-motion. With the scene ready, each line reports
-// whether the top left pixel (the scene's clear colour) equals the page colour.
+// and 1920x1080. --reduced emulates prefers-reduced-motion. With the scene ready, each line reports the horizon
+// probe: the pixels two rows above the horizon row (data-horizon, published by the Director) across the current
+// chapter's text column, compared with the page colour; where the horizon lies behind the text block their
+// median must be within 2/255 (the line says when the text is not over the horizon).
 // Files go to shots/<name>-<width>-<position>.png.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -90,12 +93,18 @@ try {
       reducedMotion: args.reduced ? "reduce" : "no-preference",
     });
     page.on("pageerror", (error) => console.error(`page error (${viewport.width}): ${error.message}`));
+    page.on("console", (message) => {
+      if (message.type() === "error") console.error(`console error (${viewport.width}): ${message.text()}`);
+    });
     const query = new URLSearchParams();
     if (args.tier) query.set("tier", args.tier);
     if (args.clock !== null && args.clock !== "none") query.set("clock", args.clock);
     await page.goto(`http://localhost:${args.port}/?${query}`, { waitUntil: "load" });
     await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
-    if (args.scene) await page.waitForSelector('html[data-scene="ready"]', { timeout: 300_000 });
+    if (args.scene) {
+      await page.waitForSelector('html[data-scene="ready"], html[data-scene="failed"]', { timeout: 300_000 });
+      if ((await page.getAttribute("html", "data-scene")) === "failed") throw new Error("the scene failed (see the console errors above)");
+    }
 
     for (const position of args.positions) {
       const bounds = (await page.getAttribute("html", "data-story-bounds")).split(",").map(Number);
@@ -119,20 +128,44 @@ try {
       });
       const file = `${args.out}/${args.name}-${viewport.width}-${position}.png`;
       await page.screenshot({ path: `${root}${file}` });
-      const { story, night, pageColour, scene } = await page.evaluate(() => {
+      const { story, night, pageColour, scene, horizon, column } = await page.evaluate(() => {
         const html = document.documentElement;
         const probe = document.createElement("div");
         probe.style.color = "var(--color-page)";
         document.body.append(probe);
         const colour = getComputedStyle(probe).color;
         probe.remove();
-        return { story: html.dataset.story, night: html.hasAttribute("data-night"), pageColour: colour, scene: html.dataset.scene };
+        const text = document.querySelector(`[data-chapter="${html.dataset.chapter}"] .grid-page > div`);
+        const rect = text?.getBoundingClientRect();
+        return {
+          story: html.dataset.story,
+          night: html.hasAttribute("data-night"),
+          pageColour: colour,
+          scene: html.dataset.scene,
+          horizon: Number(html.dataset.horizon),
+          column: rect ? [rect.left, rect.right, rect.top, rect.bottom] : null,
+        };
       });
-      // The top left corner shows the scene's clear colour; it must equal the page colour.
-      const expected = pageColour.match(/\d+/g).slice(0, 3).map(Number);
-      const corner = decodePng(readFileSync(`${root}${file}`)).at(2 * args.dsf, 2 * args.dsf);
-      const delta = Math.max(...corner.map((c, i) => Math.abs(c - expected[i])));
-      const colourNote = scene === "ready" ? `, corner ${delta <= 2 ? "matches" : "differs from"} page colour by ${delta}` : "";
+      // The horizon behind the text column must display as the page colour.
+      let colourNote = "";
+      if (scene === "ready" && Number.isFinite(horizon) && column) {
+        const expected = pageColour.match(/\d+/g).slice(0, 3).map(Number);
+        const image = decodePng(readFileSync(`${root}${file}`));
+        const y = Math.round((horizon - 2) * args.dsf);
+        const deltas = [];
+        if (y >= 0 && y < image.height) {
+          for (let x = Math.max(Math.ceil(column[0] * args.dsf), 0); x < Math.min(column[1] * args.dsf, image.width); x += 1) {
+            deltas.push(Math.max(...image.at(x, y).map((c, i) => Math.abs(c - expected[i]))));
+          }
+        }
+        deltas.sort((a, b) => a - b);
+        const median = deltas[Math.floor(deltas.length / 2)];
+        const behind = horizon >= column[2] && horizon <= column[3] ? "" : " (the text is not over the horizon)";
+        colourNote =
+          median === undefined
+            ? `, horizon row ${horizon} is off screen`
+            : `, horizon ${median <= 2 ? "matches" : "differs from"} page colour: median ${median}, max ${deltas.at(-1)}${behind}`;
+      }
       files.push(`${file} (story ${story}${night ? ", night" : ""}${colourNote})`);
     }
     await page.close();

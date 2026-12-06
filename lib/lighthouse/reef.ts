@@ -1,5 +1,5 @@
 import { float, floatArray } from "./glsl.ts";
-import { gradientNoise, noiseGlsl, type NoiseSample } from "./noise.ts";
+import { gradientNoise, type NoiseSample } from "./noise.ts";
 import { highWater, lowWater } from "./tide.ts";
 
 /**
@@ -147,9 +147,8 @@ export function reefOutline(theta: number): number {
   return radius;
 }
 
-/** GLSL with the same function: reefHeight(p) and reefHeight(p, gradient), p in world xz. Includes noiseGlsl. */
+/** GLSL with the same function: reefHeight(p) and reefHeight(p, gradient), p in world xz. Needs noiseGlsl (noise.ts) before it. */
 export const reefGlsl = /* glsl */ `
-${noiseGlsl}
 ${floatArray("reefOutlineN", outline.map(([n]) => n))}
 ${floatArray("reefOutlineA", outline.map(([, amplitude]) => amplitude))}
 ${floatArray("reefOutlinePhase", outline.map(([, , phase]) => phase))}
