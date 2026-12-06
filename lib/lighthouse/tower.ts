@@ -156,9 +156,11 @@ const stoneLength = 1.5;
  * camera stands at (sin a, cos a) times its distance). The half toward that camera is cut away, so the cut face
  * looks at it; the other half stays.
  */
-export const sectionAzimuth = 0.3;
+export const sectionAzimuth = -0.15;
 /** Unit normal of the section plane, pointing into the half that is cut away (x, z). */
 export const sectionNormal = [Math.sin(sectionAzimuth), Math.cos(sectionAzimuth)] as const;
+/** Unit direction along the section plane in plan (x, z), the normal turned a quarter clockwise from above. */
+export const sectionAlong = [Math.cos(sectionAzimuth), -Math.sin(sectionAzimuth)] as const;
 /** Plan angle of one half-line of the plane: the kept half runs from it through the far side to the other, half a turn on. */
 const sectionEdge = Math.PI - sectionAzimuth;
 

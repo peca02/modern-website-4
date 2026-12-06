@@ -84,7 +84,7 @@ const octaves: readonly (readonly [number, number, number])[] = [
 ];
 
 /** Bedding planes: layers of this thickness dipping across the strike, terraced by this share. */
-const strataThickness = 0.55;
+export const strataThickness = 0.55;
 const strataDip = 0.14;
 const strataTerrace = 0.88;
 

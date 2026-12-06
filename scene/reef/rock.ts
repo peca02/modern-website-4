@@ -2,7 +2,7 @@ import { Color, SRGBColorSpace, type Vector3 } from "three";
 import type { CSMPatchMap } from "three-custom-shader-material/vanilla";
 import { seaState } from "@/lib/beats";
 import { float } from "@/lib/lighthouse/glsl";
-import { reefTop } from "@/lib/lighthouse/reef";
+import { reefTop, strataThickness } from "@/lib/lighthouse/reef";
 import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
 import { wetLine } from "@/scene/direction";
 
@@ -46,7 +46,7 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
   float depth = 0.16;
   for (int i = 0; i < 4; i++) {
     float keep = 1.0 - smoothstep(0.25, 0.6, footprint / wavelength);
-    float slope = depth / wavelength * (i == 0 ? 1.0 - 0.85 * fresh : 1.0 - 0.65 * fresh);
+    float slope = depth / wavelength * (i == 0 ? 1.0 - 0.85 * fresh : 1.0 - 0.8 * fresh);
     lost += (1.0 - keep * keep) * 0.5 * slope * slope;
     if (keep > 0.0) {
       vec2 shift = vec2(5.3, 1.7) * float(i);
@@ -76,11 +76,19 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
   float layer = noiseGradient(vec2(floor(stratum + 0.5), 17.0)).x;
   float tone = 1.0 + 0.2 * mottle + 0.14 * layer + 0.25 * grain;
   if (fresh > 0.0) {
+    // Each layer its own shade, the boundaries a few centimetres soft (wider where a pixel is), seen on steep faces;
+    // on a level floor the layers' edges would only draw stripes.
+    float boundary = floor(stratum + 0.5);
+    float softness = max(0.05, 1.5 * footprint / ${float(strataThickness)});
+    float shade = mix(noiseGradient(vec2(boundary - 1.0, 17.0)).x, noiseGradient(vec2(boundary, 17.0)).x,
+      smoothstep(-softness, softness, stratum + 0.5 - boundary));
+    float steep = 1.0 - abs(n.y);
     float bands = 1.4 * gradientNoise(vec2(stratum * 1.3, 17.0)).x;
     float wobble = 0.25 * gradientNoise(p.xz / 1.7 - 2.2).x;
     float fine = 0.6 * sin(6.2831853 * (stratum * 7.0 + wobble)) * (1.0 - smoothstep(0.01, 0.03, footprint));
     fine += 0.4 * sin(6.2831853 * (stratum * 19.0 + 2.0 * wobble)) * (1.0 - smoothstep(0.004, 0.012, footprint));
-    tone = mix(tone, (0.92 + 0.1 * mottle + 0.12 * bands + 0.12 * grain) * (1.0 + 0.08 * fine), fresh);
+    float cut = 0.84 + 0.1 * mottle + 0.16 * shade * steep + 0.1 * bands + 0.06 * grain;
+    tone = mix(tone, cut * (1.0 + 0.16 * fine), fresh);
   }
   // The joint's crack: a line a few centimetres wide, widened and faded where a pixel is wider.
   vec2 jointSlope;

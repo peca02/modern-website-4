@@ -7,6 +7,7 @@ import { chapterIds, chapterPlacement } from "@/lib/beats";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { airAt, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
+import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
@@ -64,6 +65,8 @@ export function Director() {
       document.documentElement.dataset.horizon = row;
       published.current = row;
     }
+
+    updateSection(store.story.position);
 
     const conditions = airAt(store.story.position, air.current);
     updateAtmosphere({

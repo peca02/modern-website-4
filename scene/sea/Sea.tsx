@@ -11,6 +11,7 @@ import { tideHeight } from "@/lib/lighthouse/tide";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
+import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 
 /** The grid follows the camera in steps of this many metres, so it does not swim under it. */
@@ -27,6 +28,7 @@ class SeaMaterial extends ShaderMaterial {
         uSeaLevel: { value: 0 },
         uGridCentre: { value: new Vector2() },
         uTime: { value: 0 },
+        ...sectionUniforms,
       },
       vertexShader: /* glsl */ `
         ${seaGlsl}
@@ -59,6 +61,7 @@ class SeaMaterial extends ShaderMaterial {
         varying float vCrest;
 
         uniform float uTime;
+        uniform vec3 uSection;
 
         // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
@@ -111,8 +114,12 @@ class SeaMaterial extends ShaderMaterial {
 
           // Light into the water body and back out: dark and blue-green in deep water, lighter over the reef.
           vec3 ambient = mix(uHorizon, uZenith, 0.45) + uSunLight * max(uSunDirection.y, 0.0) * ${(1 / Math.PI).toFixed(6)};
+          // Where the section has cut the reef away, the water is open sea. The reef's hold fades in over a metre and
+          // a half behind the plane: a pixel is shaded once at its centre, so near the cut its samples on the cut-away
+          // side would take the reef's foam from a centre just behind the plane.
           float depth = 50.0;
-          if (dot(vWorld.xz, vWorld.xz) < 6400.0) depth = vWorld.y - reefHeight(vWorld.xz);
+          float held = smoothstep(uSection.z, uSection.z - 1.5, dot(vWorld.xz, uSection.xy));
+          if (dot(vWorld.xz, vWorld.xz) < 6400.0 && held > 0.0) depth = mix(50.0, vWorld.y - reefHeight(vWorld.xz), held);
           float shallow = exp(-max(depth, 0.0) / 1.6);
           vec3 body = ambient * mix(vec3(0.010, 0.024, 0.028), vec3(0.055, 0.085, 0.075), shallow);
 

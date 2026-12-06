@@ -75,30 +75,30 @@ const orbitIn = at("courses", 1);
 const azimuth: readonly Key[] = [
   [lowWaterIn, lowWaterAzimuth],
   [lowWaterOut, lowWaterAzimuth],
-  [foundationFramed, -0.55],
-  [foundationOut, -0.45],
+  [foundationFramed, -0.5],
+  [foundationOut, -0.42],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
   [lowWaterIn, 76],
   [lowWaterOut, 66],
-  [foundationFramed, 40],
-  [foundationOut, 37],
+  [foundationFramed, 34],
+  [foundationOut, 31],
   [orbitIn, 42],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
   [lowWaterOut, 9.5],
-  [foundationFramed, 12],
-  [foundationOut, 12],
+  [foundationFramed, 10.5],
+  [foundationOut, 10.5],
   [orbitIn, 14],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
   [lowWaterOut, 1.8],
-  [foundationFramed, 3],
-  [foundationOut, 3.2],
+  [foundationFramed, 2.6],
+  [foundationOut, 3],
   [orbitIn, 7],
 ];
 
@@ -122,7 +122,7 @@ const fov: PerShape = {
 const shiftX: PerShape = {
   wide: [
     [lowWaterOut, 0.24],
-    [foundationFramed, 0.2],
+    [foundationFramed, 0.22],
     [orbitIn, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
@@ -137,8 +137,8 @@ const shiftX: PerShape = {
 const shiftY: PerShape = {
   wide: [
     [lowWaterOut, -0.1],
-    [foundationFramed, -0.25],
-    [foundationOut, -0.25],
+    [foundationFramed, -0.24],
+    [foundationOut, -0.24],
     [orbitIn, 0],
     [closingIn, 0],
     [closingFramed, 0.14],
@@ -283,12 +283,27 @@ export function wetLine(position: number, since = -Infinity): number {
 }
 
 /**
- * The bed is cut over Foundation's first part, before the first course is laid into it: from 0, nothing cut, to 1,
- * the cut down to the bed's floor. Smooth at both ends: the work starts and stops, it does not jump.
+ * The section opens in Foundation while the camera comes round: the plane enters the reef from the camera's side and
+ * slides to the axis, cutting away the near half as it goes (lib/lighthouse/tower.ts sectionAzimuth). Its offset from
+ * the axis toward the camera's side, in metres: from beyond the reef to 0.
  */
-export const bedCutEnd = at("foundation", 0.28);
+export const sectionOpen = at("foundation", 0.22);
+const sectionOffsetKeys: readonly Key[] = [
+  [at("foundation", 0.06), 34],
+  [sectionOpen, 0],
+];
+
+export function sectionOffset(position: number): number {
+  return sample(sectionOffsetKeys, position);
+}
+
+/**
+ * The bed is cut once the section is open, before the first course is laid into it: from 0, nothing cut, to 1, the
+ * cut down to the bed's floor. Smooth at both ends: the work starts and stops, it does not jump.
+ */
+export const bedCutEnd = at("foundation", 0.32);
 const bedCutKeys: readonly Key[] = [
-  [at("foundation", 0.1), 0],
+  [sectionOpen, 0],
   [bedCutEnd, 1],
 ];
 if (bedCutEnd > (build.firstCourse.span[0] ?? 0)) throw new Error("the bed must be cut before the first course is laid");

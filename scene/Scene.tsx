@@ -9,6 +9,7 @@ import { store } from "@/lib/store";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
 import { Bed } from "@/scene/reef/Bed";
+import { Cap } from "@/scene/reef/Cap";
 import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
@@ -52,6 +53,7 @@ export function Scene() {
       gl={{
         antialias: true,
         alpha: false,
+        stencil: true,
         powerPreference: "high-performance",
         toneMapping: toneMapping.operator,
         toneMappingExposure: toneMapping.exposure,
@@ -60,6 +62,8 @@ export function Scene() {
       frameloop="never"
       onCreated={({ gl }) => {
         markLoaded("context");
+        // The section cuts through materials' own clipping planes (scene/section.ts).
+        gl.localClippingEnabled = true;
         // A shader that fails to compile would leave its part undrawn while the scene still reports ready.
         gl.debug.onShaderError = (context, program, vertexShader, fragmentShader) => {
           console.error(
@@ -82,6 +86,7 @@ export function Scene() {
       <Sea />
       <Reef />
       <Bed />
+      <Cap />
       <Readiness />
     </Canvas>
   );

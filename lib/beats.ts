@@ -173,7 +173,7 @@ export const build: {
   /** The closing stone is lifted and placed over this span, ending where it hangs (thresholds.stoneAutoStart). */
   readonly closingLift: number;
 } = {
-  firstCourse: { span: [at("foundation", 0.3), at("foundation", 0.52)], stoneShare: 0.12 },
+  firstCourse: { span: [at("foundation", 0.32), at("foundation", 0.52)], stoneShare: 0.12 },
   solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.3 },
   closingLift: 0.05,
 };

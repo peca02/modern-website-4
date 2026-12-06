@@ -14,6 +14,7 @@ import { lerp } from "@/lib/track";
 import { bedCut, bedCutEnd } from "@/scene/direction";
 import { bedRock, createBedFloor, createBedWall } from "@/scene/reef/bedMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
+import { sectionPlanes } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 
 /** The cut starts this far above the highest rock found inside the circle, so no rock pokes through before it. */
@@ -88,6 +89,7 @@ class BedMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       fragmentShader,
       uniforms: { ...atmosphere, ...bedState },
       patchMap: rockPatchMap("vBedWorld", "vBedOcclusion", "0.0"),
+      clippingPlanes: sectionPlanes,
       color: palette.granite,
       roughness: 0.84,
       metalness: 0,

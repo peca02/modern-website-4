@@ -13,6 +13,7 @@ import { store } from "@/lib/store";
 import { bedState } from "@/scene/reef/Bed";
 import { createReefMesh } from "@/scene/reef/reefMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
+import { sectionPlanes } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 
 /** Still water, the wet line the tide left (scene/direction.ts) and the swell's reach above the water, in metres. */
@@ -78,6 +79,7 @@ class ReefMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       fragmentShader,
       uniforms: { ...atmosphere, ...reef, uBedLevel: bedState.uBedLevel },
       patchMap,
+      clippingPlanes: sectionPlanes,
       color: palette.granite,
       roughness: 0.84,
       metalness: 0,
