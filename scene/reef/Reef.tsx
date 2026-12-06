@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { MeshStandardMaterial, Vector3, type IUniform } from "three";
+import { Color, MeshStandardMaterial, SRGBColorSpace, Vector3, type IUniform } from "three";
 import CustomShaderMaterial, { type CSMPatchMap } from "three-custom-shader-material/vanilla";
 import { seaState } from "@/lib/beats";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
-import { reefGlsl } from "@/lib/lighthouse/reef";
-import { highWater, tideHeight } from "@/lib/lighthouse/tide";
+import { reefGlsl, reefTop } from "@/lib/lighthouse/reef";
+import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { wetLine } from "@/scene/direction";
@@ -17,6 +17,12 @@ import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 
 /** How far above still water the swell keeps the rock wet, in metres at a sea state of 1. */
 const splash = 1.1;
+
+/**
+ * Dry wrack, a dark olive-brown. It exists only in the scene, never in the page palette (lib/palette.ts), which
+ * check-palette compares with the CSS and the art direction.
+ */
+const weedColour = new Color().setRGB(0.33, 0.27, 0.12, SRGBColorSpace);
 
 /** Still water, the wet line the tide left (scene/direction.ts) and the swell's reach above the water, in metres. */
 const reef = {
@@ -46,6 +52,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uReefWater;
   varying vec3 vReefWorld;
   varying float vReefOcclusion;
+  float reefCanopy;
   void main() {
     {
       vec3 p = vReefWorld;
@@ -56,6 +63,7 @@ const fragmentShader = /* glsl */ `
       // fractures below it, faded where a pixel covers it; the slopes that fade out roughen the surface instead.
       vec3 weights = pow(abs(n), vec3(4.0));
       weights /= weights.x + weights.y + weights.z;
+      vec3 broad = vec3(0.0);
       vec3 relief = vec3(0.0);
       float grain = 0.0;
       float lost = 0.0;
@@ -76,7 +84,9 @@ const fragmentShader = /* glsl */ `
             c = vec3(abs(c.x) - 0.25, sign(c.x) * c.yz);
           }
           grain += keep * (weights.x * a.x + weights.y * b.x + weights.z * c.x);
-          relief += keep * slope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+          vec3 octave = keep * slope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+          if (i == 0) broad = octave;
+          else relief += octave;
         }
         wavelength *= 0.33;
         depth *= 0.4;
@@ -110,11 +120,38 @@ const fragmentShader = /* glsl */ `
       // The wet film drains unevenly: patches of rough grain go matte and paler first, smooth faces stay dark and glossy.
       float film = smoothstep(-0.25, 0.35, gradientNoise(p.xz * 0.55 + 4.4).x + 0.5 * grain);
 
+      // Weed: below about mean sea level wrack covers the rock, its upper edge wandering and frayed, reaching higher
+      // in gullies, cracks and hollows, never onto the top. The fronds lie over the creased relief in soft lumps; lying
+      // every way, they widen the highlight like relief too fine for the pixel, and the canopy hides the sky's
+      // reflection and the sun's glint from all but the fronds on top of the clumps.
+      float weedEdge = 0.7 * gradientNoise(p.xz / 2.6 + 5.6).x + 0.3 * gradientNoise(p.xz / 1.0 - 7.3).x
+        + 0.14 * gradientNoise(p.xz / 0.3 + 1.9).x;
+      float weedReach = 0.35 * crack + 0.3 * groove + 0.45 * hollow;
+      float weedLine = min(${float(meanSeaLevel)} + weedEdge + weedReach, ${float(reefTop - 0.25)});
+      float weed = 1.0 - smoothstep(weedLine - 0.08, weedLine + 0.05, p.y);
+      float clump = 0.6 * gradientNoise(p.xz / 1.1 + 2.9).x + 0.4 * gradientNoise(p.xz / 0.35 - 1.1).x;
+      vec3 weedAlbedo = vec3(${float(weedColour.r)}, ${float(weedColour.g)}, ${float(weedColour.b)});
+      weedAlbedo *= (1.0 + 0.3 * clump) * (1.0 - 0.3 * crack) * mix(1.0, 0.55, wet);
+      vec3 lumps = vec3(0.0);
+      float lumpSlope = 0.27;
+      float lumpKeep = 1.0 - smoothstep(0.25, 0.6, footprint / 0.45);
+      if (weed > 0.0 && lumpKeep > 0.0) {
+        vec3 a = gradientNoise(p.zy / 0.45 + 9.1);
+        vec3 b = gradientNoise(p.xz / 0.45 + 9.1);
+        vec3 c = gradientNoise(p.xy / 0.45 + 9.1);
+        lumps = lumpKeep * lumpSlope * (weights.x * vec3(0.0, a.z, a.y) + weights.y * vec3(b.y, 0.0, b.z) + weights.z * vec3(c.y, c.z, 0.0));
+      }
+      relief = mix(broad + relief, 0.5 * broad + lumps, weed);
+      lost = mix(lost, 0.02 + (1.0 - lumpKeep * lumpKeep) * 0.5 * lumpSlope * lumpSlope, weed);
+      reefCanopy = weed * (0.92 - 0.4 * smoothstep(0.15, 0.55, clump));
+
       vec3 albedo = diffuse * tone;
       albedo *= mix(1.0, 0.6, intertidal);
       albedo *= mix(1.0, mix(0.58, 0.38, film), wet);
+      albedo = mix(albedo, weedAlbedo, weed);
       float surfaceRoughness = mix(0.86, 0.74, intertidal);
       surfaceRoughness = mix(surfaceRoughness, mix(0.62, 0.3, film), wet);
+      surfaceRoughness = mix(surfaceRoughness, mix(0.6, mix(0.28, 0.36, film), wet), weed);
       surfaceRoughness = mix(surfaceRoughness, 0.05, pool);
       // Relief too fine for the pixel widens the highlight (GGX: alpha squared grows by twice the slope variance).
       float alpha = surfaceRoughness * surfaceRoughness;
@@ -147,7 +184,8 @@ const patchMap = {
           iblIrradiance += skyIrradiance(skyNormal) * skyOpen;
           float nDotV = saturate(dot(geometryNormal, geometryViewDir));
           float specularOpen = saturate(pow(nDotV + skyOpen, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + skyOpen);
-          radiance += skySpecular(skyMirror, skyNormal, material.roughness) * specularOpen;
+          radiance += skySpecular(skyMirror, skyNormal, material.roughness) * specularOpen * (1.0 - reefCanopy);
+          reflectedLight.directSpecular *= 1.0 - reefCanopy;
         }
       `,
     },
@@ -161,7 +199,10 @@ const patchMap = {
   },
 } satisfies CSMPatchMap;
 
-/** Wet granite: palette granite with grain, darker and glossier below high water and where the tide has just left. */
+/**
+ * Wet granite: palette granite with grain, darker and glossier below high water and where the tide has just left,
+ * under a band of weed below mean sea level.
+ */
 class ReefMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
   constructor() {
     super({
