@@ -11,8 +11,8 @@ import { noiseGlsl } from "../lib/lighthouse/noise.ts";
 import { reefGlsl, reefHeight } from "../lib/lighthouse/reef.ts";
 
 const heightTolerance = 0.001;
-// The GPU's sine (about 1e-4 off in SwiftShader) leaves the ridges a few tenths of a millimetre off; the terraces
-// turn that into gradient differences of a few thousandths. A mistake in the formulas shows as centimetres.
+// The GPU's sine (about 1e-4 off in SwiftShader) in the terraces leaves gradients a few ten-thousandths off; the margin
+// keeps room for other GPUs. A mistake in the formulas shows as centimetres.
 const gradientTolerance = 0.01;
 
 const columns = 64;

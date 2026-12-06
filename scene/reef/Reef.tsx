@@ -107,11 +107,14 @@ const fragmentShader = /* glsl */ `
       float pool = wet * smoothstep(0.988, 0.998, n.y) * smoothstep(-0.1, 0.25, gradientNoise(p.xz * 0.6 + 7.7).x);
       float intertidal = 1.0 - smoothstep(${float(highWater - 0.4)}, ${float(highWater + 0.2)}, p.y + edge);
 
+      // The wet film drains unevenly: patches of rough grain go matte and paler first, smooth faces stay dark and glossy.
+      float film = smoothstep(-0.25, 0.35, gradientNoise(p.xz * 0.55 + 4.4).x + 0.5 * grain);
+
       vec3 albedo = diffuse * tone;
-      albedo *= mix(1.0, 0.8, intertidal);
-      albedo *= mix(1.0, 0.42, wet);
+      albedo *= mix(1.0, 0.6, intertidal);
+      albedo *= mix(1.0, mix(0.58, 0.38, film), wet);
       float surfaceRoughness = mix(0.86, 0.74, intertidal);
-      surfaceRoughness = mix(surfaceRoughness, 0.22, wet);
+      surfaceRoughness = mix(surfaceRoughness, mix(0.62, 0.3, film), wet);
       surfaceRoughness = mix(surfaceRoughness, 0.05, pool);
       // Relief too fine for the pixel widens the highlight (GGX: alpha squared grows by twice the slope variance).
       float alpha = surfaceRoughness * surfaceRoughness;

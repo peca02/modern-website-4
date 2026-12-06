@@ -33,32 +33,47 @@ const outline: readonly (readonly [number, number, number])[] = [
   [15, 0.14, 1.2],
 ];
 
+/**
+ * The coast meanders: noise octaves [amplitude, wavelength, rotation] shift the distance past the outline, so the
+ * steps and the ends of the ribs wander in and out in coves and points instead of following the outline.
+ */
+const coast: readonly (readonly [number, number, number])[] = [
+  [3, 13, 0.3],
+  [1.1, 5.2, 2.1],
+];
+const coastOffset = [11.7, -5.3] as const;
+
 /** Depth of the sea floor around the reef. */
 const seabed = -9;
 
 /** Steps of the profile across the outline, from the top down: [distance past the outline, drop, width]. */
 const steps: readonly (readonly [number, number, number])[] = [
   [0, 1.5, 0.6],
-  [5.5, 2.2, 1.4],
-  [13, 8.7, 3.6],
+  [5.5, 2.9, 1.4],
+  [13, 8, 3.6],
 ];
 
 /** A slight tilt of the whole reef, metres per metre east and south. */
 const tilt = [0.02, -0.012] as const;
 
-/** Ridges along the strike: spacing across it, waviness along it, height, and where on the profile they grow. */
-const ridgeSpacing = 4.6;
-const ridgeWaveLength = 27;
-const ridgeWave = 0.9;
-const ridgeHeight = 0.62;
-/** The ridges are faint on the top and full on the flanks: a ramp over the distance past the outline. */
+/**
+ * Ribs along the strike: octaves of gradient noise stretched along it, made ridged (a sharp crest where the noise
+ * crosses zero, a gully between crests), so ribs branch, bend and end like the foliation of gneiss. Per octave:
+ * height scale, wavelengths across and along the strike, the crest's rounding, and a noise offset (across, along).
+ * The mean surface lies this far below the crests (in noise units).
+ */
+const ribs: readonly (readonly [number, number, number, number, number, number])[] = [
+  [2.6, 5, 19, 0.06, 7.3, 2.9],
+  [1.1, 2.1, 7.5, 0.04, -3.7, 5.1],
+];
+const ribMean = 0.3;
+/** The ribs are weaker on the top (this share) and full on the flanks: a ramp over the distance past the outline. */
+const ridgeTop = 0.35;
 const ridgeRampAt = -1.5;
 const ridgeRampWidth = 2.4;
-/** Irregular ridges: their phase wanders by this many radians and their height by this share, over these lengths (across, along). */
-const ridgeWander = 1.7;
-const ridgeWanderScale = [13, 21] as const;
-const ridgeSwell = 0.55;
-const ridgeSwellScale = [17, 29] as const;
+/** The ribs' height varies by this share over these lengths (across, along). */
+const ridgeSwell = 0.6;
+const ridgeSwellScale = [15, 11] as const;
 
 /** Noise octaves: [amplitude, wavelength, rotation]. */
 const octaves: readonly (readonly [number, number, number])[] = [
@@ -79,8 +94,8 @@ const strataTerrace = 0.88;
  * (across, along). Each joint fades in and out along its length, over this length.
  */
 const jointSpacing = 6.5;
-const jointDepth = 0.2;
-const jointWidth = 0.3;
+const jointDepth = 0.3;
+const jointWidth = 0.25;
 const jointWander = 0.45;
 const jointWanderAcross = 9;
 const jointWanderAlong = 23;
@@ -132,10 +147,19 @@ export function reefHeight(x: number, z: number, out?: Gradient): number {
     radius += amplitude * Math.cos(n * theta + phase);
     radiusSlope -= n * amplitude * Math.sin(n * theta + phase);
   }
-  const d = r - radius;
+  let d = r - radius;
   // ∂d/∂x and ∂d/∂z through r and θ (∂θ/∂x = −z/r², ∂θ/∂z = x/r²).
-  const ddx = x / r + (radiusSlope * z) / (r * r);
-  const ddz = z / r - (radiusSlope * x) / (r * r);
+  let ddx = x / r + (radiusSlope * z) / (r * r);
+  let ddz = z / r - (radiusSlope * x) / (r * r);
+  for (const [amplitude, wavelength, rotation] of coast) {
+    const c = Math.cos(rotation);
+    const s = Math.sin(rotation);
+    const f = 1 / wavelength;
+    gradientNoise(f * (c * x - s * z) + coastOffset[0], f * (s * x + c * z) + coastOffset[1], sample);
+    d += amplitude * sample.value;
+    ddx += amplitude * f * (sample.dx * c + sample.dy * s);
+    ddz += amplitude * f * (-sample.dx * s + sample.dy * c);
+  }
 
   let height = seabed + tilt[0] * x + tilt[1] * z;
   let profileSlope = 0;
@@ -147,26 +171,29 @@ export function reefHeight(x: number, z: number, out?: Gradient): number {
   let gx = profileSlope * ddx + tilt[0];
   let gz = profileSlope * ddz + tilt[1];
 
-  // Ridges: an asymmetric wave across the strike (steep scarp, gentle dip slope), wavy along it.
+  // Ribs: ridged noise stretched along the strike, sharp where the noise crosses zero.
   const along = strikeX * x + strikeZ * z;
   const across = -strikeZ * x + strikeX * z;
-  const wave = (2 * Math.PI) / ridgeWaveLength;
-  gradientNoise(across / ridgeWanderScale[0], along / ridgeWanderScale[1], sample);
-  const phi = (2 * Math.PI * across) / ridgeSpacing + ridgeWave * Math.sin(wave * along + 0.8) + ridgeWander * sample.value;
-  const phiAlong = ridgeWave * wave * Math.cos(wave * along + 0.8) + (ridgeWander * sample.dy) / ridgeWanderScale[1];
-  const phiAcross = (2 * Math.PI) / ridgeSpacing + (ridgeWander * sample.dx) / ridgeWanderScale[0];
+  let shape = 0;
+  let shapeAcross = 0;
+  let shapeAlong = 0;
+  for (const [ribHeight, ribAcross, ribAlong, ribRound, offsetAcross, offsetAlong] of ribs) {
+    gradientNoise(across / ribAcross + offsetAcross, along / ribAlong + offsetAlong, sample);
+    const rib = Math.sqrt(sample.value * sample.value + ribRound * ribRound);
+    shape += ribHeight * (ribMean - rib);
+    shapeAcross -= (ribHeight * sample.value * sample.dx) / (rib * ribAcross);
+    shapeAlong -= (ribHeight * sample.value * sample.dy) / (rib * ribAlong);
+  }
   gradientNoise(across / ridgeSwellScale[0] + 3.3, along / ridgeSwellScale[1] - 1.1, sample);
-  const swell = ridgeHeight * (1 + ridgeSwell * sample.value);
-  const swellAlong = (ridgeHeight * ridgeSwell * sample.dy) / ridgeSwellScale[1];
-  const swellAcross = (ridgeHeight * ridgeSwell * sample.dx) / ridgeSwellScale[0];
-  const shape = Math.sin(phi) + 0.38 * Math.sin(2 * phi + 0.4) + 0.14 * Math.sin(3 * phi + 0.9);
-  const shapeSlope = Math.cos(phi) + 0.76 * Math.cos(2 * phi + 0.4) + 0.42 * Math.cos(3 * phi + 0.9);
+  const swell = 1 + ridgeSwell * sample.value;
+  const swellAlong = (ridgeSwell * sample.dy) / ridgeSwellScale[1];
+  const swellAcross = (ridgeSwell * sample.dx) / ridgeSwellScale[0];
   const ramp = Math.tanh((d - ridgeRampAt) / ridgeRampWidth);
-  const reach = 0.5 * (1 + ramp);
-  const reachSlope = (0.5 * (1 - ramp * ramp)) / ridgeRampWidth;
+  const reach = ridgeTop + (1 - ridgeTop) * 0.5 * (1 + ramp);
+  const reachSlope = ((1 - ridgeTop) * 0.5 * (1 - ramp * ramp)) / ridgeRampWidth;
   height += swell * reach * shape;
-  const ridgeAlong = swell * reach * shapeSlope * phiAlong + reach * shape * swellAlong;
-  const ridgeAcross = swell * reach * shapeSlope * phiAcross + reach * shape * swellAcross;
+  const ridgeAlong = swell * reach * shapeAlong + reach * shape * swellAlong;
+  const ridgeAcross = swell * reach * shapeAcross + reach * shape * swellAcross;
   gx += strikeX * ridgeAlong - strikeZ * ridgeAcross + swell * shape * reachSlope * ddx;
   gz += strikeZ * ridgeAlong + strikeX * ridgeAcross + swell * shape * reachSlope * ddz;
 
@@ -198,7 +225,7 @@ export function reefHeight(x: number, z: number, out?: Gradient): number {
   return terrace;
 }
 
-/** Outline radius at the angle θ = atan2(z, x): where the top ends and the first flank starts. */
+/** Outline radius at the angle θ = atan2(z, x): about where the top ends and the first flank starts (the coast meanders about it by up to 3 m). */
 export function reefOutline(theta: number): number {
   let radius = outlineBase;
   for (const [n, amplitude, phase] of outline) radius += amplitude * Math.cos(n * theta + phase);
@@ -211,6 +238,16 @@ ${floatArray("reefOutlineN", outline.map(([n]) => n))}
 ${floatArray("reefOutlineA", outline.map(([, amplitude]) => amplitude))}
 ${floatArray("reefOutlineCos", outline.map(([, , phase]) => Math.cos(phase)))}
 ${floatArray("reefOutlineSin", outline.map(([, , phase]) => Math.sin(phase)))}
+${floatArray("reefRibH", ribs.map(([height]) => height))}
+${floatArray("reefRibA", ribs.map(([, across]) => 1 / across))}
+${floatArray("reefRibL", ribs.map(([, , along]) => 1 / along))}
+${floatArray("reefRibR", ribs.map(([, , , round]) => round * round))}
+${floatArray("reefRibU", ribs.map(([, , , , offset]) => offset))}
+${floatArray("reefRibV", ribs.map(([, , , , , offset]) => offset))}
+${floatArray("reefCoastA", coast.map(([amplitude]) => amplitude))}
+${floatArray("reefCoastF", coast.map(([, wavelength]) => 1 / wavelength))}
+${floatArray("reefCoastCos", coast.map(([, , rotation]) => Math.cos(rotation)))}
+${floatArray("reefCoastSin", coast.map(([, , rotation]) => Math.sin(rotation)))}
 ${floatArray("reefStepAt", steps.map(([at]) => at))}
 ${floatArray("reefStepDrop", steps.map(([, drop]) => drop))}
 ${floatArray("reefStepWidth", steps.map(([, , width]) => width))}
@@ -218,11 +255,6 @@ ${floatArray("reefOctaveA", octaves.map(([amplitude]) => amplitude))}
 ${floatArray("reefOctaveF", octaves.map(([, wavelength]) => 1 / wavelength))}
 ${floatArray("reefOctaveCos", octaves.map(([, , rotation]) => Math.cos(rotation)))}
 ${floatArray("reefOctaveSin", octaves.map(([, , rotation]) => Math.sin(rotation)))}
-
-// GPUs lose precision in sin and cos of large arguments: every angle is wrapped into one turn first.
-float reefTurn(float angle) {
-  return angle - 6.28318531 * floor(angle * 0.159154943);
-}
 
 // The joint near p: the groove's share (1 on the floor of a full joint) and its gradient; also the distance to the
 // joint's line along the strike (metres) and the joint's strength there (0.2–1).
@@ -267,6 +299,14 @@ float reefHeight(vec2 p, out vec2 gradient) {
   }
   float d = r - radius;
   vec2 dd = vec2(p.x / r + radiusSlope * p.y / (r * r), p.y / r - radiusSlope * p.x / (r * r));
+  for (int i = 0; i < ${coast.length}; i++) {
+    float c = reefCoastCos[i];
+    float s = reefCoastSin[i];
+    float f = reefCoastF[i];
+    vec3 n = gradientNoise(f * vec2(c * p.x - s * p.y, s * p.x + c * p.y) + vec2(${float(coastOffset[0])}, ${float(coastOffset[1])}));
+    d += reefCoastA[i] * n.x;
+    dd += reefCoastA[i] * f * vec2(n.y * c + n.z * s, -n.y * s + n.z * c);
+  }
 
   vec2 tilt = vec2(${float(tilt[0])}, ${float(tilt[1])});
   float height = ${float(seabed)} + dot(tilt, p);
@@ -282,24 +322,22 @@ float reefHeight(vec2 p, out vec2 gradient) {
   vec2 acrossAxis = vec2(-strike.y, strike.x);
   float along = dot(strike, p);
   float across = dot(acrossAxis, p);
-  float wave = ${float((2 * Math.PI) / ridgeWaveLength)};
-  vec3 wander = gradientNoise(vec2(across / ${float(ridgeWanderScale[0])}, along / ${float(ridgeWanderScale[1])}));
-  float phi = ${float((2 * Math.PI) / ridgeSpacing)} * across + ${float(ridgeWave)} * sin(reefTurn(wave * along + 0.8)) + ${float(ridgeWander)} * wander.x;
-  float phiAlong = ${float(ridgeWave)} * wave * cos(reefTurn(wave * along + 0.8)) + ${float(ridgeWander / ridgeWanderScale[1])} * wander.z;
-  float phiAcross = ${float((2 * Math.PI) / ridgeSpacing)} + ${float(ridgeWander / ridgeWanderScale[0])} * wander.y;
+  float shape = 0.0;
+  vec2 shapeSlope = vec2(0.0);
+  for (int i = 0; i < ${ribs.length}; i++) {
+    vec3 n = gradientNoise(vec2(across * reefRibA[i] + reefRibU[i], along * reefRibL[i] + reefRibV[i]));
+    float rib = sqrt(n.x * n.x + reefRibR[i]);
+    shape += reefRibH[i] * (${float(ribMean)} - rib);
+    shapeSlope -= reefRibH[i] * n.x / rib * (acrossAxis * (n.y * reefRibA[i]) + strike * (n.z * reefRibL[i]));
+  }
   vec3 swellNoise = gradientNoise(vec2(across / ${float(ridgeSwellScale[0])} + 3.3, along / ${float(ridgeSwellScale[1])} - 1.1));
-  float swell = ${float(ridgeHeight)} * (1.0 + ${float(ridgeSwell)} * swellNoise.x);
-  vec2 swellGradient = ${float(ridgeHeight * ridgeSwell)} * (strike * swellNoise.z / ${float(ridgeSwellScale[1])} + acrossAxis * swellNoise.y / ${float(ridgeSwellScale[0])});
-  phi = reefTurn(phi);
-  float phi2 = reefTurn(2.0 * phi + 0.4);
-  float phi3 = reefTurn(3.0 * phi + 0.9);
-  float shape = sin(phi) + 0.38 * sin(phi2) + 0.14 * sin(phi3);
-  float shapeSlope = cos(phi) + 0.76 * cos(phi2) + 0.42 * cos(phi3);
+  float swell = 1.0 + ${float(ridgeSwell)} * swellNoise.x;
+  vec2 swellGradient = ${float(ridgeSwell)} * (strike * swellNoise.z / ${float(ridgeSwellScale[1])} + acrossAxis * swellNoise.y / ${float(ridgeSwellScale[0])});
   float ramp = tanh((d - ${float(ridgeRampAt)}) / ${float(ridgeRampWidth)});
-  float reach = 0.5 * (1.0 + ramp);
-  float reachSlope = 0.5 * (1.0 - ramp * ramp) / ${float(ridgeRampWidth)};
+  float reach = ${float(ridgeTop)} + ${float((1 - ridgeTop) * 0.5)} * (1.0 + ramp);
+  float reachSlope = ${float((1 - ridgeTop) * 0.5)} * (1.0 - ramp * ramp) / ${float(ridgeRampWidth)};
   height += swell * reach * shape;
-  g += swell * reach * shapeSlope * (phiAlong * strike + phiAcross * acrossAxis) + reach * shape * swellGradient;
+  g += swell * reach * shapeSlope + reach * shape * swellGradient;
   g += swell * shape * reachSlope * dd;
 
   for (int i = 0; i < ${octaves.length}; i++) {

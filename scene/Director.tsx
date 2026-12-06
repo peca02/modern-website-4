@@ -3,10 +3,10 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight } from "three";
-import { chapterIds, chapterPlacement, layout } from "@/lib/beats";
+import { chapterIds, chapterPlacement } from "@/lib/beats";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { airAt, createAir, createShot, shotAt, sunDirection } from "@/scene/direction";
+import { airAt, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
@@ -34,8 +34,8 @@ export function Director() {
     if (!store.clock.frozen) store.clock.time += delta;
 
     const { width, height } = state.size;
-    const shape = width / height >= layout.wideAspect ? "wide" : "portrait";
-    const current = shotAt(store.story.position, shape, shot.current);
+    const shape = shapeOf(width / height);
+    const current = shotAt(store.story.position, width / height, shot.current);
 
     const camera = state.camera;
     camera.position.set(

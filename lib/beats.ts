@@ -110,9 +110,12 @@ export function nightMix(hours: number): number {
   return smoothstep(dusk.start, dusk.end, h);
 }
 
-/** Tide level: 0 at low water, 1 at high water. */
+/**
+ * Tide level: 0 at low water, 1 at high water. High water stands 0.6 of a chapter before the story starts, so the
+ * first frame finds the tide already falling at speed, with the reef's crown awash.
+ */
 const tideKeys: readonly Key[] = [
-  [at("low-water", 0), 0.9],
+  [at("low-water", -0.6), 1],
   [at("low-water", 0.8), 0.06],
   [at("foundation", 0.55), 0.05],
   [at("foundation", 0.75), 0.85],
@@ -142,6 +145,15 @@ const seaStateKeys: readonly Key[] = [
 export function seaState(position: number): number {
   return sample(seaStateKeys, position);
 }
+
+/**
+ * Each chapter's key state: the story position whose frame stands for the chapter as a still (reduced motion and
+ * short screens, docs/ART_DIRECTION.md, Variants). Each scene phase adds the chapters it builds.
+ */
+export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
+  /** Low water: the reef stands clear of the falling tide and the thinning fog. */
+  "low-water": at("low-water", 0.8),
+};
 
 /** Story positions of the moments both layers act on. */
 export const thresholds = {

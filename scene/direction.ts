@@ -1,6 +1,6 @@
 import type { Vector3 } from "three";
-import { at, storyEnd, tide } from "@/lib/beats";
-import { highWater, lowWater, tideHeight } from "@/lib/lighthouse/tide";
+import { at, layout, storyEnd, tide } from "@/lib/beats";
+import { tideHeight } from "@/lib/lighthouse/tide";
 import { sample, type Key } from "@/lib/track";
 
 /**
@@ -11,6 +11,16 @@ import { sample, type Key } from "@/lib/track";
 
 export type Shape = "wide" | "portrait";
 
+export function shapeOf(aspect: number): Shape {
+  return aspect >= layout.wideAspect ? "wide" : "portrait";
+}
+
+/**
+ * The screen shape (width / height) on which each shape's field of view is set. A narrower screen widens the view
+ * so it keeps its horizontal extent and the subject stays clear of the text column; a wider one keeps the fov.
+ */
+const referenceAspect: Readonly<Record<Shape, number>> = { wide: 1.6, portrait: 375 / 812 };
+
 export type Shot = {
   /** Orbit around the tower's axis in radians; 0 looks from +z toward the axis. */
   azimuth: number;
@@ -18,7 +28,7 @@ export type Shot = {
   height: number;
   /** Height of the point on the axis the camera looks at. */
   targetY: number;
-  /** Vertical field of view in degrees. */
+  /** Vertical field of view in degrees on the shape's reference screen (referenceAspect); narrower screens widen it. */
   fov: number;
   /** Where the view's centre lands on screen, as a fraction of the viewport from its centre (x right, y up). */
   shiftX: number;
@@ -40,21 +50,50 @@ const closingFramed = at("holdfast", 0.1);
 const sunsetAt = at("lantern", 0.7);
 const lanternAzimuth = 0.83;
 
+/**
+ * Low water (chapter 1): from off the reef's north-west end, looking along the strike toward the morning sun, so
+ * the reef stands dark against the bright fog with the sun right of it, and a slow push-in while the tide falls.
+ * The camera keeps its height, so the reef rises out of the falling water; still water stands at most 3.6 m in
+ * this chapter and crests at most 1.33 m above it, so 9 m keeps the lens well clear.
+ */
+const lowWaterIn = at("low-water", 0);
+const lowWaterOut = at("low-water", 1);
+const lowWaterAzimuth = -2.06;
+/** The temporary build orbit takes over here, until phase 2 frames Foundation. */
+const orbitIn = at("foundation", 0.4);
+
 const azimuth: readonly Key[] = [
-  [0, -0.35],
+  [lowWaterIn, lowWaterAzimuth],
+  [lowWaterOut, lowWaterAzimuth],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
-const distance: readonly Key[] = [[0, 42]];
-const height: readonly Key[] = [[0, 10]];
-const targetY: readonly Key[] = [[0, 6]];
+const distance: readonly Key[] = [
+  [lowWaterIn, 76],
+  [lowWaterOut, 66],
+  [orbitIn, 42],
+];
+const height: readonly Key[] = [
+  [lowWaterIn, 9],
+  [lowWaterOut, 9.5],
+  [orbitIn, 10],
+];
+const targetY: readonly Key[] = [
+  [lowWaterIn, 1.5],
+  [lowWaterOut, 1.8],
+  [orbitIn, 6],
+];
 
 const fov: PerShape = {
   wide: [
+    [lowWaterOut, 40],
+    [orbitIn, 32],
     [closingIn, 32],
     [closingFramed, 38],
   ],
   portrait: [
+    [lowWaterOut, 56],
+    [orbitIn, 44],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -62,6 +101,8 @@ const fov: PerShape = {
 
 const shiftX: PerShape = {
   wide: [
+    [lowWaterOut, 0.24],
+    [orbitIn, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
     [climbOut, 0],
@@ -74,10 +115,14 @@ const shiftX: PerShape = {
 
 const shiftY: PerShape = {
   wide: [
+    [lowWaterOut, -0.1],
+    [orbitIn, 0],
     [closingIn, 0],
     [closingFramed, 0.14],
   ],
   portrait: [
+    [lowWaterOut, 0.1],
+    [orbitIn, 0.18],
     [climbIn, 0.18],
     [climbCentred, 0],
     [climbOut, 0],
@@ -91,13 +136,15 @@ export function createShot(): Shot {
   return { azimuth: 0, distance: 0, height: 0, targetY: 0, fov: 0, shiftX: 0, shiftY: 0 };
 }
 
-/** Fills `out` with the shot at this story position, so the Director allocates nothing per frame. */
-export function shotAt(position: number, shape: Shape, out: Shot): Shot {
+/** Fills `out` with the shot at this story position on a screen of this width / height, so the Director allocates nothing per frame. */
+export function shotAt(position: number, aspect: number, out: Shot): Shot {
+  const shape = shapeOf(aspect);
   out.azimuth = sample(azimuth, position, "linear");
   out.distance = sample(distance, position);
   out.height = sample(height, position);
   out.targetY = sample(targetY, position);
-  out.fov = sample(fov[shape], position);
+  const hold = Math.max(1, referenceAspect[shape] / aspect);
+  out.fov = (Math.atan(Math.tan((sample(fov[shape], position) * Math.PI) / 360) * hold) * 360) / Math.PI;
   out.shiftX = sample(shiftX[shape], position);
   out.shiftY = sample(shiftY[shape], position);
   return out;
@@ -137,10 +184,10 @@ export function sunDirection(hours: number, out: Vector3): Vector3 {
 
 /** Height fog: density at the sea (per metre) and height scale (metres). Dense at dawn, thinning as the tide falls. */
 const fogDensity: readonly Key[] = [
-  [0, 0.018],
-  [at("low-water", 0.45), 0.009],
-  [at("low-water", 0.85), 0.0035],
-  [at("foundation", 0.6), 0.0011],
+  [0, 0.012],
+  [at("low-water", 0.35), 0.0065],
+  [at("low-water", 0.75), 0.0014],
+  [at("foundation", 0.6), 0.0009],
   [at("courses", 0.2), 0.00032],
   [at("lantern", 0.5), 0.00045],
   [at("night", 0), 0.0006],
@@ -182,20 +229,27 @@ export function airAt(position: number, out: Air): Air {
 }
 
 /**
- * Rock the tide has left dries from the top down: the wet line trails the falling water at this many metres
- * per story unit, so the highest rock dries first and a returning tide wets it again.
+ * Rock the tide has left dries from the top down: the wet line trails the falling water at the drying rate, in
+ * metres per story unit, so the highest rock dries first and a returning tide wets it again. In the dawn fog the
+ * rock hardly dries; it dries at the day's rate once the fog has lifted.
  */
-const dryingRate = 2.2;
-/** Far enough back that the line has fallen from high to low water; sampled in this many steps. */
-const dryingWindow = (highWater - lowWater) / dryingRate + 0.25;
+const dryingRate: readonly Key[] = [
+  [at("low-water", 0.7), 0.5],
+  [at("foundation", 0.2), 2.2],
+];
+/** How far back the wet line looks, in story units, sampled in this many steps. */
+const dryingWindow = 2.5;
 const dryingSteps = 96;
 
 /** Height (metres above datum) below which the rock is still wet from the tide at this story position. */
 export function wetLine(position: number): number {
+  const step = dryingWindow / dryingSteps;
   let line = tideHeight(tide(position));
+  let dried = 0;
   for (let i = 1; i <= dryingSteps; i += 1) {
-    const back = (i / dryingSteps) * dryingWindow;
-    line = Math.max(line, tideHeight(tide(position - back)) - dryingRate * back);
+    const then = position - i * step;
+    dried += sample(dryingRate, then + step / 2) * step;
+    line = Math.max(line, tideHeight(tide(then)) - dried);
   }
   return line;
 }
