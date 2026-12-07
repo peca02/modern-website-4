@@ -72,7 +72,8 @@ const foundationOut = at("foundation", 1);
 /**
  * Courses (chapter 3): the camera rises with the tower and looks down on the course being laid, a little more
  * steeply as the solid base nears its closing stone, so the dovetails of the top face read while the cut shows the
- * courses below; it turns slowly so the late morning sun falls across the faces from the right.
+ * courses below; from the south-west, early in the day (lib/beats.ts), so the morning sun falls across from the right
+ * and a little behind and the tower's shadow lies across the reef to the left.
  */
 const coursesFramed = at("courses", 0.12);
 const coursesClosing = at("courses", 0.6);
@@ -86,9 +87,9 @@ const azimuth: readonly Key[] = [
   [lowWaterOut, lowWaterAzimuth],
   [foundationFramed, -0.5],
   [foundationOut, -0.42],
-  [coursesFramed, -0.55],
-  [coursesClosing, -0.62],
-  [coursesOut, -0.65],
+  [coursesFramed, -0.8],
+  [coursesClosing, -0.88],
+  [coursesOut, -0.9],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];

@@ -84,8 +84,8 @@ export const motionQuery = `(prefers-reduced-motion: no-preference) and (min-hei
 const timeKeys: readonly Key[] = [
   [at("low-water", 0), 5.7],
   [at("foundation", 0), 7.2],
-  [at("courses", 0), 9.5],
-  [at("shaft", 0), 12],
+  [at("courses", 0), 8.75],
+  [at("shaft", 0), 10.75],
   [at("rooms", 0), 14],
   [at("lantern", 0), 17.6],
   [at("climb", 0), 19.3],
