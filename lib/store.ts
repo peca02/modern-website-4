@@ -69,9 +69,11 @@ export type Store = {
   /** Screen positions of 3D points, keyed by anchor id, written by the scene. */
   anchors: Map<string, ScreenAnchor>;
   interaction: {
-    /** Lower the stone: 0 hanging, 1 set in its seat. */
+    /** Lower the stone: how far the visitor has lowered it, 0 hanging, 1 set (lib/build.ts closingProgress). */
     stone: number;
     stoneTouched: boolean;
+    /** Scene clock time (seconds) at which the closing stone was last set in view; NaN while it hangs or when it was set unseen. */
+    stoneSetAt: number;
     /** Wind the clockwork: 0 to 100. */
     crank: number;
     crankTouched: boolean;
@@ -101,7 +103,7 @@ export const store: Store = {
   tide: tideAt(0),
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
-  interaction: { stone: 0, stoneTouched: false, crank: 0, crankTouched: false, landfall: "none" },
+  interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
   flash: 0,
   sound: { enabled: false },
   motion: "full",

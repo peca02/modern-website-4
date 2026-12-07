@@ -1,6 +1,6 @@
 import { build, thresholds } from "@/lib/beats";
 import { highWater } from "@/lib/lighthouse/tide";
-import { bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
+import { arrival, bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
 import { clamp01 } from "@/lib/track";
 
 /**
@@ -35,12 +35,27 @@ for (const stone of stones) {
   arrivalSet[stone.id] = start + window;
 }
 
-/** The closing stone's progress from hanging (0) to set (1): the control's value once touched, else it lowers itself. */
-export function closingProgress(position: number, stone: number, touched: boolean): number {
+/**
+ * The closing stone's progress from hanging (0) to set (1). It lowers itself as the story runs from stoneAutoStart to
+ * stoneAutoSet; "Lower the stone" (`stone`, 0 to 1) can lower it faster but never hold it higher than that, so it is
+ * set by stoneAutoSet whatever the visitor did and never jumps.
+ */
+export function closingProgress(position: number, stone: number): number {
   if (position < thresholds.stoneAutoStart) return 0;
-  if (position >= thresholds.stoneAutoSet) return 1;
-  if (touched) return clamp01(stone);
-  return (position - thresholds.stoneAutoStart) / (thresholds.stoneAutoSet - thresholds.stoneAutoStart);
+  const auto = clamp01((position - thresholds.stoneAutoStart) / (thresholds.stoneAutoSet - thresholds.stoneAutoStart));
+  return Math.max(clamp01(stone), auto);
+}
+
+/** What the scene shows of that progress: with reduced motion the stone changes between hanging and set without travel. */
+export function closingShown(progress: number, still: boolean): number {
+  if (!still) return progress;
+  return progress >= 1 ? 1 : 0;
+}
+
+/** The closing stone's height above its seat at this progress, metres (0 once set): what the control reads out. */
+export function closingHeight(progress: number): number {
+  if (progress >= 1) return 0;
+  return arrival.hang + (arrival.closingDrop - arrival.hang) * clamp01(progress);
 }
 
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */

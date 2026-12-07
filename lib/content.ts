@@ -20,6 +20,17 @@ export const hero = {
   reading: "Tide 4.6 m above chart datum, falling",
 } as const;
 
+/**
+ * "Lower the stone" (chapter 3): its label and the reading it gives, which is also its value text for assistive
+ * technology; the heights come from the model. Temporary wording until phase 8.
+ */
+export const stoneControl = {
+  label: "Lower the stone",
+  waiting: "Last stone not yet lifted",
+  hanging: (metres: string) => `Hanging ${metres} m above its seat`,
+  set: "Set in its seat",
+} as const;
+
 /** Temporary copy for phase 0; the final copy is written in phase 8. */
 export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
   "low-water": { title: "Low water", blocks: [] },

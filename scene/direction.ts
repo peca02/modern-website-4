@@ -344,3 +344,27 @@ if (bedCutEnd > (build.firstCourse.span[0] ?? 0)) throw new Error("the bed must 
 export function bedCut(position: number): number {
   return sample(bedCutKeys, position);
 }
+
+/**
+ * The crane (scene/tower/crane.ts): it appears by the same screen-door as the stones while the section opens, so the
+ * work and its tools arrive together. Its hook carries one outer stone of the kept half after another, each from the
+ * moment it appears to the moment it is set, and needs at least travelShare of a stone's window to move from one to
+ * the next; it rests over the work before and between the periods of laying, from restMargin either side of them.
+ * Once the closing stone is set the hook lets go and rises over releaseSeconds of the scene clock.
+ */
+export const crane = {
+  shown: [
+    [at("foundation", 0.03), 0],
+    [at("foundation", 0.16), 1],
+  ] satisfies readonly Key[],
+  travelShare: 0.2,
+  restMargin: 0.02,
+  releaseSeconds: 1.4,
+} as const;
+
+/**
+ * The closing stone's set, in seconds of the scene clock from the moment it drops into its seat (a visitor may set it
+ * at a moment the story position cannot give): its glint dies away over this time constant, and its puff of dust
+ * settles within dustSeconds.
+ */
+export const closingSet = { glintSeconds: 0.45, dustSeconds: 2.6 } as const;

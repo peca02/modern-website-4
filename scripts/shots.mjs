@@ -16,13 +16,11 @@
 // chapter's text column, compared with the page colour; where the horizon lies behind the text block their
 // median must be within 2/255 (the line says when the text is not over the horizon).
 // Files go to shots/<name>-<width>-<position>.png.
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { decodePng } from "./lib/png.mjs";
+import { ensureServer, root, scrollToStory, stopServer } from "./lib/server.mjs";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
 
 function parseArgs(argv) {
@@ -46,37 +44,6 @@ function parseArgs(argv) {
       }),
     positions: String(args.at).split(",").map(Number),
   };
-}
-
-async function answers(url) {
-  try {
-    return (await fetch(url)).ok;
-  } catch {
-    return false;
-  }
-}
-
-async function ensureServer(port, reuse) {
-  const url = `http://localhost:${port}/`;
-  if (await answers(url)) {
-    if (reuse) return null;
-    throw new Error(`port ${port} is taken: stop that server (it may serve an old build) or pass --reuse`);
-  }
-  const server = spawn("npx", ["next", "start", "-p", String(port)], { cwd: root, stdio: "ignore", detached: true });
-  for (let i = 0; i < 120; i += 1) {
-    if (await answers(url)) return server;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`next start did not answer on port ${port}`);
-}
-
-// Mirrors scrollAtStory in lib/story.ts.
-function scrollAtStory(bounds, position) {
-  const count = bounds.length - 1;
-  const index = Math.min(Math.max(Math.floor(position), 0), count - 1);
-  const start = bounds[index];
-  const end = bounds[index + 1];
-  return start + (end - start) * Math.min(Math.max(position - index, 0), 1);
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -107,25 +74,7 @@ try {
     }
 
     for (const position of args.positions) {
-      const bounds = (await page.getAttribute("html", "data-story-bounds")).split(",").map(Number);
-      const y = scrollAtStory(bounds, position);
-      await page.evaluate((top) => window.scrollTo(0, top), y);
-      const target = bounds.length - 1 <= position ? bounds.length - 1 : position;
-      await page.waitForFunction(
-        (goal) => {
-          const now = Number(document.documentElement.dataset.story);
-          const state = (window.__shotSettle ??= { last: NaN, still: 0 });
-          state.still = Math.abs(now - state.last) < 1e-4 ? state.still + 1 : 0;
-          state.last = now;
-          return Math.abs(now - goal) < 0.003 && state.still >= 3;
-        },
-        target,
-        { polling: 100, timeout: 120_000 },
-      );
-      await page.evaluate(() => {
-        window.__shotSettle = undefined;
-        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      });
+      await scrollToStory(page, position);
       const file = `${args.out}/${args.name}-${viewport.width}-${position}.png`;
       await page.screenshot({ path: `${root}${file}` });
       const { story, night, pageColour, scene, horizon, column } = await page.evaluate(() => {
@@ -173,7 +122,7 @@ try {
   }
 } finally {
   await browser.close();
-  if (server) process.kill(-server.pid);
+  stopServer(server);
 }
 
 console.log(files.join("\n"));

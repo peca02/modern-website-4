@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import {
   AlwaysStencilFunc,
@@ -20,7 +20,7 @@ import {
   type Side,
 } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
-import { closingProgress, arrivalSet, arrivalStart } from "@/lib/build";
+import { arrivalSet, arrivalStart, closingProgress, closingShown } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import {
@@ -39,10 +39,11 @@ import {
 } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { bedCutEnd } from "@/scene/direction";
+import { bedCutEnd, closingSet } from "@/scene/direction";
 import { graniteGlsl, rockWater } from "@/scene/reef/rock";
 import { sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { skyPatchMap } from "@/scene/sky/skyLight";
 import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry";
 
 /**
@@ -59,6 +60,8 @@ const glintDecay = 0.006;
 const stoneUniforms = {
   uStory: { value: 0 },
   uClosing: { value: 0 },
+  /** The closing stone's glint, from the scene clock: it is set at a moment the story position cannot give. */
+  uClosingGlint: { value: 0 },
   uStoneWater: { value: new Vector3() },
 } satisfies Record<string, IUniform>;
 
@@ -117,6 +120,7 @@ const vertexShader = /* glsl */ `
   attribute vec2 aArrival;
   uniform float uStory;
   uniform float uClosing;
+  uniform float uClosingGlint;
   varying vec3 vStoneWorld;
   varying vec3 vStoneLocal;
   varying vec4 vStoneShape;
@@ -152,7 +156,7 @@ const vertexShader = /* glsl */ `
       vStoneLocal = vec3(point.x * aStone0.z * middleRadius + point.y, length(seat.xz) - middleRadius, aTemplate.y * height);
       vStoneShape = vec4(aStone0.z * middleRadius, middleRadius - aStone0.w, aStone2.w, height);
     }
-    float glint = aStone2.z < 0.5 && uStory >= aArrival.y ? exp(-(uStory - aArrival.y) / ${float(glintDecay)}) : 0.0;
+    float glint = aStone2.z > 0.5 ? uClosingGlint : uStory >= aArrival.y ? exp(-(uStory - aArrival.y) / ${float(glintDecay)}) : 0.0;
     vStoneLook = vec4(kind, aStone2.y, glint, placed.w);
     vStoneWorld = (modelMatrix * vec4(csm_Position, 1.0)).xyz;
   }
@@ -256,29 +260,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...stoneUniforms },
-      patchMap: {
-        "*": {
-          "#include <lights_fragment_maps>": {
-            type: "fs",
-            value: /* glsl */ `
-              #include <lights_fragment_maps>
-              {
-                vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
-                vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-                iblIrradiance += skyIrradiance(skyNormal);
-                radiance += skySpecular(skyMirror, skyNormal, material.roughness);
-              }
-            `,
-          },
-          "#include <opaque_fragment>": {
-            type: "fs",
-            value: /* glsl */ `
-              #include <opaque_fragment>
-              gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vStoneWorld);
-            `,
-          },
-        },
-      },
+      patchMap: skyPatchMap("vStoneWorld"),
       clippingPlanes: sectionPlanes,
       color: palette.granite,
       roughness: 0.7,
@@ -446,29 +428,7 @@ class StoneCapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial>
       vertexShader: capVertexShader,
       fragmentShader: capFragmentShader,
       uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms },
-      patchMap: {
-        "*": {
-          "#include <lights_fragment_maps>": {
-            type: "fs",
-            value: /* glsl */ `
-              #include <lights_fragment_maps>
-              {
-                vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
-                vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-                iblIrradiance += skyIrradiance(skyNormal);
-                radiance += skySpecular(skyMirror, skyNormal, material.roughness);
-              }
-            `,
-          },
-          "#include <opaque_fragment>": {
-            type: "fs",
-            value: /* glsl */ `
-              #include <opaque_fragment>
-              gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vCapWorld);
-            `,
-          },
-        },
-      },
+      patchMap: skyPatchMap("vCapWorld"),
       color: palette.granite,
       roughness: 0.7,
       metalness: 0,
@@ -513,11 +473,20 @@ export function Courses() {
   const [groups] = useState(createGroups);
   const [capQuad] = useState(createCapQuad);
 
+  const lastClosing = useRef(Number.NaN);
+
   useFrame(() => {
     const position = store.story.position;
     stoneUniforms.uStory.value = position;
-    const { stone, stoneTouched } = store.interaction;
-    stoneUniforms.uClosing.value = closingProgress(position, stone, stoneTouched);
+    const { interaction } = store;
+    const closing = closingShown(closingProgress(position, interaction.stone), store.motion === "still");
+    // The moment of setting is when the stone reaches its seat in view, not when the page opens on it already set.
+    if (closing >= 1 && lastClosing.current < 1) interaction.stoneSetAt = store.clock.time;
+    if (closing < 1) interaction.stoneSetAt = Number.NaN;
+    lastClosing.current = closing;
+    stoneUniforms.uClosing.value = closing;
+    const sinceSet = store.clock.time - interaction.stoneSetAt;
+    stoneUniforms.uClosingGlint.value = sinceSet >= 0 ? Math.exp(-sinceSet / closingSet.glintSeconds) : 0;
     rockWater(position, store.tide, bedCutEnd, stoneUniforms.uStoneWater.value);
   });
 

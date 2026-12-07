@@ -11,6 +11,8 @@ import { Readiness } from "@/scene/Readiness";
 import { Bed } from "@/scene/reef/Bed";
 import { Cap } from "@/scene/reef/Cap";
 import { Courses } from "@/scene/tower/Courses";
+import { Crane } from "@/scene/tower/Crane";
+import { Dust } from "@/scene/tower/Dust";
 import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
@@ -89,6 +91,8 @@ export function Scene() {
       <Bed />
       <Cap />
       <Courses />
+      <Crane />
+      <Dust />
       <Readiness />
     </Canvas>
   );
