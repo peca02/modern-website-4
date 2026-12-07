@@ -81,8 +81,9 @@ const levelKeys: readonly Key[] = courses
 /**
  * What the hook does over a span of the story: rests over the work, or carries a stone from the moment it appears
  * hanging to the moment it is set. Between two holds the hook travels from where the first left it to where the next
- * finds it. The stones it carries are outer stones of the kept half, one after another as far apart as the hook needs
- * to travel between them; the others are lifted out of view (docs/ART_DIRECTION.md, Scene and rendering).
+ * finds it. The stones it carries are stones of the kept half other than the centre stones, one after another as far
+ * apart as the hook needs to travel between them; the others arrive in the stone rhythm without it
+ * (docs/ART_DIRECTION.md, Scene and rendering, Crane).
  */
 type Hold = { readonly from: number; readonly to: number; readonly stone: Stone | null };
 
