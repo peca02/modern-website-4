@@ -62,6 +62,8 @@ export const jib = {
   lowest: 10,
   /** Above the bed of the course being laid: room for a hanging stone, the hook and the ropes. */
   aboveCourse: 5,
+  /** The head's apex over the mast stands this far above the jib's bottom chords. */
+  apex: 3.4,
 } as const;
 
 /** The hook block's height above its tip, and the sling from the tip to the stone's lifting points. */
@@ -156,6 +158,11 @@ const point: Vec3 = { x: 0, y: 0, z: 0 };
 
 function jibAt(position: number): number {
   return Math.max(jib.lowest, sample(levelKeys, position, "linear") + jib.aboveCourse);
+}
+
+/** A height above datum that the crane never reaches at this story position: its apex over the jib, with room to spare. */
+export function craneTop(position: number): number {
+  return jibAt(position) + jib.apex + 0.5;
 }
 
 /**

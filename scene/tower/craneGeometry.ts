@@ -184,7 +184,7 @@ function createSlewing(): BufferGeometry {
   b.beam([0.4, -0.25, 0.8], [0.4, -1.4, 0.84], 0.08);
 
   // The head: four legs to an apex over the mast, braced halfway.
-  const apex = 3.4;
+  const { apex } = jib;
   const legs = [
     [0.5, 0.5],
     [-0.5, 0.5],

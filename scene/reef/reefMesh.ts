@@ -42,6 +42,16 @@ function worldZ(u: number, v: number): number {
   return u * strikeZ + v * strikeX;
 }
 
+const cornersAlongAcross: readonly (readonly [u: number, v: number])[] = [
+  [along[0], across[0]],
+  [along[1], across[0]],
+  [along[1], across[1]],
+  [along[0], across[1]],
+];
+
+/** The corners (x, z) of the rectangle in which rock is drawn, in world metres. */
+export const reefCorners: readonly (readonly [x: number, z: number])[] = cornersAlongAcross.map(([u, v]) => [worldX(u, v), worldZ(u, v)] as const);
+
 /**
  * The height of the drawn surface at (x, z): the reef's height at the grid's nodes, interpolated across the triangle
  * of the cell that holds the point, as the GPU draws it. Edges that must meet the reef without a seam (the bed's

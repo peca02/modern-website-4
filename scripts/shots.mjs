@@ -14,7 +14,9 @@
 // and 1920x1080. --reduced emulates prefers-reduced-motion. With the scene ready, each line reports the horizon
 // probe: the pixels two rows above the horizon row (data-horizon, published by the Director) across the current
 // chapter's text column, compared with the page colour; where the horizon lies behind the text block their
-// median must be within 2/255 (the line says when the text is not over the horizon).
+// median must be within 2/255 (the line says when the text is not over the horizon). Per width it also reports
+// how many WebGL programs were linked after the scene was ready: none may be, since every shader, the shadow
+// casters' too, compiles before the first frame (scene/Readiness.tsx), so scrolling never waits for one.
 // Files go to shots/<name>-<width>-<position>.png.
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -63,6 +65,15 @@ try {
     page.on("console", (message) => {
       if (message.type() === "error") console.error(`console error (${viewport.width}): ${message.text()}`);
     });
+    await page.addInitScript(() => {
+      const proto = WebGL2RenderingContext.prototype;
+      const link = proto.linkProgram;
+      window.__programLinks = 0;
+      proto.linkProgram = function (program) {
+        window.__programLinks += 1;
+        return link.call(this, program);
+      };
+    });
     const query = new URLSearchParams();
     if (args.tier) query.set("tier", args.tier);
     if (args.clock !== null && args.clock !== "none") query.set("clock", args.clock);
@@ -72,6 +83,7 @@ try {
       await page.waitForSelector('html[data-scene="ready"], html[data-scene="failed"]', { timeout: 300_000 });
       if ((await page.getAttribute("html", "data-scene")) === "failed") throw new Error("the scene failed (see the console errors above)");
     }
+    const linkedBefore = await page.evaluate(() => window.__programLinks);
 
     for (const position of args.positions) {
       await scrollToStory(page, position);
@@ -117,6 +129,10 @@ try {
             : `, horizon ${median <= 2 ? "matches" : "differs from"} page colour: median ${median}, max ${deltas.at(-1)}${behind}`;
       }
       files.push(`${file} (story ${story}${night ? ", night" : ""}${colourNote})`);
+    }
+    if (args.scene) {
+      const linkedAfter = (await page.evaluate(() => window.__programLinks)) - linkedBefore;
+      files.push(`${viewport.width}: ${linkedAfter} programs linked after the scene was ready${linkedAfter > 0 ? " (none should be: a shader compiled late)" : ""}`);
     }
     await page.close();
   }

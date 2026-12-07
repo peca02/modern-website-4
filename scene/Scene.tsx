@@ -62,6 +62,7 @@ export function Scene() {
         toneMappingExposure: toneMapping.exposure,
       }}
       camera={{ fov: 32, near: 0.1, far: 30000, position: [0, 3.5, 26] }}
+      shadows="percentage"
       frameloop="never"
       onCreated={({ gl }) => {
         markLoaded("context");

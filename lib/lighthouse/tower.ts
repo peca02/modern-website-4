@@ -498,6 +498,17 @@ export function stoneWorld(stone: Stone, point: TemplatePoint, w: number, t: num
   return pose.shown;
 }
 
+/** GLSL with the same profile alone, towerRadius(y), for shaders that need the tower's outline but not its stones. */
+export const towerProfileGlsl = /* glsl */ `
+const float towerBaseLevel = ${float(baseLevel)};
+const float towerBaseRadius = ${float(baseRadius)};
+
+float towerRadius(float y) {
+  if (y <= towerBaseLevel) return towerBaseRadius;
+  return ${float(profileAsymptote)} + ${float(profileK)} / (y - ${float(baseLevel - profileB)});
+}
+`;
+
 /**
  * GLSL with the same profile and stones: towerRadius(y); stonePoint, which places a template point of a stone from
  * its instance data (stone0: cos and sin of its start angle, its span, inner radius; stone1: its ring's middle
@@ -506,13 +517,7 @@ export function stoneWorld(stone: Stone, point: TemplatePoint, w: number, t: num
  * is not (lib/lighthouse/reef.ts).
  */
 export const towerGlsl = /* glsl */ `
-const float towerBaseLevel = ${float(baseLevel)};
-const float towerBaseRadius = ${float(baseRadius)};
-
-float towerRadius(float y) {
-  if (y <= towerBaseLevel) return towerBaseRadius;
-  return ${float(profileAsymptote)} + ${float(profileK)} / (y - ${float(baseLevel - profileB)});
-}
+${towerProfileGlsl}
 
 // cos and sin of an angle within about 1.6 rad, by their series.
 vec2 towerTurn(float a) {

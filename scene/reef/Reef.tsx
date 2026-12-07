@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { MeshStandardMaterial, Vector3, type IUniform } from "three";
+import { FrontSide, MeshDepthMaterial, MeshStandardMaterial, Vector3, type IUniform } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
@@ -13,8 +13,9 @@ import { store } from "@/lib/store";
 import { bedState } from "@/scene/reef/Bed";
 import { createReefMesh } from "@/scene/reef/reefMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
-import { sectionPlanes } from "@/scene/section";
+import { sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
 /** Still water, the wet line the tide left (scene/direction.ts) and the swell's reach above the water, in metres. */
 const reef = {
@@ -37,11 +38,20 @@ const vertexShader = /* glsl */ `
   }
 `;
 
+/** Inside the bed's circle the rock above the cut is gone; the bed's floor and wall stand in its place. */
+const bedHoleGlsl = /* glsl */ `
+  bool reefCutAway(vec3 p, float bedLevel) {
+    return p.y > bedLevel && dot(p.xz, p.xz) < ${float(bed.radius * bed.radius)};
+  }
+`;
+
 const fragmentShader = /* glsl */ `
   ${noiseGlsl}
   ${reefGlsl}
   ${skyGlsl}
+  ${contactGlsl}
   ${rockGlsl}
+  ${bedHoleGlsl}
   uniform vec3 uReefWater;
   uniform float uBedLevel;
   varying vec3 vReefWorld;
@@ -50,8 +60,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     {
       vec3 p = vReefWorld;
-      // Inside the bed's circle the rock above the cut is gone; the bed's floor and wall stand in its place.
-      if (p.y > uBedLevel && dot(p.xz, p.xz) < ${float(bed.radius * bed.radius)}) discard;
+      if (reefCutAway(p, uBedLevel)) discard;
       vec3 n = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float footprint = max(length(fwidth(p)), 1e-4);
       vec3 albedo;
@@ -65,7 +74,7 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-const patchMap = rockPatchMap("vReefWorld", "vReefOcclusion", "reefCanopy");
+const patchMap = rockPatchMap("vReefWorld", "vReefOcclusion", "reefCanopy", "towerSunlight(vReefWorld)");
 
 /**
  * Wet granite: palette granite with grain, darker and glossier below high water and where the tide has just left,
@@ -77,9 +86,12 @@ class ReefMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...reef, uBedLevel: bedState.uBedLevel },
+      uniforms: { ...atmosphere, ...reef, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
       patchMap,
       clippingPlanes: sectionPlanes,
+      clipShadows: true,
+      // A height field has no back faces toward the sun: its shadow is drawn from the faces that are lit.
+      shadowSide: FrontSide,
       color: palette.granite,
       roughness: 0.84,
       metalness: 0,
@@ -88,11 +100,34 @@ class ReefMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
   }
 }
 
-extend({ ReefMaterial });
+/** The reef in the sun's shadow map: the same height field, without the rock the bed's cut has taken away. */
+class ReefDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+  constructor() {
+    super({
+      baseMaterial: MeshDepthMaterial,
+      vertexShader,
+      fragmentShader: /* glsl */ `
+        ${bedHoleGlsl}
+        uniform float uBedLevel;
+        varying vec3 vReefWorld;
+        void main() {
+          if (reefCutAway(vReefWorld, uBedLevel)) discard;
+        }
+      `,
+      uniforms: { uBedLevel: bedState.uBedLevel },
+      clippingPlanes: sectionPlanes,
+      clipShadows: true,
+      side: FrontSide,
+    });
+  }
+}
+
+extend({ ReefMaterial, ReefDepthMaterial });
 
 declare module "@react-three/fiber" {
   interface ThreeElements {
     reefMaterial: ThreeElement<typeof ReefMaterial>;
+    reefDepthMaterial: ThreeElement<typeof ReefDepthMaterial>;
   }
 }
 
@@ -106,8 +141,9 @@ export function Reef() {
   });
 
   return (
-    <mesh geometry={geometry}>
+    <mesh geometry={geometry} castShadow receiveShadow>
       <reefMaterial />
+      <reefDepthMaterial attach="customDepthMaterial" />
     </mesh>
   );
 }

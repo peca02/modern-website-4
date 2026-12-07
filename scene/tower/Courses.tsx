@@ -12,6 +12,7 @@ import {
   IncrementWrapStencilOp,
   InstancedBufferAttribute,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   MeshStandardMaterial,
   NotEqualStencilFunc,
   ReplaceStencilOp,
@@ -63,6 +64,11 @@ const stoneUniforms = {
   /** The closing stone's glint, from the scene clock: it is set at a moment the story position cannot give. */
   uClosingGlint: { value: 0 },
   uStoneWater: { value: new Vector3() },
+} satisfies Record<string, IUniform>;
+
+/** The water on the stones' cut faces: none soaks into a cut, so only still water and the swell's reach show. */
+const capUniforms = {
+  uCutWater: { value: new Vector3() },
 } satisfies Record<string, IUniform>;
 
 /** A stone's shade: a fixed hash of its id, 0 to 1. */
@@ -237,7 +243,7 @@ const fragmentShader = /* glsl */ `
       vec3 albedo;
       float surfaceRoughness;
       vec3 bumped;
-      graniteSurface(p, n, footprint, uStoneWater, diffuse, vStoneLook.y, albedo, surfaceRoughness, bumped);
+      graniteSurface(p, n, footprint, uStoneWater, diffuse, vStoneLook.y, 1.0, albedo, surfaceRoughness, bumped);
       // The joints read as dark lines a little over a centimetre wide on each stone, widened where a pixel is wider.
       float distanceToJoint = stoneJointDistance(vStoneLocal, vStoneShape, vStoneLook.x, abs(n.y));
       float width = max(0.012, 1.2 * footprint);
@@ -262,10 +268,36 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       uniforms: { ...atmosphere, ...stoneUniforms },
       patchMap: skyPatchMap("vStoneWorld"),
       clippingPlanes: sectionPlanes,
+      clipShadows: true,
       color: palette.granite,
       roughness: 0.7,
       metalness: 0,
       dithering: true,
+    });
+  }
+}
+
+/**
+ * A stone in the sun's shadow map: placed and moved by the same vertex shader, and dropping the same share of its
+ * pixels while it appears, so its shadow fades in with it. three copies the section's planes onto it from the stone's
+ * material and draws its back faces.
+ */
+class StoneDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+  constructor() {
+    super({
+      baseMaterial: MeshDepthMaterial,
+      vertexShader,
+      fragmentShader: /* glsl */ `
+        ${showGlsl}
+        varying vec4 vStoneLook;
+        void main() {
+          if (stoneHidden(vStoneLook.w)) discard;
+        }
+      `,
+      uniforms: stoneUniforms,
+      clippingPlanes: sectionPlanes,
+      clipShadows: true,
+      side: BackSide,
     });
   }
 }
@@ -338,7 +370,7 @@ const capFragmentShader = /* glsl */ `
   ${graniteGlsl}
   ${capGlsl}
   uniform vec3 uSection;
-  uniform vec3 uStoneWater;
+  uniform vec3 uCutWater;
   varying vec3 vCapWorld;
 
   float capHash(vec3 key) {
@@ -407,7 +439,7 @@ const capFragmentShader = /* glsl */ `
       vec3 albedo;
       float surfaceRoughness;
       vec3 bumped;
-      graniteSurface(p, n, footprint, uStoneWater, diffuse, shade, albedo, surfaceRoughness, bumped);
+      graniteSurface(p, n, footprint, uCutWater, diffuse, shade, 0.0, albedo, surfaceRoughness, bumped);
       albedo *= mix(1.0, 0.62, dowelShare);
       albedo *= 1.0 - 0.6 * line;
       csm_DiffuseColor = vec4(albedo, 1.0);
@@ -427,7 +459,7 @@ class StoneCapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial>
       baseMaterial: MeshStandardMaterial,
       vertexShader: capVertexShader,
       fragmentShader: capFragmentShader,
-      uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms },
+      uniforms: { ...atmosphere, ...stoneUniforms, ...capUniforms, ...sectionUniforms },
       patchMap: skyPatchMap("vCapWorld"),
       color: palette.granite,
       roughness: 0.7,
@@ -443,11 +475,12 @@ class StoneCapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial>
   }
 }
 
-extend({ StoneMaterial, StoneBackStencilMaterial, StoneFrontStencilMaterial, StoneCapMaterial });
+extend({ StoneMaterial, StoneDepthMaterial, StoneBackStencilMaterial, StoneFrontStencilMaterial, StoneCapMaterial });
 
 declare module "@react-three/fiber" {
   interface ThreeElements {
     stoneMaterial: ThreeElement<typeof StoneMaterial>;
+    stoneDepthMaterial: ThreeElement<typeof StoneDepthMaterial>;
     stoneBackStencilMaterial: ThreeElement<typeof StoneBackStencilMaterial>;
     stoneFrontStencilMaterial: ThreeElement<typeof StoneFrontStencilMaterial>;
     stoneCapMaterial: ThreeElement<typeof StoneCapMaterial>;
@@ -488,14 +521,16 @@ export function Courses() {
     const sinceSet = store.clock.time - interaction.stoneSetAt;
     stoneUniforms.uClosingGlint.value = sinceSet >= 0 ? Math.exp(-sinceSet / closingSet.glintSeconds) : 0;
     rockWater(position, store.tide, bedCutEnd, stoneUniforms.uStoneWater.value);
+    rockWater(position, store.tide, Infinity, capUniforms.uCutWater.value);
   });
 
   return (
     <>
       {groups.map((group) => (
         <group key={group.key}>
-          <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false}>
+          <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} castShadow receiveShadow>
             <stoneMaterial />
+            <stoneDepthMaterial attach="customDepthMaterial" />
           </instancedMesh>
           <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} renderOrder={1}>
             <stoneBackStencilMaterial />
@@ -505,7 +540,7 @@ export function Courses() {
           </instancedMesh>
         </group>
       ))}
-      <mesh geometry={capQuad} frustumCulled={false} renderOrder={2}>
+      <mesh geometry={capQuad} frustumCulled={false} renderOrder={2} receiveShadow>
         <stoneCapMaterial />
       </mesh>
     </>

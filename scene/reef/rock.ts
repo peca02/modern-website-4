@@ -157,10 +157,11 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
 
 /**
  * The sky and the sea around light the rock (irradiance and reflections from skyGlsl, less what the rock around
- * hides: `occlusion`, and less what the weed hides: `canopy`), and the height fog stands between it and the eye
- * before tone mapping, as for the sea and the sky. The arguments name the fragment shader's GLSL values.
+ * hides: `occlusion`, and less what the weed hides: `canopy`), the sun as far as `sunlit` lets it through (the
+ * contact shading of scene/sunShadow.ts), and the height fog stands between it and the eye before tone mapping, as for
+ * the sea and the sky. The arguments name the fragment shader's GLSL values.
  */
-export function rockPatchMap(world: string, occlusion: string, canopy: string): CSMPatchMap {
+export function rockPatchMap(world: string, occlusion: string, canopy: string, sunlit = "1.0"): CSMPatchMap {
   return {
     "*": {
       "#include <lights_fragment_maps>": {
@@ -168,6 +169,9 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string): 
         value: /* glsl */ `
           #include <lights_fragment_maps>
           {
+            float sunlit = ${sunlit};
+            reflectedLight.directDiffuse *= sunlit;
+            reflectedLight.directSpecular *= sunlit;
             vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
             vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
             float skyOpen = ${occlusion};
@@ -193,10 +197,12 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string): 
 /**
  * Dressed granite: rockSurface's tide on a fine-grained stone the masons have dressed. Each block has its own shade
  * (seed 0–1), a speckle of feldspar, quartz and mica too fine to draw at a distance, and the even pitting of the
- * tools; it darkens and turns glossy where the tide has wetted it. Needs noiseGlsl before it.
+ * tools; it darkens and turns glossy where the tide has wetted it. Faces the sea reaches (`weathered` 1, not the cut
+ * faces of the section) are darker and glossier below the high-water line, its upper edge frayed by the swell.
+ * Needs noiseGlsl before it.
  */
 export const graniteGlsl = /* glsl */ `
-void graniteSurface(vec3 p, vec3 n, float footprint, vec3 water, vec3 base, float seed,
+void graniteSurface(vec3 p, vec3 n, float footprint, vec3 water, vec3 base, float seed, float weathered,
     out vec3 albedo, out float roughness, out vec3 bumped) {
   vec3 weights = pow(abs(n), vec3(4.0));
   weights /= weights.x + weights.y + weights.z;
@@ -228,8 +234,11 @@ void graniteSurface(vec3 p, vec3 n, float footprint, vec3 water, vec3 base, floa
   float wet = max(freshWater, swell);
   float film = smoothstep(-0.2, 0.4, gradientNoise(p.xz * 0.8 + 4.4).x + 0.4 * speckle);
 
-  albedo = base * tone * mix(1.0, mix(0.6, 0.42, film), wet);
-  roughness = mix(0.72, mix(0.55, 0.22, film), wet);
+  float tideLine = 0.3 * gradientNoise(p.xz * 0.9 + 2.0).x + 0.1 * gradientNoise(p.xz * 3.1 - 1.0).x;
+  float tidal = weathered * (1.0 - smoothstep(${float(highWater - 0.5)}, ${float(highWater + 0.3)}, p.y + tideLine));
+
+  albedo = base * tone * mix(1.0, 0.68, tidal) * mix(1.0, mix(0.6, 0.42, film), wet);
+  roughness = mix(mix(0.72, 0.56, tidal), mix(0.55, 0.22, film), wet);
   float alpha = roughness * roughness;
   roughness = sqrt(sqrt(alpha * alpha + 2.0 * lost));
   bumped = normalize(n - (relief - dot(relief, n) * n));

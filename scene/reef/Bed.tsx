@@ -15,8 +15,9 @@ import { lerp } from "@/lib/track";
 import { bedCut, bedCutEnd } from "@/scene/direction";
 import { bedRock, createBedFloor, createBedWall } from "@/scene/reef/bedMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
-import { sectionPlanes } from "@/scene/section";
+import { sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
 /** The cut starts this far above the highest rock found inside the circle, so no rock pokes through before it. */
 const cutMargin = 0.05;
@@ -57,6 +58,7 @@ const fragmentShader = /* glsl */ `
   ${noiseGlsl}
   ${reefGlsl}
   ${skyGlsl}
+  ${contactGlsl}
   ${rockGlsl}
   uniform vec3 uBedWater;
   uniform float uBedLevel;
@@ -88,9 +90,10 @@ class BedMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...bedState },
-      patchMap: rockPatchMap("vBedWorld", "vBedOcclusion", "0.0"),
+      uniforms: { ...atmosphere, ...bedState, ...sectionUniforms, ...sunShadowUniforms },
+      patchMap: rockPatchMap("vBedWorld", "vBedOcclusion", "0.0", "towerSunlight(vBedWorld)"),
       clippingPlanes: sectionPlanes,
+      clipShadows: true,
       color: palette.granite,
       roughness: 0.84,
       metalness: 0,
@@ -126,10 +129,10 @@ export function Bed() {
 
   return (
     <>
-      <mesh ref={floorMesh} geometry={floor}>
+      <mesh ref={floorMesh} geometry={floor} receiveShadow>
         <bedMaterial />
       </mesh>
-      <mesh ref={wallMesh} geometry={wall}>
+      <mesh ref={wallMesh} geometry={wall} receiveShadow>
         <bedMaterial />
       </mesh>
     </>

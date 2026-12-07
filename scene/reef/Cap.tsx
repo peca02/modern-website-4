@@ -14,6 +14,7 @@ import { bedState } from "@/scene/reef/Bed";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
 /**
  * The reef's face in the section. The reef is a height field without a closed volume, so instead of a stencil count
@@ -108,6 +109,7 @@ const fragmentShader = /* glsl */ `
   ${noiseGlsl}
   ${reefGlsl}
   ${skyGlsl}
+  ${contactGlsl}
   ${rockGlsl}
   uniform vec3 uCapWater;
   varying vec3 vCapWorld;
@@ -141,8 +143,8 @@ class CapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...cap, ...sectionUniforms, uBedLevel: bedState.uBedLevel },
-      patchMap: rockPatchMap("vCapWorld", "1.0", "0.0"),
+      uniforms: { ...atmosphere, ...cap, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
+      patchMap: rockPatchMap("vCapWorld", "1.0", "0.0", "towerSunlight(vCapWorld)"),
       color: palette.granite,
       roughness: 0.84,
       metalness: 0,
@@ -168,7 +170,7 @@ export function Cap() {
   });
 
   return (
-    <mesh geometry={geometry} frustumCulled={false}>
+    <mesh geometry={geometry} frustumCulled={false} receiveShadow>
       <capMaterial />
     </mesh>
   );

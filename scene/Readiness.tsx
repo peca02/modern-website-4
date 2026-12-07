@@ -2,12 +2,57 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import {
+  BackSide,
+  DoubleSide,
+  FrontSide,
+  Group,
+  InstancedMesh,
+  Mesh,
+  WebGLRenderTarget,
+  type Camera,
+  type Material,
+  type Scene,
+  type WebGLRenderer,
+} from "three";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+import { tiers } from "@/lib/quality";
+import { store } from "@/lib/store";
+
+/** The side three draws into the shadow map for each side of a material (WebGLShadowMap). */
+const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const;
+
+/**
+ * Compiles the shadow casters' depth materials as the shadow map will use them: three copies the side and the
+ * clipping planes from each caster's material, and draws into a render target, which turns tone mapping off and
+ * keeps the output linear. Without this their programs would compile when a caster is first drawn into the map,
+ * stalling that frame (the crane only appears in Foundation).
+ */
+function compileShadowCasters(gl: WebGLRenderer, scene: Scene, camera: Camera): Promise<unknown> {
+  const casters = new Group();
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh) || !object.castShadow) return;
+    const material: Material | Material[] = object.material;
+    const depth: Material | undefined = object.customDepthMaterial;
+    if (Array.isArray(material) || !depth) return;
+    depth.side = material.shadowSide ?? shadowSide[material.side];
+    depth.clippingPlanes = material.clippingPlanes;
+    depth.clipShadows = material.clipShadows;
+    depth.clipIntersection = material.clipIntersection;
+    casters.add(object instanceof InstancedMesh ? new InstancedMesh(object.geometry, depth, object.count) : new Mesh(object.geometry, depth));
+  });
+  const target = new WebGLRenderTarget(1, 1);
+  const previous = gl.getRenderTarget();
+  gl.setRenderTarget(target);
+  const compiled = gl.compileAsync(casters, camera, scene);
+  gl.setRenderTarget(previous);
+  return compiled.finally(() => target.dispose());
+}
 
 /**
  * Compiles every shader before the first frame (without blocking the main thread where the browser
- * compiles in parallel), starts the frame loop, and reports the first frame drawn, so the preloader and
- * the scripts know the scene is ready.
+ * compiles in parallel), the shadow casters' too where the tier draws a shadow map, starts the frame loop,
+ * and reports the first frame drawn, so the preloader and the scripts know the scene is ready.
  */
 export function Readiness() {
   const gl = useThree((state) => state.gl);
@@ -18,7 +63,9 @@ export function Readiness() {
 
   useEffect(() => {
     let cancelled = false;
-    gl.compileAsync(scene, camera).then(
+    const compiled: Promise<unknown>[] = [gl.compileAsync(scene, camera)];
+    if (tiers[store.tier].shadowMapSize > 0) compiled.push(compileShadowCasters(gl, scene, camera));
+    Promise.all(compiled).then(
       () => {
         if (cancelled) return;
         markLoaded("shaders");

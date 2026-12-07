@@ -4,12 +4,16 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight } from "three";
 import { chapterIds, chapterPlacement } from "@/lib/beats";
+import { closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
+import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
+import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
-import { airAt, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
+import { createShadowState, sunShadowUniforms, updateSunShadow } from "@/scene/sunShadow";
 
 /**
  * Where a side column's centre sits across a wide screen (components/Chapter.tsx: five of twelve columns from
@@ -20,8 +24,9 @@ const sideColumnCentre = 0.22;
 
 /**
  * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, fog, clouds and
- * the horizon, whose radiance behind the text column is solved so that it displays as the page colour. Publishes
- * the horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs.
+ * the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the sun's
+ * shadow for the tier (scene/sunShadow.ts). Publishes the horizon's screen row on <html> as data-horizon for the
+ * horizon probe in scripts/shots.mjs.
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -30,6 +35,8 @@ export function Director() {
   const air = useRef(createAir());
   const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
   const published = useRef("");
+  const readings = useRef(createReadings());
+  const shadowState = useRef(createShadowState(tiers[store.tier]));
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
@@ -86,16 +93,29 @@ export function Director() {
     background.current?.setRGB(r, g, b, SRGBColorSpace);
 
     const { uSunDirection, uSunLight } = atmosphere;
-    if (sun.current) {
-      sun.current.position.copy(uSunDirection.value).multiplyScalar(60);
-      sun.current.color.setRGB(uSunLight.value.x, uSunLight.value.y, uSunLight.value.z);
+    const light = sun.current;
+    if (light) {
+      light.color.setRGB(uSunLight.value.x, uSunLight.value.y, uSunLight.value.z);
+      const position = store.story.position;
+      const closing = closingShown(closingProgress(position, store.interaction.stone), store.motion === "still");
+      const setAt = store.interaction.stoneSetAt;
+      const shadow = shadowState.current;
+      shadow.tier = tiers[store.tier];
+      shadow.sun.copy(uSunDirection.value);
+      shadow.position = position;
+      shadow.closing = closing;
+      shadow.release = Number.isNaN(setAt) ? -1 : Math.min(store.clock.time - setAt, crane.releaseSeconds);
+      shadow.width = width;
+      shadow.height = height;
+      updateSunShadow(light, camera, shadow);
+      sunShadowUniforms.uTowerSpan.value.set(bed.floor, readingsAt(position, closing, readings.current).top);
     }
   });
 
   return (
     <>
       <color ref={background} attach="background" args={[palette.seaFog]} />
-      <directionalLight ref={sun} intensity={1} />
+      <directionalLight ref={sun} intensity={1} castShadow />
     </>
   );
 }

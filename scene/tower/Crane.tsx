@@ -2,14 +2,28 @@
 
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { Color, MeshStandardMaterial, Plane, Quaternion, SRGBColorSpace, Vector3, type Group, type IUniform, type Mesh } from "three";
+import {
+  BackSide,
+  Color,
+  MeshDepthMaterial,
+  MeshStandardMaterial,
+  Plane,
+  Quaternion,
+  SRGBColorSpace,
+  Vector3,
+  type Group,
+  type IUniform,
+  type Mesh,
+} from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { closingProgress, closingShown } from "@/lib/build";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { mixOklab, rgbOf, type Rgb } from "@/lib/palette";
 import { store } from "@/lib/store";
+import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
+import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { craneAt, createCranePose, hookBlockHeight, mast } from "@/scene/tower/crane";
 import { createCraneParts } from "@/scene/tower/craneGeometry";
 
@@ -24,6 +38,15 @@ import { createCraneParts } from "@/scene/tower/craneGeometry";
 const craneUniforms = {
   uCraneShown: { value: 0 },
 } satisfies Record<string, IUniform>;
+
+/** The stones' screen-door, so the crane and its shadow arrive the way they do. */
+const craneDoorGlsl = /* glsl */ `
+  uniform float uCraneShown;
+  bool craneHidden() {
+    float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    return uCraneShown < 1.0 && threshold >= uCraneShown;
+  }
+`;
 
 function colourOf(rgb: Rgb): Color {
   return new Color().setRGB(rgb[0], rgb[1], rgb[2], SRGBColorSpace);
@@ -54,21 +77,20 @@ class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       fragmentShader: /* glsl */ `
         ${noiseGlsl}
         ${skyGlsl}
-        uniform float uCraneShown;
+        ${contactGlsl}
+        ${craneDoorGlsl}
         varying vec3 vIronWorld;
         void main() {
           {
-            // The stones' screen-door, so the crane arrives the way they do.
-            float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-            if (uCraneShown < 1.0 && threshold >= uCraneShown) discard;
+            if (craneHidden()) discard;
             // Weathered paint: a broad mottle and a finer one.
             float mottle = 0.5 * gradientNoise(vIronWorld.xz * 0.9 + vIronWorld.y * 0.6).x + 0.5 * gradientNoise(vIronWorld.zy * 4.0).x;
             csm_DiffuseColor = vec4(diffuse * (0.92 + 0.12 * mottle), 1.0);
           }
         }
       `,
-      uniforms: { ...atmosphere, ...craneUniforms },
-      patchMap: skyPatchMap("vIronWorld"),
+      uniforms: { ...atmosphere, ...craneUniforms, ...sectionUniforms, ...sunShadowUniforms },
+      patchMap: skyPatchMap("vIronWorld", "towerSunlight(vIronWorld)"),
       color: colour,
       roughness,
       metalness: 0,
@@ -77,11 +99,29 @@ class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
   }
 }
 
-extend({ IronMaterial });
+/** The crane in the sun's shadow map, fading in by the same screen-door. three copies the mast's cut onto it. */
+class IronDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+  constructor() {
+    super({
+      baseMaterial: MeshDepthMaterial,
+      fragmentShader: /* glsl */ `
+        ${craneDoorGlsl}
+        void main() {
+          if (craneHidden()) discard;
+        }
+      `,
+      uniforms: craneUniforms,
+      side: BackSide,
+    });
+  }
+}
+
+extend({ IronMaterial, IronDepthMaterial });
 
 declare module "@react-three/fiber" {
   interface ThreeElements {
     ironMaterial: ThreeElement<typeof IronMaterial>;
+    ironDepthMaterial: ThreeElement<typeof IronDepthMaterial>;
   }
 }
 
@@ -144,46 +184,57 @@ export function Crane() {
 
   return (
     <group ref={root} position={[mast.x, 0, mast.z]}>
-      <mesh geometry={parts.plinth}>
+      <mesh geometry={parts.plinth} castShadow receiveShadow>
         <ironMaterial args={[graniteColour, 0.86]} />
+        <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
-      <mesh geometry={parts.mast}>
-        <ironMaterial clippingPlanes={mastCut} />
+      <mesh geometry={parts.mast} castShadow receiveShadow>
+        <ironMaterial clippingPlanes={mastCut} clipShadows />
+        <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
       <group ref={frame}>
-        <mesh geometry={parts.climbingFrame}>
+        <mesh geometry={parts.climbingFrame} castShadow receiveShadow>
           <ironMaterial />
+          <ironDepthMaterial attach="customDepthMaterial" />
         </mesh>
       </group>
       <group ref={head}>
-        <mesh geometry={parts.slewing}>
+        <mesh geometry={parts.slewing} castShadow receiveShadow>
           <ironMaterial />
+          <ironDepthMaterial attach="customDepthMaterial" />
         </mesh>
-        <mesh geometry={parts.counterweight}>
+        <mesh geometry={parts.counterweight} castShadow receiveShadow>
           <ironMaterial args={[graniteColour, 0.86]} />
+          <ironDepthMaterial attach="customDepthMaterial" />
         </mesh>
-        <mesh geometry={parts.cabGlass}>
+        <mesh geometry={parts.cabGlass} castShadow receiveShadow>
           <ironMaterial args={[glassColour, 0.08]} />
+          <ironDepthMaterial attach="customDepthMaterial" />
         </mesh>
         <group ref={trolley}>
-          <mesh geometry={parts.trolley}>
+          <mesh geometry={parts.trolley} castShadow receiveShadow>
             <ironMaterial />
+            <ironDepthMaterial attach="customDepthMaterial" />
           </mesh>
-          <mesh ref={ropes} geometry={parts.ropes} position={[0, -0.34, 0]}>
+          <mesh ref={ropes} geometry={parts.ropes} position={[0, -0.34, 0]} castShadow receiveShadow>
             <ironMaterial args={[ropeColour, 0.4]} />
+            <ironDepthMaterial attach="customDepthMaterial" />
           </mesh>
           <group ref={hook}>
-            <mesh geometry={parts.hookBlock}>
+            <mesh geometry={parts.hookBlock} castShadow receiveShadow>
               <ironMaterial />
+              <ironDepthMaterial attach="customDepthMaterial" />
             </mesh>
           </group>
         </group>
       </group>
-      <mesh ref={legA} geometry={parts.slingLeg}>
+      <mesh ref={legA} geometry={parts.slingLeg} castShadow receiveShadow>
         <ironMaterial args={[ropeColour, 0.4]} />
+        <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
-      <mesh ref={legB} geometry={parts.slingLeg}>
+      <mesh ref={legB} geometry={parts.slingLeg} castShadow receiveShadow>
         <ironMaterial args={[ropeColour, 0.4]} />
+        <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
     </group>
   );
