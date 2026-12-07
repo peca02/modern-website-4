@@ -103,8 +103,8 @@ export function AnchorLabel({ id, text }: Readonly<{ id: AnchorId; text: string 
 
   return (
     <div ref={root} data-anchor-label={id} className="invisible absolute top-0 left-0 opacity-0">
-      <span ref={dot} data-anchor-dot="" className="absolute size-1.5 -translate-1/2 rounded-full bg-granite night:bg-lamp" />
-      <span className="absolute bottom-0 left-0 h-12 w-px -translate-x-1/2 bg-granite night:bg-lamp" />
+      <span ref={dot} data-anchor-dot="" className="absolute size-1.5 -translate-1/2 rounded-full bg-current" />
+      <span className="absolute bottom-0 left-0 h-12 w-px -translate-x-1/2 bg-current" />
       <span ref={caption} className="type-ui absolute bottom-13 left-0 whitespace-nowrap">
         {text}
       </span>
