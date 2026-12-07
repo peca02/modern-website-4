@@ -174,10 +174,31 @@ export const build: {
   readonly solidBase: { readonly span: readonly [from: number, to: number]; readonly stoneShare: number };
   /** The closing stone is lifted and placed over this span, ending where it hangs (thresholds.stoneAutoStart). */
   readonly closingLift: number;
+  /**
+   * The shaft, one course after another up to the gallery deck, as a time-lapse; the stair's treads, the floors' beams
+   * and the weight tube arrive with the courses that hold them (lib/build.ts).
+   */
+  readonly shaft: { readonly span: readonly [from: number, to: number]; readonly stoneShare: number };
+  /**
+   * Rooms, by storey from the entrance up (lib/lighthouse/interior.ts storeyIds): the span in which its floor is laid
+   * (none for the entrance, which stands on the solid base) and the span in which it is furnished, item by item.
+   */
+  readonly storeys: readonly { readonly floor?: readonly [from: number, to: number]; readonly furnish: readonly [from: number, to: number] }[];
 } = {
   firstCourse: { span: [at("foundation", 0.32), at("foundation", 0.52)], stoneShare: 0.12 },
   solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.22 },
   closingLift: 0.05,
+  shaft: { span: [at("shaft", 0.04), at("shaft", 0.86)], stoneShare: 0.22 },
+  storeys: [
+    { furnish: [at("rooms", 0), at("rooms", 0.04)] },
+    { floor: [at("rooms", 0), at("rooms", 0.03)], furnish: [at("rooms", 0.03), at("rooms", 0.07)] },
+    { floor: [at("rooms", 0.04), at("rooms", 0.07)], furnish: [at("rooms", 0.07), at("rooms", 0.11)] },
+    { floor: [at("rooms", 0.1), at("rooms", 0.13)], furnish: [at("rooms", 0.13), at("rooms", 0.27)] },
+    { floor: [at("rooms", 0.27), at("rooms", 0.3)], furnish: [at("rooms", 0.3), at("rooms", 0.45)] },
+    { floor: [at("rooms", 0.45), at("rooms", 0.48)], furnish: [at("rooms", 0.48), at("rooms", 0.62)] },
+    { floor: [at("rooms", 0.62), at("rooms", 0.65)], furnish: [at("rooms", 0.65), at("rooms", 0.79)] },
+    { floor: [at("rooms", 0.79), at("rooms", 0.82)], furnish: [at("rooms", 0.82), at("rooms", 0.95)] },
+  ],
 };
 
 /**

@@ -34,6 +34,7 @@ import {
   masonryTop,
   ringJoints,
   ringMiddle,
+  solidCourses,
   stones,
   towerGlsl,
   type Stone,
@@ -85,6 +86,7 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
   const stone0 = new Float32Array(group.length * 4);
   const stone1 = new Float32Array(group.length * 4);
   const stone2 = new Float32Array(group.length * 4);
+  const stone3 = new Float32Array(group.length * 4);
   const timing = new Float32Array(group.length * 2);
   group.forEach((stone, i) => {
     const centre = stone.kind === "centre";
@@ -93,11 +95,13 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
     stone1.set([middle, stone.bottom, stone.height, stone.tenon], i * 4);
     const outerHalf = stone.kind === "facing" ? 100 : stone.outer - middle;
     stone2.set([kindIndex[stone.kind], seedOf(stone.id), stone.id === closingStone.id ? 1 : 0, outerHalf], i * 4);
+    stone3.set(stone.cut, i * 4);
     timing.set([arrivalStart[stone.id] ?? 0, arrivalSet[stone.id] ?? 0], i * 2);
   });
   geometry.setAttribute("aStone0", new InstancedBufferAttribute(stone0, 4));
   geometry.setAttribute("aStone1", new InstancedBufferAttribute(stone1, 4));
   geometry.setAttribute("aStone2", new InstancedBufferAttribute(stone2, 4));
+  geometry.setAttribute("aStone3", new InstancedBufferAttribute(stone3, 4));
   geometry.setAttribute("aArrival", new InstancedBufferAttribute(timing, 2));
   return geometry;
 }
@@ -106,7 +110,8 @@ type Group = { key: string; geometry: BufferGeometry; count: number };
 
 function createGroups(): Group[] {
   const pick = (kind: Stone["kind"], tenon?: number) =>
-    stones.filter((stone) => stone.kind === kind && (tenon === undefined || stone.tenon === tenon));
+    // The shaft's stones are drawn from phase 3, step 2.
+    stones.filter((stone) => stone.course < solidCourses && stone.kind === kind && (tenon === undefined || stone.tenon === tenon));
   const templates: [string, BufferGeometry, Stone[]][] = [
     ["centre", createCentreStone(), pick("centre")],
     ["ring", createRingStone(false, false), pick("ring", 1)],
@@ -123,6 +128,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 aStone0;
   attribute vec4 aStone1;
   attribute vec4 aStone2;
+  attribute vec4 aStone3;
   attribute vec2 aArrival;
   uniform float uStory;
   uniform float uClosing;
@@ -134,9 +140,9 @@ const vertexShader = /* glsl */ `
   void main() {
     vec4 point = vec4(position, aTemplate.x);
     float kind = aStone2.x;
-    vec3 seat = stonePoint(aStone0, aStone1, kind, point, aTemplate.y);
+    vec3 seat = stonePoint(aStone0, aStone1, aStone3, kind, point, aTemplate.y);
     float t = clamp((uStory - aArrival.x) / max(aArrival.y - aArrival.x, 1e-5), 0.0, 1.0);
-    vec4 placed = stoneWorld(aStone0, aStone1, kind, aStone2.z, point, aTemplate.y, t, uClosing);
+    vec4 placed = stoneWorld(aStone0, aStone1, aStone3, kind, aStone2.z, point, aTemplate.y, t, uClosing);
     vec3 world = placed.xyz;
     // Before its window a stone is gathered into a point under the reef, where it draws nothing.
     if (uStory < aArrival.x) world = vec3(0.0, -50.0, 0.0);

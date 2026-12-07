@@ -3,13 +3,14 @@
 //
 //   node scripts/check-tower.mjs
 //
-// Places template points of stones from every course and kind (the closing stone included) at heights across their
-// course and at progress through their arrival, the closing stone also lowered by the control, once in JavaScript
+// Places template points of stones from every course and kind (the closing stone and every stone cut to an opening
+// included) at heights across their course and at progress through their arrival, the closing stone also lowered by
+// the control, once in JavaScript
 // (double precision) and once in headless Chromium: the generated GLSL renders each sample into an RGBA32F target
 // (WebGL 2 with EXT_color_buffer_float), read back with readPixels as floats. Fails when a position differs by more
 // than 1 mm or the share that shows by more than 1e-3. Run it after any change to the stones, their arrival or their GLSL.
 import { chromium } from "playwright";
-import { closingStone, ringMiddle, ringStoneOutline, stoneWorld, stones, towerGlsl } from "../lib/lighthouse/tower.ts";
+import { closingStone, ringMiddle, ringStoneOutline, stoneWorld, stones, templateEnds, towerGlsl } from "../lib/lighthouse/tower.ts";
 
 const positionTolerance = 0.001;
 const shownTolerance = 0.001;
@@ -19,15 +20,16 @@ const centrePoints = [
   { u: 1, da: 0, v: 0, dr: 0 },
   ...Array.from({ length: 6 }, (_, k) => ({ u: Math.cos(k * 1.047), da: Math.sin(k * 1.047), v: 1, dr: 0 })),
 ];
-const outlines = { ring: ringStoneOutline(6, false), facing: ringStoneOutline(6, true) };
+const outlineOf = (stone) => ringStoneOutline(6, stone.kind === "facing", templateEnds(stone));
 const progress = [0, 0.1, 0.3, 0.42, 0.55, 0.7, 0.9, 0.95, 1];
 const heights = [0, 0.5, 1];
 
-// Every fifth stone, and the closing stone.
-const chosen = stones.filter((stone, i) => i % 5 === 0 || stone.id === closingStone.id);
+// Every fifth stone, the closing stone and every stone cut to an opening.
+const isCut = (stone) => stone.cut.some((value) => value !== 0);
+const chosen = stones.filter((stone, i) => i % 5 === 0 || stone.id === closingStone.id || isCut(stone));
 const samples = [];
 for (const stone of chosen) {
-  const points = stone.kind === "centre" ? centrePoints : outlines[stone.kind];
+  const points = stone.kind === "centre" ? centrePoints : outlineOf(stone);
   const lowerings = stone.id === closingStone.id ? [0, 0.5, 0.99, 1] : [0];
   points.forEach((point, p) => {
     for (const w of heights) {
@@ -48,6 +50,7 @@ const fields = samples.map(({ stone, point, w, t, lowered }) => {
     [point.u, point.da, point.v, point.dr],
     [kindIndex[stone.kind], stone.id === closingStone.id ? 1 : 0, w, t],
     [lowered, 0, 0, 0],
+    [...stone.cut],
   ];
 });
 
@@ -65,13 +68,14 @@ uniform highp sampler2D uData;
 out vec4 result;
 void main() {
   int x = int(gl_FragCoord.x);
-  int y = int(gl_FragCoord.y) * 5;
+  int y = int(gl_FragCoord.y) * 6;
   vec4 stone0 = texelFetch(uData, ivec2(x, y), 0);
   vec4 stone1 = texelFetch(uData, ivec2(x, y + 1), 0);
   vec4 point = texelFetch(uData, ivec2(x, y + 2), 0);
   vec4 info = texelFetch(uData, ivec2(x, y + 3), 0);
   vec4 extra = texelFetch(uData, ivec2(x, y + 4), 0);
-  result = stoneWorld(stone0, stone1, info.x, info.y, point, info.z, info.w, extra.x);
+  vec4 cut = texelFetch(uData, ivec2(x, y + 5), 0);
+  result = stoneWorld(stone0, stone1, cut, info.x, info.y, point, info.z, info.w, extra.x);
 }`;
 
 const browser = await chromium.launch();
@@ -99,19 +103,19 @@ try {
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);
 
-      // Samples in rows of 256; each takes five texels of input, one above another.
+      // Samples in rows of 256; each takes six texels of input, one above another.
       const width = 256;
       const height = Math.ceil(fields.length / width);
-      const data = new Float32Array(width * height * 5 * 4);
+      const data = new Float32Array(width * height * 6 * 4);
       fields.forEach((rows, i) => {
         const x = i % width;
-        const y = Math.floor(i / width) * 5;
+        const y = Math.floor(i / width) * 6;
         rows.forEach((values, row) => data.set(values, ((y + row) * width + x) * 4));
       });
       const input = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, input);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height * 5, 0, gl.RGBA, gl.FLOAT, data);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height * 6, 0, gl.RGBA, gl.FLOAT, data);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.uniform1i(gl.getUniformLocation(program, "uData"), 0);

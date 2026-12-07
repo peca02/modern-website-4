@@ -1,4 +1,5 @@
 import { float } from "./glsl.ts";
+import { jambAngle, openings, opensCourse, type Opening } from "./openings.ts";
 import { reefTop } from "./reef.ts";
 import { highWater } from "./tide.ts";
 
@@ -90,8 +91,14 @@ export const bed = {
   floor: baseLevel - courseHeight(0) - courseHeight(1),
 } as const;
 
-/** The solid base: courses without a hollow, up to the door sill; the shaft starts on its top (phase 3). */
+/** The solid base: courses without a hollow, up to the door sill; the shaft starts on its top. */
 export const solidCourses = 13;
+
+/**
+ * The shaft's bore: the radius of the hollow from the solid base to the gallery deck, the same all the way up, so the
+ * wall thins as the face draws in, from 2.5 m at the entrance floor to 0.65 m under the deck, as on the rock towers.
+ */
+export const bore = 2.25;
 
 export type Course = {
   readonly index: number;
@@ -141,9 +148,11 @@ const dowelShares = [0.25, 0.75] as const;
 /**
  * The ring joints of even and odd courses lie half a ring apart everywhere, so no circumferential joint runs
  * through two courses: the centre stone and any narrow first ring, rings of equal width, then the facing ring,
- * wide in even courses and narrow in odd ones (its width is measured at the course's top).
+ * wide in even courses and narrow in odd ones (its width is measured at the course's top). In the shaft the rings
+ * start at the bore, and where the wall is too thin for an inner ring of minRing the stones run through it.
  */
 const ringWidth = 1.1;
+const minRing = 0.62;
 const jointPatterns: readonly { readonly inner: readonly number[]; readonly facing: number }[] = [
   { inner: [0.85], facing: 0.8 + ringWidth / 2 },
   { inner: [0.55, 0.85 + ringWidth / 2], facing: 0.8 },
@@ -194,7 +203,23 @@ export type Stone = {
   readonly z: number;
   /** When it is laid within its course: 0 first to 1 last. */
   readonly order: number;
+  /**
+   * Where an opening cuts it (openings.ts): the plan angle its start and its end are moved by, at its inner and outer
+   * radius (start inner, start outer, end inner, end outer), from the ends of its span; all 0 for a whole stone. Its
+   * span stays the course's own division (its dowels and laying order follow it), longer where a short remnant or a
+   * joint over an opening was joined to it.
+   */
+  readonly cut: readonly [number, number, number, number];
+  /** Whether its start and its end (by plan angle) are a jamb of an opening, plain instead of dovetailed. */
+  readonly plain: readonly [start: boolean, end: boolean];
+  /** Plan angles of its dowels: a quarter and three quarters along each stone of the division it is made of. */
+  readonly dowels: readonly number[];
 };
+
+/** Which ends of a stone's template (tenon at u = 1, mortise at u = 0) are plain jambs instead of dovetailed. */
+export function templateEnds(stone: Stone): { readonly mortise: boolean; readonly tenon: boolean } {
+  return stone.tenon < 0 ? { mortise: stone.plain[1], tenon: stone.plain[0] } : { mortise: stone.plain[0], tenon: stone.plain[1] };
+}
 
 function wrapTurn(angle: number): number {
   const turn = 2 * Math.PI;
@@ -216,13 +241,18 @@ function orderOf(angle: number, course: number): number {
 /** A plan angle facing away from the cut, at the back of the kept half. */
 const farSide = sectionEdge + Math.PI / 2;
 
-/** Ring joints of a course, from the centre stone's edge out to the face (at the course's top). */
+/** Ring joints of a course at its top, from the centre stone's edge (or the bore, in the shaft) out to the face. */
 export function ringJoints(course: Course): number[] {
   const pattern = jointPatterns[course.index % 2] ?? jointPatterns[0];
   if (!pattern) return [];
-  const last = pattern.inner[pattern.inner.length - 1] ?? 0;
   const face = towerRadius(course.top);
   const facingJoint = face - pattern.facing;
+  if (!course.solid) {
+    if (facingJoint - bore < minRing) return [bore, face];
+    const rings = Math.max(1, Math.round((facingJoint - bore) / ringWidth));
+    return [...Array.from({ length: rings }, (_, r) => bore + ((facingJoint - bore) * r) / rings), facingJoint, face];
+  }
+  const last = pattern.inner[pattern.inner.length - 1] ?? 0;
   const rings = Math.max(1, Math.round((facingJoint - last) / ringWidth));
   const joints = [...pattern.inner];
   for (let r = 1; r <= rings; r += 1) joints.push(last + ((facingJoint - last) * r) / rings);
@@ -230,34 +260,184 @@ export function ringJoints(course: Course): number[] {
   return joints;
 }
 
+/** A stone of a ring before it is placed: its span in the course's division and where an opening cuts it. */
+type Piece = {
+  readonly start: number;
+  readonly span: number;
+  readonly cut: readonly [number, number, number, number];
+  readonly plain: readonly [boolean, boolean];
+  readonly dowels: readonly number[];
+};
+
+function joinPieces(before: Piece, piece: Piece): Piece {
+  return { ...before, span: before.span + piece.span, dowels: [...before.dowels, ...piece.dowels] };
+}
+
+/** A ring of one course: its radii, and the radii at which an opening's jambs cut its stones. */
+type Ring = { readonly inner: number; readonly outer: number; readonly middle: number; readonly face: number };
+
+function wrapHalf(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+/** A remnant shorter than this share of its ring's stone span is joined to its neighbour instead of standing alone. */
+const minRemnant = 0.3;
+/** A lintel bears this far (metres at the ring's middle) on each jamb: no joint of the course above falls nearer. */
+const lintelBearing = 0.15;
+
+/** The jambs of an opening in a ring, as angles from the opening's axis: at the inner radius, the middle and the outer. */
+function jambsIn(opening: Opening, ring: Ring, side: 1 | -1): readonly [number, number, number] {
+  const at = (radius: number) => wrapHalf(jambAngle(opening, side, radius, bore, ring.face) - opening.angle);
+  return [at(ring.inner), at(ring.middle), at(ring.outer)];
+}
+
+/** The course above an opening bridges it: two stones whose joint would fall over it (or near a jamb) become one. */
+function bridge(pieces: readonly Piece[], opening: Opening, ring: Ring): Piece[] {
+  const left = jambsIn(opening, ring, -1)[1];
+  const right = jambsIn(opening, ring, 1)[1];
+  const bearing = lintelBearing / ring.middle;
+  const list = [...pieces];
+  for (let guard = 0; guard < 4; guard += 1) {
+    const i = list.findIndex((piece) => {
+      const joint = wrapHalf(piece.start - opening.angle);
+      return joint > left - bearing && joint < right + bearing;
+    });
+    if (i < 0) return list;
+    const previous = (i + list.length - 1) % list.length;
+    const before = list[previous];
+    const piece = list[i];
+    if (!before || !piece) break;
+    list[previous] = joinPieces(before, piece);
+    list.splice(i, 1);
+  }
+  throw new Error(`no lintel spans the opening at ${opening.angle}`);
+}
+
+/**
+ * The stones of a ring cut to an opening through it: stones inside it go, those across a jamb end at it with a plain
+ * face, and a remnant too short to stand is joined to the neighbour beyond it, which then reaches the jamb.
+ */
+function trim(pieces: readonly Piece[], opening: Opening, ring: Ring): Piece[] {
+  const left = jambsIn(opening, ring, -1);
+  const right = jambsIn(opening, ring, 1);
+  const lowest = Math.min(left[0], left[2]);
+  const highest = Math.max(right[0], right[2]);
+  // A jamb runs from one angle at the inner radius to another at the outer: where a joint falls between them (or
+  // within a few centimetres), the two stones it parts become one, so each jamb crosses a single stone.
+  const margin = 0.05 / ring.middle;
+  const crossed = (angle: number) =>
+    [left, right].some((jamb) => angle > Math.min(jamb[0], jamb[2]) - margin && angle < Math.max(jamb[0], jamb[2]) + margin);
+  const joined = [...pieces];
+  for (let guard = 0; guard < 4; guard += 1) {
+    const i = joined.findIndex((piece) => crossed(wrapHalf(piece.start - opening.angle)));
+    if (i < 0) break;
+    const previous = (i + joined.length - 1) % joined.length;
+    const before = joined[previous];
+    const piece = joined[i];
+    if (!before || !piece) break;
+    joined[previous] = joinPieces(before, piece);
+    joined.splice(i, 1);
+  }
+  // Start opposite the opening, so the stones it cuts and their neighbours follow one another in the list.
+  const relative = (piece: Piece) => wrapHalf(piece.start + piece.span / 2 - opening.angle) - piece.span / 2;
+  const first = joined.reduce((best, piece, i) => (Math.abs(relative(piece)) > Math.abs(relative(joined[best] ?? piece)) ? i : best), 0);
+  const ordered = [...joined.slice(first), ...joined.slice(0, first)];
+  const division = Math.min(...pieces.map((piece) => piece.span));
+  const out: Piece[] = [];
+  let remnant: { piece: Piece; from: number } | undefined;
+  for (const piece of ordered) {
+    const from = relative(piece);
+    const to = from + piece.span;
+    if (remnant) {
+      // The remnant right of the opening joins this stone, which now starts at the jamb.
+      out.push({
+        ...joinPieces(remnant.piece, piece),
+        cut: [right[0] - remnant.from, right[2] - remnant.from, piece.cut[2], piece.cut[3]],
+        plain: [true, piece.plain[1]],
+      });
+      remnant = undefined;
+      continue;
+    }
+    // Its ends as they stand, at the inner and the outer radius: a stone already cut to another opening is shorter.
+    const starts = [from + piece.cut[0], from + piece.cut[1]] as const;
+    const ends = [to + piece.cut[2], to + piece.cut[3]] as const;
+    if (Math.max(...ends) <= lowest || Math.min(...starts) >= highest) {
+      out.push(piece);
+      continue;
+    }
+    const part = minRemnant * division;
+    const leftPart = [left[0] - starts[0], left[2] - starts[1]];
+    const rightPart = [ends[0] - right[0], ends[1] - right[2]];
+    if ((Math.max(...leftPart) > 0 && piece.plain[1]) || (Math.max(...rightPart) > 0 && piece.plain[0])) {
+      throw new Error(`two openings cut the same end of a stone at ${piece.start} (the second at ${opening.angle}, ${JSON.stringify(piece)})`);
+    }
+    if (Math.min(...leftPart) >= part) {
+      out.push({ ...piece, cut: [piece.cut[0], piece.cut[1], left[0] - to, left[2] - to], plain: [piece.plain[0], true] });
+    } else if (Math.max(...leftPart) > 0) {
+      const before = out.pop();
+      if (!before || before.plain[1]) throw new Error(`no stone reaches the jamb at ${opening.angle}`);
+      out.push({ ...joinPieces(before, piece), cut: [before.cut[0], before.cut[1], left[0] - to, left[2] - to], plain: [before.plain[0], true] });
+    }
+    if (Math.min(...rightPart) >= part) {
+      out.push({ ...piece, cut: [right[0] - from, right[2] - from, piece.cut[2], piece.cut[3]], plain: [true, piece.plain[1]] });
+    } else if (Math.max(...rightPart) > 0) {
+      remnant = { piece, from };
+    }
+  }
+  if (remnant) throw new Error(`no stone reaches the jamb at ${opening.angle}`);
+  return out;
+}
+
+/** Plan area of a stone's share between two radii, its ends moved by the cut (linear in the radius between corners). */
+function cutArea(piece: Piece, inner: number, outer: number): number {
+  const steps = 16;
+  let area = 0;
+  for (let i = 0; i < steps; i += 1) {
+    const v = (i + 0.5) / steps;
+    const radius = inner + v * (outer - inner);
+    const from = piece.cut[0] + v * (piece.cut[1] - piece.cut[0]);
+    const to = piece.span + piece.cut[2] + v * (piece.cut[3] - piece.cut[2]);
+    area += radius * (to - from) * ((outer - inner) / steps);
+  }
+  return area;
+}
+
 function ringStones(course: Course, first: number): Stone[] {
   const parity = course.index % 2;
   const joints = ringJoints(course);
-  const centre = joints[0] ?? 0;
   const tenon = parity === 0 ? 1 : -1;
   const outerBottom = towerRadius(course.bottom);
+  const faceMiddle = towerRadius(course.bottom + course.height / 2);
   const list: Omit<Stone, "id">[] = [];
-  const centreArea = Math.PI * centre * centre;
-  list.push({
-    course: course.index,
-    ring: 0,
-    index: 0,
-    kind: "centre",
-    start: 0,
-    span: 2 * Math.PI,
-    inner: 0,
-    outer: centre,
-    bottom: course.bottom,
-    height: course.height,
-    tenon: 0,
-    area: centreArea,
-    volume: centreArea * course.height,
-    weight: centreArea * course.height * graniteDensity,
-    x: 0,
-    z: 0,
-    order: 0,
-  });
+  if (course.solid) {
+    const centre = joints[0] ?? 0;
+    const centreArea = Math.PI * centre * centre;
+    list.push({
+      course: course.index,
+      ring: 0,
+      index: 0,
+      kind: "centre",
+      start: 0,
+      span: 2 * Math.PI,
+      inner: 0,
+      outer: centre,
+      bottom: course.bottom,
+      height: course.height,
+      tenon: 0,
+      area: centreArea,
+      volume: centreArea * course.height,
+      weight: centreArea * course.height * graniteDensity,
+      x: 0,
+      z: 0,
+      order: 0,
+      cut: [0, 0, 0, 0],
+      plain: [false, false],
+      dowels: [0],
+    });
+  }
   const rings = joints.length - 1;
+  const cutting = openings.filter((opening) => opensCourse(opening, course.index));
+  const bridging = openings.filter((opening) => opening.course + opening.courses === course.index);
   for (let r = 0; r < rings; r += 1) {
     const inner = joints[r] ?? 0;
     const facing = r === rings - 1;
@@ -268,20 +448,42 @@ function ringStones(course: Course, first: number): Stone[] {
     // The plane passes through a dowel of each ring: at a quarter of a stone in even courses, three quarters in odd
     // ones, so the joints of one course fall between those of the next and the cut shows a dowel in every ring.
     const offset = sectionEdge - (dowelShares[parity] ?? dowelShares[0]) * span;
-    for (let index = 0; index < count; index += 1) {
+    let pieces: Piece[] = Array.from({ length: count }, (_, index) => {
       const start = offset + index * span;
-      const middle = start + span / 2;
-      const area = (span / 2) * (outer * outer - inner * inner);
-      const volume = facing
-        ? (span / 2) * (profileArea(course.bottom, course.top) - inner * inner * course.height)
-        : area * course.height;
+      return { start, span, cut: [0, 0, 0, 0], plain: [false, false], dowels: dowelShares.map((share) => start + share * span) };
+    });
+    const ring: Ring = { inner, outer: facing ? faceMiddle : outer, middle: mid, face: faceMiddle };
+    for (const opening of bridging) pieces = bridge(pieces, opening, ring);
+    for (const opening of cutting) pieces = trim(pieces, opening, ring);
+    // A stone keeps the dowels that stand clear of the opening it is cut to; the section still passes through one in
+    // every ring (the cap draws it there).
+    pieces = pieces.map((piece) => {
+      const from = piece.start + (piece.cut[0] + piece.cut[1]) / 2 + 0.1 / mid;
+      const to = piece.start + piece.span + (piece.cut[2] + piece.cut[3]) / 2 - 0.1 / mid;
+      return { ...piece, dowels: piece.dowels.filter((angle) => wrapTurn(angle - from) < wrapTurn(to - from)) };
+    });
+    for (const edge of [sectionEdge, sectionEdge + Math.PI]) {
+      if (!pieces.some((piece) => piece.dowels.some((angle) => Math.abs(wrapHalf(angle - edge)) < 1e-9))) {
+        throw new Error(`the section passes through no dowel in course ${course.index}, ring ${r + 1}`);
+      }
+    }
+    pieces.forEach((piece, index) => {
+      const nominal = piece.start + piece.span / 2;
+      const whole = piece.cut.every((c) => c === 0);
+      const fullArea = (piece.span / 2) * (outer * outer - inner * inner);
+      const fullVolume = facing
+        ? (piece.span / 2) * (profileArea(course.bottom, course.top) - inner * inner * course.height)
+        : fullArea * course.height;
+      const area = whole ? fullArea : cutArea(piece, inner, outer);
+      const volume = whole ? fullVolume : (fullVolume * area) / fullArea;
+      const middle = piece.start + (piece.cut[0] + piece.cut[1] + piece.cut[2] + piece.cut[3]) / 4 + piece.span / 2;
       list.push({
         course: course.index,
         ring: r + 1,
         index,
         kind: facing ? "facing" : "ring",
-        start: wrapTurn(start),
-        span,
+        start: wrapTurn(piece.start),
+        span: piece.span,
         inner,
         outer,
         bottom: course.bottom,
@@ -292,23 +494,26 @@ function ringStones(course: Course, first: number): Stone[] {
         weight: volume * graniteDensity,
         x: Math.cos(middle) * mid,
         z: Math.sin(middle) * mid,
-        order: orderOf(middle, course.index),
+        order: orderOf(nominal, course.index),
+        cut: piece.cut,
+        plain: piece.plain,
+        dowels: piece.dowels.map(wrapTurn),
       });
-    }
+    });
   }
   list.sort((a, b) => a.order - b.order || a.ring - b.ring);
   return list.map((stone, i) => ({ ...stone, id: first + i }));
 }
 
-/** Every stone of the solid base, by course and in laying order (the shaft's courses follow in phase 3). */
+/** Every stone of the tower, by course and in laying order: the solid base, then the shaft up to the gallery deck. */
 export const stones: readonly Stone[] = (() => {
   const list: Stone[] = [];
-  for (const course of courses) {
-    if (!course.solid) break;
-    list.push(...ringStones(course, list.length));
-  }
+  for (const course of courses) list.push(...ringStones(course, list.length));
   return list;
 })();
+
+/** The stones of the solid base: the first stones in `stones`, up to the shaft's first. */
+export const solidStoneCount = stones.findIndex((stone) => stone.course >= solidCourses);
 
 /**
  * The closing stone of the solid base: the facing stone of its last course nearest the back of the kept half. It
@@ -334,10 +539,7 @@ export const closingStone: Stone = (() => {
 export function dowelsOf(stone: Stone): (readonly [number, number])[] {
   if (stone.kind === "centre") return [[0, 0]];
   const mid = (stone.inner + Math.min(stone.outer, towerRadius(stone.bottom + stone.height))) / 2;
-  return dowelShares.map((share) => {
-    const angle = stone.start + share * stone.span;
-    return [Math.cos(angle) * mid, Math.sin(angle) * mid] as const;
-  });
+  return stone.dowels.map((angle) => [Math.cos(angle) * mid, Math.sin(angle) * mid] as const);
 }
 
 /** Geographic range in nautical miles of a light this high above high water, for an eye 5 m above the sea. */
@@ -359,30 +561,40 @@ export type TemplatePoint = { readonly u: number; readonly da: number; readonly 
 /**
  * The plan outline of a ring or facing stone, going round its top face from the inner corner at its start: the
  * inner arc, the end with the tenon, the outer arc, the start with the mortise. Every edge stands `inset` inside the
- * stone's share, the tenon's and mortise's too, so a set stone keeps its joint open on every side but the face.
+ * stone's share, the tenon's and mortise's too, so a set stone keeps its joint open on every side but the face. An end
+ * that is a jamb of an opening (`plain`) is a straight face instead, standing on the jamb itself.
  */
-export function ringStoneOutline(arcSegments: number, facing: boolean): TemplatePoint[] {
+export function ringStoneOutline(
+  arcSegments: number,
+  facing: boolean,
+  plain: { readonly mortise: boolean; readonly tenon: boolean } = { mortise: false, tenon: false },
+): TemplatePoint[] {
   const { neck, head, depth } = dovetail;
   const outerInset = facing ? 0 : -inset;
+  const endInset = (k: number) => (k === 0 ? (plain.mortise ? 0 : inset) : k === arcSegments ? (plain.tenon ? 0 : -inset) : 0);
   const outline: TemplatePoint[] = [];
   for (let k = 0; k <= arcSegments; k += 1) {
-    outline.push({ u: k / arcSegments, da: k === 0 ? inset : k === arcSegments ? -inset : 0, v: 0, dr: inset });
+    outline.push({ u: k / arcSegments, da: endInset(k), v: 0, dr: inset });
   }
-  outline.push(
-    { u: 1, da: -inset, v: 0.5, dr: -(neck / 2 - inset) },
-    { u: 1, da: depth - inset, v: 0.5, dr: -(head / 2 - inset) },
-    { u: 1, da: depth - inset, v: 0.5, dr: head / 2 - inset },
-    { u: 1, da: -inset, v: 0.5, dr: neck / 2 - inset },
-  );
+  if (!plain.tenon) {
+    outline.push(
+      { u: 1, da: -inset, v: 0.5, dr: -(neck / 2 - inset) },
+      { u: 1, da: depth - inset, v: 0.5, dr: -(head / 2 - inset) },
+      { u: 1, da: depth - inset, v: 0.5, dr: head / 2 - inset },
+      { u: 1, da: -inset, v: 0.5, dr: neck / 2 - inset },
+    );
+  }
   for (let k = arcSegments; k >= 0; k -= 1) {
-    outline.push({ u: k / arcSegments, da: k === 0 ? inset : k === arcSegments ? -inset : 0, v: 1, dr: outerInset });
+    outline.push({ u: k / arcSegments, da: endInset(k), v: 1, dr: outerInset });
   }
-  outline.push(
-    { u: 0, da: inset, v: 0.5, dr: neck / 2 + inset },
-    { u: 0, da: depth + inset, v: 0.5, dr: head / 2 + inset },
-    { u: 0, da: depth + inset, v: 0.5, dr: -(head / 2 + inset) },
-    { u: 0, da: inset, v: 0.5, dr: -(neck / 2 + inset) },
-  );
+  if (!plain.mortise) {
+    outline.push(
+      { u: 0, da: inset, v: 0.5, dr: neck / 2 + inset },
+      { u: 0, da: depth + inset, v: 0.5, dr: head / 2 + inset },
+      { u: 0, da: depth + inset, v: 0.5, dr: -(head / 2 + inset) },
+      { u: 0, da: inset, v: 0.5, dr: -(neck / 2 + inset) },
+    );
+  }
   return outline;
 }
 
@@ -414,7 +626,10 @@ export function stonePoint(stone: Stone, point: TemplatePoint, w: number, out: V
   const middle = ringMiddle(stone);
   const outer = stone.kind === "facing" && point.v > 0.99 ? towerRadius(y) : 2 * middle - stone.inner;
   const radius = stone.inner + point.v * (outer - stone.inner) + point.dr;
-  const along = stone.tenon < 0 ? (1 - point.u) * stone.span - point.da / middle : point.u * stone.span + point.da / middle;
+  // Its ends at this point's radius share (v): the span's ends moved by the cut, linearly from the inner to the outer arc.
+  const from = stone.cut[0] + point.v * (stone.cut[1] - stone.cut[0]);
+  const to = stone.span + stone.cut[2] + point.v * (stone.cut[3] - stone.cut[2]);
+  const along = stone.tenon < 0 ? from + (1 - point.u) * (to - from) - point.da / middle : from + point.u * (to - from) + point.da / middle;
   const angle = stone.start + along;
   out.x = Math.cos(angle) * radius;
   out.z = Math.sin(angle) * radius;
@@ -512,9 +727,9 @@ float towerRadius(float y) {
 /**
  * GLSL with the same profile and stones: towerRadius(y); stonePoint, which places a template point of a stone from
  * its instance data (stone0: cos and sin of its start angle, its span, inner radius; stone1: its ring's middle
- * radius, bed, course height, tenon; kind 0 centre, 1 ring, 2 facing); stoneArrival and closingPose. The angles
- * inside a stone are small, so their cosine and sine come from series exact to single precision: the GPU's own sine
- * is not (lib/lighthouse/reef.ts).
+ * radius, bed, course height, tenon; cut: its Stone.cut; kind 0 centre, 1 ring, 2 facing); stoneArrival and
+ * closingPose. The angles inside a stone are small, so their cosine and sine come from series exact to single
+ * precision: the GPU's own sine is not (lib/lighthouse/reef.ts).
  */
 export const towerGlsl = /* glsl */ `
 ${towerProfileGlsl}
@@ -527,7 +742,7 @@ vec2 towerTurn(float a) {
   return vec2(c, s);
 }
 
-vec3 stonePoint(vec4 stone0, vec4 stone1, float kind, vec4 point, float w) {
+vec3 stonePoint(vec4 stone0, vec4 stone1, vec4 cut, float kind, vec4 point, float w) {
   float y = stone1.y + ${float(inset)} + w * (stone1.z - ${float(2 * inset)});
   if (kind < 0.5) {
     float radius = point.z * (stone1.x - ${float(inset)});
@@ -536,7 +751,9 @@ vec3 stonePoint(vec4 stone0, vec4 stone1, float kind, vec4 point, float w) {
   float middle = stone1.x;
   float outer = kind > 1.5 && point.z > 0.99 ? towerRadius(y) : 2.0 * middle - stone0.w;
   float radius = stone0.w + point.z * (outer - stone0.w) + point.w;
-  float along = stone1.w < 0.0 ? (1.0 - point.x) * stone0.z - point.y / middle : point.x * stone0.z + point.y / middle;
+  float from = cut.x + point.z * (cut.y - cut.x);
+  float to = stone0.z + cut.z + point.z * (cut.w - cut.z);
+  float along = stone1.w < 0.0 ? from + (1.0 - point.x) * (to - from) - point.y / middle : from + point.x * (to - from) + point.y / middle;
   vec2 turn = towerTurn(along);
   vec2 direction = vec2(stone0.x * turn.x - stone0.y * turn.y, stone0.y * turn.x + stone0.x * turn.y);
   return vec3(direction.x * radius, y, direction.y * radius);
@@ -575,8 +792,8 @@ vec3 closingPose(float lift, float lowered) {
 
 // stoneWorld: the point at arrival progress t (closing: 1 for the closing stone, lowered by \`lowered\`); w is how much
 // of the stone shows.
-vec4 stoneWorld(vec4 stone0, vec4 stone1, float kind, float closing, vec4 point, float w, float t, float lowered) {
-  vec3 seat = stonePoint(stone0, stone1, kind, point, w);
+vec4 stoneWorld(vec4 stone0, vec4 stone1, vec4 cut, float kind, float closing, vec4 point, float w, float t, float lowered) {
+  vec3 seat = stonePoint(stone0, stone1, cut, kind, point, w);
   vec3 pose = closing > 0.5 ? closingPose(t, lowered) : stoneArrival(t);
   vec3 world = seat + vec3(0.0, pose.x, 0.0);
   if (kind > 0.5) {

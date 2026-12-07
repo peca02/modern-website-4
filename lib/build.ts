@@ -1,4 +1,5 @@
 import { build, thresholds } from "@/lib/beats";
+import { beamCount, storeys, treads } from "@/lib/lighthouse/interior";
 import { highWater } from "@/lib/lighthouse/tide";
 import { arrival, bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
 import { clamp01 } from "@/lib/track";
@@ -9,13 +10,24 @@ import { clamp01 } from "@/lib/track";
  * shader and the DOM shows the readings, so both count the same stones at every story position.
  */
 
-/** Story span in which each course of the solid base is laid: the first in Foundation, the rest evenly after it. */
-export const courseSpans: readonly (readonly [from: number, to: number])[] = Array.from({ length: solidCourses }, (_, course) => {
-  if (course === 0) return build.firstCourse.span;
-  const [from, to] = build.solidBase.span;
-  const length = (to - from) / (solidCourses - 1);
-  return [from + (course - 1) * length, from + course * length] as const;
+/**
+ * Story span in which each course is laid: the first in Foundation, the rest of the solid base evenly after it in
+ * Foundation and Courses, the shaft's evenly in The shaft.
+ */
+export const courseSpans: readonly (readonly [from: number, to: number])[] = courses.map((course) => {
+  if (course.index === 0) return build.firstCourse.span;
+  const solid = course.index < solidCourses;
+  const [from, to] = solid ? build.solidBase.span : build.shaft.span;
+  const first = solid ? 1 : solidCourses;
+  const count = solid ? solidCourses - 1 : courses.length - solidCourses;
+  const length = (to - from) / count;
+  return [from + (course.index - first) * length, from + (course.index - first + 1) * length] as const;
 });
+
+function stoneShareOf(course: number): number {
+  if (course === 0) return build.firstCourse.stoneShare;
+  return course < solidCourses ? build.solidBase.stoneShare : build.shaft.stoneShare;
+}
 
 /** Story positions, by stone id, at which each stone starts to arrive and at which it is set. */
 export const arrivalStart = new Float64Array(stones.length);
@@ -29,7 +41,7 @@ for (const stone of stones) {
     continue;
   }
   const [from, to] = courseSpans[stone.course] ?? build.solidBase.span;
-  const window = (stone.course === 0 ? build.firstCourse : build.solidBase).stoneShare * (to - from);
+  const window = stoneShareOf(stone.course) * (to - from);
   const start = from + stone.order * (to - from - window);
   arrivalStart[stone.id] = start;
   arrivalSet[stone.id] = start + window;
@@ -73,10 +85,42 @@ const weightTo = (() => {
   return sums;
 })();
 
-/** When each course of the solid base is complete: its last stone set (the closing course also needs its closing stone). */
-const courseComplete = Float64Array.from(courses.slice(0, solidCourses), (course) =>
-  stones.reduce((latest, stone) => (stone.course === course.index && stone.id !== closingStone.id ? Math.max(latest, arrivalSet[stone.id] ?? 0) : latest), -Infinity),
+/** When each course is complete: its last stone set (the closing course also needs its closing stone). */
+const courseComplete = (() => {
+  const complete = new Float64Array(courses.length).fill(-Infinity);
+  for (const stone of stones) {
+    if (stone.id === closingStone.id) continue;
+    complete[stone.course] = Math.max(complete[stone.course] ?? -Infinity, arrivalSet[stone.id] ?? 0);
+  }
+  return complete;
+})();
+
+/**
+ * The iron that arrives with the shaft, as [start, set] story positions: each stair tread once the course at its
+ * height is laid, so the wall holds its tail; each floor's beams (by floor, from the first above the entrance) once
+ * the course they sit on is laid, one after another; and the weight tube a storey at a time, with the beams that brace
+ * its top (the last length with the deck's course).
+ */
+function afterCourse(course: number, delay: number, share: number): readonly [number, number] {
+  const [from, to] = courseSpans[course] ?? build.shaft.span;
+  const length = to - from;
+  return [to + delay * length, to + (delay + share) * length] as const;
+}
+
+function courseAt(height: number): number {
+  return courses.findIndex((course) => course.top >= height);
+}
+
+export const treadArrival: readonly (readonly [number, number])[] = treads.map((tread) => afterCourse(courseAt(tread.top), 0, 0.6));
+
+export const beamArrival: readonly (readonly (readonly [number, number])[])[] = storeys.slice(1).map((storey) =>
+  Array.from({ length: beamCount }, (_, i) => afterCourse(storey.floorCourse, 0.1 * i, 0.5)),
 );
+
+export const tubeArrival: readonly (readonly [number, number])[] = storeys.map((storey, index) => {
+  const above = storeys[index + 1];
+  return afterCourse(above ? above.floorCourse : courses.length - 2, 0.2, 0.8);
+});
 
 export type Readings = {
   /** Top of the highest complete course, metres above chart datum (the bed's floor before the first). */
@@ -108,7 +152,6 @@ export function readingsAt(position: number, closing: number, out: Readings): Re
   out.weight = (low > 0 ? (weightTo[low - 1] ?? 0) : 0) + (closed ? closingStone.weight : 0);
   let top = bed.floor;
   for (const course of courses) {
-    if (!course.solid) break;
     const done = (courseComplete[course.index] ?? Infinity) <= position && (course.index !== closingStone.course || closed);
     if (!done) break;
     top = course.top;
