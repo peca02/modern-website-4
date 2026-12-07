@@ -133,3 +133,10 @@
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 }
+
+/* Readings: each term beside its value, the values aligned in one column. */
+@utility grid-readings {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 1em;
+}

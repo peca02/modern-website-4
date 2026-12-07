@@ -31,13 +31,41 @@ export const stoneControl = {
   set: "Set in its seat",
 } as const;
 
+/** Thousands set apart by a comma: Newsreader has no narrow space for the engineering style. */
+function grouped(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * The readings in Courses (components/Readings.tsx): each term and its value, from the model (lib/build.ts
+ * readingsAt). The range is the geographic range, never the nominal range of the notation. Temporary wording until
+ * phase 8.
+ */
+export const readings = {
+  top: { term: "Top of the work", value: (metres: number) => `${Math.abs(metres).toFixed(1)} m ${metres < 0 ? "below" : "above"} high water` },
+  stones: { term: "Stones set", value: (count: number) => grouped(count) },
+  weight: { term: "Granite laid", value: (tonnes: number) => `${grouped(tonnes)} t` },
+  range: { term: "Geographic range", value: (miles: number) => `${miles.toFixed(1)} nautical miles` },
+} as const;
+
+/** The light label (components/LightLabel.tsx) while unlit: the top's height above high water, set like the notation's 42m. */
+export const lightLabel = {
+  unlit: (metres: number) => `Unlit ${metres.toFixed(1)}m`,
+} as const;
+
+/** Labels that point at the build (lib/beats.ts anchorSpans), with numbers from the model. Temporary wording until phase 8. */
+export const anchorLabels = {
+  bed: (depth: number) => `Bed, cut ${depth.toFixed(2)} m into the gneiss`,
+  firstCourse: (count: number) => `First course, ${count} stones`,
+} as const;
+
 /** Temporary copy for phase 0; the final copy is written in phase 8. */
 export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
   "low-water": { title: "Low water", blocks: [] },
   foundation: {
     title: "Foundation",
     blocks: [
-      { kind: "text", text: "We cut the bed two metres into the gneiss, below the weed line, where the rock is sound." },
+      { kind: "text", text: "We cut the bed into the flat top of the reef, where the gneiss is sound." },
       { kind: "text", text: "The first course is set into the bed while the sea is out. Each stone weighs about three tonnes." },
       { kind: "log", text: "07:58. The flood comes back over the work. We wait on the ledge." },
     ],
@@ -49,7 +77,6 @@ export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
         kind: "text",
         text: "Each stone is dovetailed to its neighbours and doweled to the course below. Nothing here is held by mortar alone.",
       },
-      { kind: "reading", text: "Height 12.4 m · 312 stones · 1 040 t" },
     ],
   },
   shaft: {

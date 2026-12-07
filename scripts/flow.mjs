@@ -12,7 +12,13 @@
 //   holds the stone higher than the story has lowered it; a pointer drag and a touch drag lower it without scrolling
 //   the page; keyboard focus shows the ring; scrolling back to where the stone does not hang resets it; with reduced
 //   motion it changes between hanging and set without travel.
+//   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
+//   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
+//   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
+//   hidden without it.
 import { chromium } from "playwright";
+import { highWater } from "../lib/lighthouse/tide.ts";
+import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
 
 function parseArgs(argv) {
@@ -210,7 +216,85 @@ async function stoneChecks(browser) {
   }
 }
 
-const suites = { stone: stoneChecks };
+/** The readings as the DOM shows them, and the light label's text and state once its fade has finished. */
+async function readingsState(page) {
+  await page
+    .waitForFunction(
+      () => {
+        const style = getComputedStyle(document.querySelector("[data-light-label]"));
+        return (style.visibility === "visible" && style.opacity === "1") || (style.visibility === "hidden" && style.opacity === "0");
+      },
+      undefined,
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  return page.evaluate(() => {
+    const value = (term) => document.querySelector(`[data-reading="${term}"]`)?.textContent ?? "";
+    const label = document.querySelector("[data-light-label]");
+    return {
+      story: Number(document.documentElement.dataset.story),
+      top: value("top"),
+      stones: value("stones"),
+      weight: value("weight"),
+      range: value("range"),
+      label: label.textContent,
+      labelShown: getComputedStyle(label).visibility === "visible",
+    };
+  });
+}
+
+const number = (text) => Number(text.replace(/[^\d.]/g, ""));
+const aboveText = (metres) => `${metres.toFixed(1)} m above high water`;
+
+async function readingsChecks(browser) {
+  const { context, page } = await open(browser);
+
+  // The light label: hidden while high water still covers the top, shown with the same height once it clears.
+  await scrollToStory(page, 2.12);
+  const below = await readingsState(page);
+  await scrollToStory(page, 2.22);
+  const above = await readingsState(page);
+  const metres = above.top.match(/^([\d.]+) m above/)?.[1];
+  check(
+    "light label appears when the top clears high water",
+    below.top.endsWith("below high water") && !below.labelShown && above.labelShown && metres !== undefined && above.label === `Unlit ${metres}m`,
+    `below ${JSON.stringify(below)}, above ${JSON.stringify(above)}`,
+  );
+  await scrollToStory(page, 2.12);
+  const back = await readingsState(page);
+  check("light label goes when the story scrolls back below that", !back.labelShown, JSON.stringify(back));
+
+  // The readings step up when the visitor sets the stone ahead of the story.
+  await scrollToStory(page, 2.7);
+  const hanging = await readingsState(page);
+  await page.locator('[data-stone-control] input[type="range"]').focus();
+  await page.keyboard.press("Home");
+  await page
+    .waitForFunction((stones) => document.querySelector('[data-reading="stones"]')?.textContent !== stones, hanging.stones, { timeout: 10_000 })
+    .catch(() => undefined);
+  const set = await readingsState(page);
+  const closingTop = aboveText(solidTop - highWater);
+  check(
+    "readings step up when the control sets the stone",
+    hanging.top === aboveText((courses[closingStone.course - 1]?.top ?? 0) - highWater) &&
+      number(set.stones) === number(hanging.stones) + 1 &&
+      Math.abs(number(set.weight) - (number(hanging.weight) + closingStone.weight)) <= 1 &&
+      set.top === closingTop &&
+      set.label === `Unlit ${(solidTop - highWater).toFixed(1)}m` &&
+      number(set.range) > number(hanging.range),
+    `hanging ${JSON.stringify(hanging)}, set ${JSON.stringify(set)}`,
+  );
+
+  // Without WebGL no point is projected, so no label that follows the scene shows.
+  await scrollToStory(page, 1.4);
+  const hidden = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("[data-anchor-label]")).every((label) => getComputedStyle(label).visibility === "hidden"),
+  );
+  check("labels stay hidden without the scene", hidden && (await page.getAttribute("html", "data-scene")) === "failed");
+  await context.close();
+}
+
+const suites = { stone: stoneChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

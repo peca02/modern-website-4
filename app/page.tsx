@@ -1,6 +1,9 @@
+import { AnchorLabels } from "@/components/AnchorLabels";
 import { Blocks } from "@/components/Blocks";
 import { Chapter } from "@/components/Chapter";
 import { Hero } from "@/components/Hero";
+import { LightLabel } from "@/components/LightLabel";
+import { Readings } from "@/components/Readings";
 import { SceneLayer } from "@/components/SceneLayer";
 import { ScrollStage } from "@/components/ScrollStage";
 import { StoneControl } from "@/components/StoneControl";
@@ -13,6 +16,8 @@ export default function Home() {
     <>
       <StoreSync />
       <SceneLayer />
+      <AnchorLabels />
+      <LightLabel />
       <ScrollStage>
         <main>
           <Chapter id="low-water">
@@ -24,7 +29,12 @@ export default function Home() {
                 {chapters[id].title}
               </h2>
               <Blocks blocks={chapters[id].blocks} />
-              {id === "courses" && <StoneControl />}
+              {id === "courses" && (
+                <>
+                  <Readings />
+                  <StoneControl />
+                </>
+              )}
             </Chapter>
           ))}
         </main>

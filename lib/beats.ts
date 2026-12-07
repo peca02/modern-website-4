@@ -180,6 +180,21 @@ export const build: {
   closingLift: 0.05,
 };
 
+/**
+ * Labels that point at the build (components/AnchorLabel.tsx): the scene projects each one's point into store.anchors
+ * (scene/Anchors.tsx) and the label shows over its span of the story.
+ */
+export const anchorIds = ["bed", "first-course"] as const;
+
+export type AnchorId = (typeof anchorIds)[number];
+
+export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: number]>> = {
+  /** The bed, from while it is cut until its first course is laid. */
+  bed: [at("foundation", 0.28), build.firstCourse.span[1]],
+  /** The first course, from when it is laid until the next course starts over it. */
+  "first-course": [build.firstCourse.span[1] + 0.02, build.solidBase.span[0] - 0.02],
+};
+
 /** Story positions of the moments both layers act on. */
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */

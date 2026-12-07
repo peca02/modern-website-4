@@ -6,6 +6,7 @@ import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
 import { lowerTier, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { Anchors } from "@/scene/Anchors";
 import { Director } from "@/scene/Director";
 import { Readiness } from "@/scene/Readiness";
 import { Bed } from "@/scene/reef/Bed";
@@ -86,6 +87,7 @@ export function Scene() {
     >
       <PerformanceMonitor onDecline={lower} />
       <Director />
+      <Anchors />
       <Sky />
       <Sea />
       <Reef />

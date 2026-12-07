@@ -17,7 +17,9 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
   return (
     <section id={id} data-chapter={id} aria-labelledby={`${id}-title`} className="relative">
       <div className="grid-page min-h-svh py-20 in-data-pinned:h-svh">
-        <div className={`flex flex-col gap-6 ${placementClass[placement]}`}>{children}</div>
+        <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]}`}>
+          {children}
+        </div>
       </div>
     </section>
   );
