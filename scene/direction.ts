@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
 import { at, build, layout, storyEnd, tide } from "@/lib/beats";
+import { storeys, type StoreyId } from "@/lib/lighthouse/interior";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { sample, type Key } from "@/lib/track";
 
@@ -88,13 +89,60 @@ const coursesOut = at("courses", 0.9);
  * to 45° off the view, behind it, and lights the part of the back wall the camera sees; at the end it stands far
  * enough west that the crane's mast stays clear of the tower. Its last key holds the complete shaft (keyState.shaft).
  * On portrait the view widens as the tower grows, so all of it stays above the text, down to the reef; the leaving
- * text crosses it in the chapter's last screen height. After the last key the temporary orbit turns toward the
- * lantern shot until Rooms is framed (phase 3b).
+ * text crosses it in the chapter's last screen height.
  */
 const shaftRising = at("shaft", 0.15);
 const shaftMiddle = at("shaft", 0.5);
 const shaftTop = at("shaft", 0.85);
 const shaftOut = at("shaft", 0.95);
+
+/**
+ * Rooms (chapter 5): from the shaft's key state the camera comes down and in to the store, holding its bearing until it
+ * is close enough that the crane's mast stays hidden behind the tower, then rises room by room (lib/beats.ts
+ * build.storeys): it reaches each room as its furnishing starts, pushes in a little while the kept half's items arrive,
+ * and rises to the next while that floor is laid, backing off a little on the way. It looks down about 20° into the cut
+ * from about 10.5 m, over the open beams of the floor still to be laid above, and swings from near the cut's face round
+ * to the south-west as it rises, so the weight tube hides little of what names each room (the store's casks, crates
+ * and shelves, the kitchen's range, dresser and table, the bedroom's bunks, the sitting room's armchairs round their
+ * table, the watch room's desk, clock and barometer), the mast stays hidden, and the afternoon sun, low in the west,
+ * lights the tower's outer face beside the cut; from about 15:30 the cut face and the rooms stand in the sky's shade.
+ * After the watch room it pulls back to see all five rooms furnished in section with the top in frame (keyState.rooms);
+ * then the temporary orbit turns toward the lantern shot until phase 4 frames it. On wide screens the room stands right
+ * of the text, the tower's far side running out of frame; on portrait the room stands in the upper part and the
+ * tower's lower storeys run on behind the text.
+ */
+const roomsDescent = at("rooms", 0.04);
+const storeIn = at("rooms", 0.15);
+const storeOut = at("rooms", 0.23);
+const kitchenIn = at("rooms", 0.31);
+const kitchenOut = at("rooms", 0.43);
+const bedroomIn = at("rooms", 0.49);
+const bedroomOut = at("rooms", 0.59);
+const sittingIn = at("rooms", 0.66);
+const sittingOut = at("rooms", 0.74);
+const watchIn = at("rooms", 0.83);
+const watchOut = at("rooms", 0.92);
+const roomsAll = at("rooms", 0.99);
+const roomVisits: readonly (readonly [room: StoreyId, from: number, to: number])[] = [
+  ["store", storeIn, storeOut],
+  ["kitchen", kitchenIn, kitchenOut],
+  ["bedroom", bedroomIn, bedroomOut],
+  ["sitting", sittingIn, sittingOut],
+  ["watch", watchIn, watchOut],
+];
+
+/** A height track through Rooms: this far above each room's floor while the camera is with it, then the pull-back's value. */
+function roomKeys(aboveFloor: number, pulledBack: number): Key[] {
+  const keys: Key[] = roomVisits.flatMap(([room, from, to]): Key[] => {
+    const floor = (storeys.find((storey) => storey.id === room)?.floor ?? 0) + aboveFloor;
+    return [
+      [from, floor],
+      [to, floor],
+    ];
+  });
+  keys.push([roomsAll, pulledBack]);
+  return keys;
+}
 
 /** Sampled smoothly, so the camera eases into and out of each swing. */
 const azimuth: readonly Key[] = [
@@ -108,6 +156,19 @@ const azimuth: readonly Key[] = [
   [shaftRising, 0.2],
   [shaftMiddle, 0],
   [shaftTop, -0.55],
+  [shaftOut, -0.55],
+  [roomsDescent, -0.55],
+  [storeIn, -0.25],
+  [storeOut, -0.3],
+  [kitchenIn, -0.4],
+  [kitchenOut, -0.45],
+  [bedroomIn, -0.6],
+  [bedroomOut, -0.65],
+  [sittingIn, -0.7],
+  [sittingOut, -0.72],
+  [watchIn, -0.75],
+  [watchOut, -0.78],
+  [roomsAll, -0.9],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
@@ -123,6 +184,17 @@ const distance: readonly Key[] = [
   [shaftMiddle, 28],
   [shaftTop, 32],
   [shaftOut, 34],
+  [storeIn, 10.5],
+  [storeOut, 10],
+  [kitchenIn, 10.5],
+  [kitchenOut, 10],
+  [bedroomIn, 10.5],
+  [bedroomOut, 10],
+  [sittingIn, 10.5],
+  [sittingOut, 10],
+  [watchIn, 10.5],
+  [watchOut, 10],
+  [roomsAll, 27],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
@@ -136,6 +208,7 @@ const height: readonly Key[] = [
   [shaftMiddle, 36],
   [shaftTop, 50],
   [shaftOut, 51],
+  ...roomKeys(4.8, 46.5),
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -149,6 +222,7 @@ const targetY: readonly Key[] = [
   [shaftMiddle, 24],
   [shaftTop, 37],
   [shaftOut, 37.5],
+  ...roomKeys(1.1, 36),
 ];
 
 const fov: PerShape = {
@@ -159,6 +233,7 @@ const fov: PerShape = {
     [coursesFramed, 38],
     [coursesOut, 38],
     [shaftOut, 38],
+    [roomsAll, 38],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -171,6 +246,9 @@ const fov: PerShape = {
     [shaftRising, 54],
     [shaftMiddle, 60],
     [shaftOut, 66],
+    [storeIn, 52],
+    [watchOut, 52],
+    [roomsAll, 58],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -182,6 +260,9 @@ const shiftX: PerShape = {
     [foundationFramed, 0.22],
     [coursesFramed, 0.2],
     [shaftOut, 0.2],
+    [storeIn, 0.25],
+    [watchOut, 0.25],
+    [roomsAll, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
     [climbOut, 0],
@@ -212,6 +293,9 @@ const shiftY: PerShape = {
     [shaftRising, 0.2],
     [shaftMiddle, 0.27],
     [shaftOut, 0.31],
+    [storeIn, 0.2],
+    [watchOut, 0.2],
+    [roomsAll, 0.17],
     [climbIn, 0.18],
     [climbCentred, 0],
     [climbOut, 0],

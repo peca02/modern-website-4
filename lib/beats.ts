@@ -159,6 +159,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   courses: at("courses", 0.9),
   /** The shaft: complete to the deck, its stair, beams and tube set, seen from above into the cut. */
   shaft: at("shaft", 0.95),
+  /** Rooms: all five rooms furnished, the camera pulled back from the watch room to see them in section. */
+  rooms: at("rooms", 0.99),
 };
 
 /**
