@@ -9,7 +9,6 @@ import {
   MeshStandardMaterial,
   Plane,
   Quaternion,
-  SRGBColorSpace,
   Vector3,
   type Group,
   type IUniform,
@@ -18,7 +17,7 @@ import {
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { closingProgress, closingShown } from "@/lib/build";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
-import { mixOklab, rgbOf, type Rgb } from "@/lib/palette";
+import { rgbOf } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -26,6 +25,8 @@ import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { craneAt, createCranePose, hookBlockHeight, mast } from "@/scene/tower/crane";
 import { createCraneParts } from "@/scene/tower/craneGeometry";
+import { colourOf, ironColour, ironGlsl, ironRoughness } from "@/scene/tower/iron";
+import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /**
  * The crane (scene/tower/crane.ts places it): painted iron, lit by the sun and the computed sky like the stones and
@@ -41,19 +42,13 @@ const craneUniforms = {
 
 /** The stones' screen-door, so the crane and its shadow arrive the way they do. */
 const craneDoorGlsl = /* glsl */ `
+  ${screenDoorGlsl}
   uniform float uCraneShown;
   bool craneHidden() {
-    float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    return uCraneShown < 1.0 && threshold >= uCraneShown;
+    return screenDoorHidden(uCraneShown);
   }
 `;
 
-function colourOf(rgb: Rgb): Color {
-  return new Color().setRGB(rgb[0], rgb[1], rgb[2], SRGBColorSpace);
-}
-
-/** Iron painted the chart's ink, weathered a little toward the stone. */
-const ironColour = colourOf(mixOklab(rgbOf("chartInk"), rgbOf("granite"), 0.1));
 /** Wire rope and chain, darker and oilier. */
 const ropeColour = colourOf(rgbOf("chartInk"));
 const graniteColour = colourOf(rgbOf("granite"));
@@ -65,7 +60,7 @@ const mastCut = [new Plane(new Vector3(0, -1, 0), 0)];
 const turntableDepth = 0.55;
 
 class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
-  constructor(colour: Color = ironColour, roughness = 0.62) {
+  constructor(colour: Color = ironColour, roughness = ironRoughness) {
     super({
       baseMaterial: MeshStandardMaterial,
       vertexShader: /* glsl */ `
@@ -78,14 +73,13 @@ class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
         ${noiseGlsl}
         ${skyGlsl}
         ${contactGlsl}
+        ${ironGlsl}
         ${craneDoorGlsl}
         varying vec3 vIronWorld;
         void main() {
           {
             if (craneHidden()) discard;
-            // Weathered paint: a broad mottle and a finer one.
-            float mottle = 0.5 * gradientNoise(vIronWorld.xz * 0.9 + vIronWorld.y * 0.6).x + 0.5 * gradientNoise(vIronWorld.zy * 4.0).x;
-            csm_DiffuseColor = vec4(diffuse * (0.92 + 0.12 * mottle), 1.0);
+            csm_DiffuseColor = vec4(ironPaint(diffuse, vIronWorld), 1.0);
           }
         }
       `,

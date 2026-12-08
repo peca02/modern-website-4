@@ -49,6 +49,7 @@ import { sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 import { shaftLightGlsl } from "@/scene/tower/shaftLight";
 import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry";
 
@@ -219,10 +220,9 @@ const vertexShader = /* glsl */ `
 
 /** The screen-door: a stone that is only partly shown keeps this share of its pixels, the same at front and back. */
 const showGlsl = /* glsl */ `
+  ${screenDoorGlsl}
   bool stoneHidden(float shown) {
-    if (shown >= 1.0) return false;
-    float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    return threshold >= shown;
+    return screenDoorHidden(shown);
   }
 `;
 

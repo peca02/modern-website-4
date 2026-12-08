@@ -369,3 +369,10 @@ export const crane = {
  * settles within dustSeconds.
  */
 export const closingSet = { glintSeconds: 0.45, dustSeconds: 2.6 } as const;
+
+/**
+ * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows
+ * by the screen-door over the first share of the window while it drops the last few decimetres into place, stopping
+ * on the set curve, and glints once as it is set (story units over which the glint dies away).
+ */
+export const ironArrival = { showShare: 0.3, drop: 0.35, glintDecay: 0.006 } as const;
