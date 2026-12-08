@@ -88,7 +88,7 @@ Verified in the setup session and phase 0 (Node 22.23.5, npm 10.9.9):
 - Colours only from tokens: lib/palette.ts is the source; app/globals.css @theme matches it, with the default palette disabled. All copy lives only in lib/content.ts.
 - Shader uniforms are written through refs or class instances, because the React Compiler lint forbids mutating memoized values. Use a material class registered with `extend()` (or three-custom-shader-material) and mutate it via `ref.current` inside `useFrame` or event handlers. Mutating a material from `useMemo`/`useState` fails ("This value cannot be modified"), and so does reading `ref.current` during render (react-hooks/refs). See PROMPT.md §8.1.
 - If the DOM follows points a shader moves, the same formula exists in JavaScript, from the same constants.
-- lib/lighthouse/ (the model) imports no three, and the Node check scripts import it directly: inside it use relative imports with the .ts extension and `import type` for types; no `@/`, enums or namespaces (tsconfig has allowImportingTsExtensions).
+- lib/lighthouse/ (the model) imports no three, and the Node check scripts import it directly: inside it use relative imports with the .ts extension and `import type` for types; no `@/`, enums, namespaces or parameter properties (Node strips types only; tsconfig has allowImportingTsExtensions).
 - Every control is a real, accessible DOM element; the canvas is never the only way to do something.
 
 ## Code standards
