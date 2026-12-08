@@ -14,6 +14,7 @@ import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
 import { createShadowState, sunShadowUniforms, updateSunShadow } from "@/scene/sunShadow";
+import { updateShaftLight } from "@/scene/tower/shaftLight";
 
 /**
  * Where a side column's centre sits across a wide screen (components/Chapter.tsx: five of twelve columns from
@@ -74,6 +75,7 @@ export function Director() {
     }
 
     updateSection(store.story.position);
+    updateShaftLight(store.story.position);
 
     const conditions = airAt(store.story.position, air.current);
     updateAtmosphere({

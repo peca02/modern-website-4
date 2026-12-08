@@ -1,5 +1,8 @@
-import { Color, SRGBColorSpace } from "three";
+import { Color, SRGBColorSpace, type IUniform } from "three";
+import { boardArrival } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
+import { storeys } from "@/lib/lighthouse/interior";
+import { boards } from "@/lib/lighthouse/rooms";
 import { palette } from "@/lib/palette";
 
 /**
@@ -27,21 +30,70 @@ const rays = Array.from({ length: rayCount }, (_, i) => {
 const granite = new Color().setStyle(palette.granite, SRGBColorSpace);
 const wallAlbedo = 0.76 * 3.5;
 
+/**
+ * The floors laid in Rooms, by storey from the water storey up: each one's level (the middle of its boards) and, every
+ * frame, the share of its boards in place (updateShaftLight), which is the share of the light it stops.
+ */
+const floorStoreys = storeys.filter((storey) => boards.some((board) => board.storey === storey.index));
+const floorLevels = floorStoreys.map((storey) => {
+  const board = boards.find((b) => b.storey === storey.index);
+  return board ? (board.top + board.bottom) / 2 : storey.floor;
+});
+const floorBoards = floorStoreys.map((storey) => boards.filter((board) => board.storey === storey.index).map((board) => board.id));
+
+export const shaftLightUniforms = {
+  uFloorLaid: { value: floorStoreys.map(() => 0) },
+} satisfies Record<string, IUniform>;
+
+/** Sets each floor's laid share from the story position: the mean of its boards' progress through their arrival. */
+export function updateShaftLight(position: number): void {
+  const laid = shaftLightUniforms.uFloorLaid.value;
+  floorBoards.forEach((ids, floor) => {
+    let sum = 0;
+    for (const id of ids) {
+      const [start, set] = boardArrival[id] ?? [0, 0];
+      sum += Math.min(Math.max((position - start) / Math.max(set - start, 1e-6), 0), 1);
+    }
+    laid[floor] = ids.length > 0 ? sum / ids.length : 0;
+  });
+}
+
 /** A point counts as inside the shaft up to this far beyond the bore and below the solid base's top (metres). */
 const margin = 0.05;
 
 export const shaftLightGlsl = /* glsl */ `
 const int SHAFT_RAYS = ${rayCount};
 ${floatArray("shaftRay", rays)}
+const int SHAFT_FLOORS = ${floorLevels.length};
+${floatArray("shaftFloorLevel", floorLevels)}
+uniform float uFloorLaid[SHAFT_FLOORS];
 
 bool inShaft(vec3 p) {
   float reach = towerBore + ${float(margin)};
   return p.y > towerSolidTop - ${float(2 * margin)} && dot(p.xz, p.xz) < reach * reach;
 }
 
+// The share of light that passes the laid floors on the way from p up or down to the heights toCut and toTop,
+// for a ray leaving through the cut and over the top. A floor counts once it lies more than a centimetre beyond p,
+// so a board's own faces and what stands on it are not shaded by it.
+vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) {
+  vec2 pass = vec2(1.0);
+  float way = rise >= 0.0 ? 1.0 : -1.0;
+  for (int i = 0; i < SHAFT_FLOORS; i++) {
+    float laid = uFloorLaid[i];
+    if (laid <= 0.0) continue;
+    float level = shaftFloorLevel[i];
+    float beyond = smoothstep(0.006, 0.014, way * (level - y));
+    vec2 reached = smoothstep(vec2(-soft), vec2(soft), way * (vec2(toCut, toTop) - level));
+    pass *= 1.0 - laid * beyond * reached;
+  }
+  return pass;
+}
+
 // The share of the open sky's light (its irradiance and reflections) that reaches p with normal n: 1 outside the
-// shaft; inside it, rays that leave through the cut (unless they meet the floor first) or over the top of the
-// complete courses see the sky and the sea, the others stone (shaftBounce).
+// shaft; inside it, rays that leave through the cut (unless they meet the entrance floor or a laid floor first) or
+// over the top of the complete courses (unless a laid floor lies between) see the sky and the sea, the others stone
+// (shaftBounce).
 float shaftSkyOpen(vec3 p, vec3 n) {
   if (!inShaft(p)) return 1.0;
   float floorY = towerSolidTop - ${float(margin)};
@@ -61,8 +113,11 @@ float shaftSkyOpen(vec3 p, vec3 n) {
     float facing = dot(uSection.xy, heading);
     float toCut = facing > 1e-4 ? side / facing : 1e4;
     float soft = 0.05 + 0.1 * min(toWall, toCut);
-    float outCut = smoothstep(-soft, soft, p.y + toCut * rise - floorY);
-    float outTop = smoothstep(-soft, soft, p.y + toWall * rise - top);
+    float cutY = p.y + toCut * rise;
+    float wallY = p.y + toWall * rise;
+    vec2 floors = shaftFloorsPass(p.y, cutY, max(wallY, top), rise, soft);
+    float outCut = smoothstep(-soft, soft, cutY - floorY) * floors.x;
+    float outTop = smoothstep(-soft, soft, wallY - top) * floors.y;
     open += mix(outTop, outCut, smoothstep(-soft, soft, toWall - toCut));
   }
   return open / float(SHAFT_RAYS);

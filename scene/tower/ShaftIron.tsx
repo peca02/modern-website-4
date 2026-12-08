@@ -14,7 +14,7 @@ import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { bareIronColour, ironColour, ironGlsl, ironRoughness } from "@/scene/tower/iron";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
-import { shaftLightGlsl } from "@/scene/tower/shaftLight";
+import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
 import { createShaftIron } from "@/scene/tower/shaftIronGeometry";
 
 /**
@@ -89,7 +89,7 @@ class ShaftIronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...ironUniforms, ...sectionUniforms, ...sunShadowUniforms },
+      uniforms: { ...atmosphere, ...ironUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: skyPatchMap("vIronWorld", "ironSunlit", "ironSkyOpen", "ironBounce"),
       clippingPlanes: sectionPlanes,
       clipShadows: true,

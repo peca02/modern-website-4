@@ -50,7 +50,7 @@ import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
-import { shaftLightGlsl } from "@/scene/tower/shaftLight";
+import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
 import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry";
 
 /**
@@ -328,7 +328,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms },
+      uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce"),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
