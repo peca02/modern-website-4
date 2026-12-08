@@ -71,7 +71,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - The light label sits bottom left on wide screens and at the bottom on portrait, clear of the text column.
 - Readability: first by composition (text over sky, fog or dark sea, never over the tower, the lantern or the beam); fallback: a soft scrim behind each text block (its colour: Page tone and palette).
 - Beams sweep past and the climax flash fills the frame, so they do cross behind text; while they do, the scrim holds 4.5:1 (its opacity follows the brightness behind it).
-- Rooms on portrait is the exception: the camera must be close enough for the furniture to be named at 375 px, and framing per shape changes only the field of view and the lens shift, so below the room in the upper part of the frame the tower's lower storeys run on behind the held text, which leans on the scrim there.
+- Rooms on portrait is the exception: the camera must be close enough for the furniture to be named at 375 px, and framing per shape changes only the field of view and the lens shift, so below the room in the upper part of the frame the tower's lower storeys run on behind the held text, which leans on the scrim there. Accepted by the owner for now, to be judged again when the site is finished.
 - Not: text framed over the tower, the lantern or the beam; centred body text outside the climb and the last chapter; a text block wider than 5 of 12 columns on wide screens.
 
 ## Motion language
