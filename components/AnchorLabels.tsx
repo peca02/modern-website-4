@@ -1,11 +1,18 @@
 import { AnchorLabel } from "@/components/AnchorLabel";
 import { anchorLabels } from "@/lib/content";
-import { treads, weightTube } from "@/lib/lighthouse/interior";
+import { storeys, treads, weightTube, type StoreyId } from "@/lib/lighthouse/interior";
 import { door, windows } from "@/lib/lighthouse/openings";
 import { reefTop } from "@/lib/lighthouse/reef";
+import { bunk, deskSize, items, rangeSize, type ItemKind } from "@/lib/lighthouse/rooms";
 import { bed, courses, stones } from "@/lib/lighthouse/tower";
 
 const doorHeight = (courses[door.course + door.courses - 1]?.top ?? 0) - (courses[door.course]?.bottom ?? 0);
+
+/** How many items of a kind a storey holds, in both halves. */
+const countIn = (storey: StoreyId, kind: ItemKind) => {
+  const index = storeys.findIndex((s) => s.id === storey);
+  return items.filter((item) => item.storey === index && item.kind === kind).length;
+};
 
 /**
  * The fixed layer of labels that point at the build, outside the smooth-scroll wrapper. Decorative for assistive
@@ -20,6 +27,11 @@ export function AnchorLabels() {
       <AnchorLabel id="stair" text={anchorLabels.stair(treads.length)} />
       <AnchorLabel id="weight-tube" text={anchorLabels.weightTube(weightTube.top - weightTube.bottom)} />
       <AnchorLabel id="windows" text={anchorLabels.windows(windows.length)} />
+      <AnchorLabel id="casks" text={anchorLabels.casks(countIn("store", "cask"))} />
+      <AnchorLabel id="range" text={anchorLabels.range(rangeSize.width)} />
+      <AnchorLabel id="bunks" text={anchorLabels.bunks(bunk.length)} />
+      <AnchorLabel id="armchairs" text={anchorLabels.armchairs(countIn("sitting", "armchair"))} />
+      <AnchorLabel id="desk" text={anchorLabels.desk(deskSize.width)} />
     </div>
   );
 }

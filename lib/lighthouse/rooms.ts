@@ -423,14 +423,15 @@ function shelves(storey: Storey, from: number, to: number, depth: number, height
   return { kind: "shelves", solids };
 }
 
+/** The range's width along the wall, depth from it and the height of its hob. */
+export const rangeSize = { width: 0.7, depth: 0.55, hob: 0.8 } as const;
+
 function range(storey: Storey, angle: number): Draft {
   const base = storey.floor + clearance.floor;
   const frame = wallFrame(angle);
-  const width = 0.7;
-  const depth = 0.55;
+  const { width, depth, hob } = rangeSize;
   const rear = wallBack(width);
   const front = rear - depth;
-  const hob = 0.8;
   const flue = { radius: 0.075, along: rear - 0.15, bend: 2.2 };
   const [fx, fz] = planIn(frame, flue.along, 0);
   const [wx, wz] = planIn(frame, bore + 0.25, 0);
@@ -512,7 +513,7 @@ function bench(storey: Storey, from: number, to: number): Draft {
 }
 
 /** The bunks' depth from the wall and length along it, and the heights of their two tiers' boards. */
-const bunk = { depth: 0.75, length: 1.95, ends: 0.03, tiers: [0.3, 1.22], height: 1.75 } as const;
+export const bunk = { depth: 0.75, length: 1.95, ends: 0.03, tiers: [0.3, 1.22], height: 1.75 } as const;
 
 /** The lower bunk with the ends that carry both tiers; the upper bunk (`upper`) is laid between them, clear of them. */
 function bunkTier(storey: Storey, from: number, to: number, upper: boolean): Draft {
@@ -627,27 +628,30 @@ function cupboard(storey: Storey, from: number, to: number, depth: number, heigh
   };
 }
 
+/** The desk's width along the wall and the depth of its top. */
+export const deskSize = { width: 1.2, depth: 0.62 } as const;
+
 /** A desk against the wall at a plan angle: a top on two pedestals, its top under `height`. */
 function desk(storey: Storey, angle: number, height: number): Draft {
   const base = storey.floor + clearance.floor;
   const frame = wallFrame(angle);
-  const width = 1.2;
+  const { width, depth } = deskSize;
   const rear = wallBack(width);
-  const front = rear - 0.62;
+  const front = rear - depth;
   const pedestal = { width: 0.38, offset: 0.38 };
   const pedestalRear = wallBack(pedestal.width, pedestal.offset);
   const pedestalDepth = pedestalRear - (front + 0.03);
   return {
     kind: "desk",
     solids: [
-      boxIn(frame, "wood", rear - 0.31, 0, [0.62, 0.035, width], base + height - 0.035),
+      boxIn(frame, "wood", rear - depth / 2, 0, [depth, 0.035, width], base + height - 0.035),
       ...[-1, 1].map((side) => boxIn(frame, "wood", pedestalRear - pedestalDepth / 2, side * pedestal.offset, [pedestalDepth, height - 0.03, pedestal.width], base)),
     ],
   };
 }
 
 /** The front of the desk at a plan angle, from the axis, for the chair that faces it. */
-const deskFront = () => wallBack(1.2) - 0.62;
+const deskFront = () => wallBack(deskSize.width) - deskSize.depth;
 
 /** A case hung on the wall with a round dial on its front: the barometer and the clock. */
 function walled(storey: Storey, kind: "barometer" | "clock", angle: number): Draft {

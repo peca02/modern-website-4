@@ -61,6 +61,11 @@ export const anchorLabels = {
   stair: (count: number) => `Stair, ${count} treads`,
   weightTube: (length: number) => `Weight tube, ${length.toFixed(1)} m`,
   windows: (count: number) => `Windows, ${count}`,
+  casks: (count: number) => `Casks, ${count}`,
+  range: (width: number) => `Range, ${width.toFixed(1)} m wide`,
+  bunks: (length: number) => `Bunks, ${length.toFixed(2)} m long`,
+  armchairs: (count: number) => `Armchairs, ${count}`,
+  desk: (width: number) => `Desk, ${width.toFixed(1)} m wide`,
 } as const;
 
 /** Temporary copy for phase 0; the final copy is written in phase 8. */

@@ -218,14 +218,14 @@ export const build: {
  * Labels that point at the build (components/AnchorLabel.tsx): the scene projects each one's point into store.anchors
  * (scene/Anchors.tsx) and the label shows over its span of the story.
  */
-export const anchorIds = ["bed", "first-course", "door", "stair", "weight-tube", "windows"] as const;
+export const anchorIds = ["bed", "first-course", "door", "stair", "weight-tube", "windows", "casks", "range", "bunks", "armchairs", "desk"] as const;
 
 export type AnchorId = (typeof anchorIds)[number];
 
 /**
  * Each label's span. A span starts after its part is set (lib/build.ts) and ends before the camera loses the part or
- * the next label takes over; at most two show at once. The shaft's spans were chosen by projecting each point with
- * scene/direction.ts shotAt, clear of the text columns at 375 to 1920 px.
+ * the next label takes over; at most two show at once. The shaft's and the rooms' spans were chosen by projecting each
+ * point with scene/direction.ts shotAt, clear of the text columns at 375 to 1920 px.
  */
 export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: number]>> = {
   /** The bed, from while it is cut until its first course is laid. */
@@ -240,6 +240,16 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   "weight-tube": [at("shaft", 0.47), at("shaft", 0.72)],
   /** The windows, on the bedroom's in the kept half, once the shaft is complete, to the chapter's end. */
   windows: [at("shaft", 0.87), at("shaft", 1)],
+  /** In Rooms one label a room, on an item of the kept half once it is set (lib/build.ts itemArrival). The casks, on the store's second (set by rooms 0.175), until the camera has risen to the kitchen. */
+  casks: [at("rooms", 0.18), at("rooms", 0.28)],
+  /** The range (set by rooms 0.331), until its room's furnishing ends. */
+  range: [at("rooms", 0.335), at("rooms", 0.45)],
+  /** The bunks, on the lower one (set by rooms 0.524), until its room's furnishing ends. */
+  bunks: [at("rooms", 0.53), at("rooms", 0.62)],
+  /** The armchairs, on the first (set by rooms 0.685), until its room's furnishing ends. */
+  armchairs: [at("rooms", 0.69), at("rooms", 0.79)],
+  /** The desk (set by rooms 0.847), into the pull-back, ending before the chapter's key state. */
+  desk: [at("rooms", 0.85), at("rooms", 0.97)],
 };
 
 /** Story positions of the moments both layers act on. */

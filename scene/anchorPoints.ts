@@ -1,6 +1,7 @@
 import type { AnchorId } from "@/lib/beats";
-import { stair, storeys, storeyOf, treads, type Tread } from "@/lib/lighthouse/interior";
+import { stair, storeys, storeyOf, treads, type StoreyId, type Tread } from "@/lib/lighthouse/interior";
 import { door, windows, type Opening } from "@/lib/lighthouse/openings";
+import { items, type Item, type ItemKind, type Solid } from "@/lib/lighthouse/rooms";
 import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/lib/lighthouse/tower";
 
 /**
@@ -8,7 +9,8 @@ import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/li
  * view from its chapter's cameras: the bed at the corner of its floor and wall where the plane cuts it on the side
  * away from the text column, and the first course at the middle of its top, on the axis; in the shaft the door and a
  * window at the middle of their opening in the bore's face, a tread of the flight across the back wall at its open
- * edge, and the weight tube on the axis, inside its opened length.
+ * edge, and the weight tube on the axis, inside its opened length; in the rooms a point on the top of a kept-half item
+ * that neither the weight tube nor a wall hides from the Rooms camera (chosen by projection).
  */
 const firstCourse = courses[0];
 if (!firstCourse) throw new Error("the model has no first course");
@@ -44,6 +46,57 @@ if (!store) throw new Error("the model has no store storey");
 const bedroomWindow = windows.find((opening) => storeyOf(opening)?.id === "bedroom");
 if (!bedroomWindow) throw new Error("the bedroom has no window");
 
+/** The nth item of a kind in a storey; the kept half's come first in each storey's laying order. */
+function roomItem(storey: StoreyId, kind: ItemKind, nth = 0): Item {
+  const index = storeys.findIndex((s) => s.id === storey);
+  const item = items.filter((candidate) => candidate.storey === index && candidate.kind === kind)[nth];
+  if (!item) throw new Error(`the ${storey} storey has no ${kind} ${nth}`);
+  return item;
+}
+
+function solidOf<K extends Solid["kind"]>(item: Item, index: number, kind: K): Extract<Solid, { kind: K }> {
+  const solid = item.solids[index];
+  const is = (candidate: Solid | undefined): candidate is Extract<Solid, { kind: K }> => candidate?.kind === kind;
+  if (!is(solid)) throw new Error(`the ${item.kind}'s solid ${index} is not a ${kind}`);
+  return solid;
+}
+
+/** A point on a box in its own axes, each from −1 to 1: along its yaw, up, and across. */
+function onBox(box: Extract<Solid, { kind: "box" }>, along: number, up: number, across: number): Vec3 {
+  const c = Math.cos(box.yaw);
+  const s = Math.sin(box.yaw);
+  const x = (along * box.size[0]) / 2;
+  const z = (across * box.size[2]) / 2;
+  return { x: box.centre[0] + x * c - z * s, y: box.centre[1] + (up * box.size[1]) / 2, z: box.centre[2] + x * s + z * c };
+}
+
+/** A point on a slab curved to the wall, each share from 0 to 1: out from the axis, along its arc, and up. */
+function onSector(sector: Extract<Solid, { kind: "sector" }>, out: number, along: number, up: number): Vec3 {
+  const radius = sector.radii[0] + out * (sector.radii[1] - sector.radii[0]);
+  const angle = sector.angles[0] + along * (sector.angles[1] - sector.angles[0]);
+  return polar(angle, radius, sector.heights[0] + up * (sector.heights[1] - sector.heights[0]));
+}
+
+/** The front of a cask's top: its rim toward the axis. */
+function caskTop(item: Item): Vec3 {
+  const body = solidOf(item, 0, "cylinder");
+  const [x, y, z] = body.to;
+  return polar(Math.atan2(z, x), Math.hypot(x, z) - body.radius, y);
+}
+
+/**
+ * The store's second cask under the stair (the first passes behind the weight tube as the camera rises); the middle
+ * of the range's hob at its front; the lower bunk's front rail near its end under the stair (the tube stands in front
+ * of the bunks' middle); the top of the first armchair's back; the desk's top at its front, toward its left end.
+ */
+const roomPoints = {
+  casks: caskTop(roomItem("store", "cask", 1)),
+  range: onBox(solidOf(roomItem("kitchen", "range"), 1, "box"), -1, 1, 0),
+  bunks: onSector(solidOf(roomItem("bedroom", "bunk"), 1, "sector"), 0, 0.1, 1),
+  armchairs: onBox(solidOf(roomItem("sitting", "armchair"), 5, "box"), 0, 1, 0),
+  desk: onBox(solidOf(roomItem("watch", "desk"), 0, "box"), -1, 1, -0.7),
+};
+
 export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   bed: { x: sectionAlong[0] * bed.radius, y: bed.floor, z: sectionAlong[1] * bed.radius },
   "first-course": { x: 0, y: firstCourse.top, z: 0 },
@@ -51,4 +104,5 @@ export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   stair: polar((backTread.front + backTread.back) / 2, stair.inner, backTread.top),
   "weight-tube": { x: 0, y: (store.floor + store.ceiling) / 2, z: 0 },
   windows: openingPoint(bedroomWindow),
+  ...roomPoints,
 };
