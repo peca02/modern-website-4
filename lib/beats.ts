@@ -207,15 +207,28 @@ export const build: {
  * Labels that point at the build (components/AnchorLabel.tsx): the scene projects each one's point into store.anchors
  * (scene/Anchors.tsx) and the label shows over its span of the story.
  */
-export const anchorIds = ["bed", "first-course"] as const;
+export const anchorIds = ["bed", "first-course", "door", "stair", "weight-tube", "windows"] as const;
 
 export type AnchorId = (typeof anchorIds)[number];
 
+/**
+ * Each label's span. A span starts after its part is set (lib/build.ts) and ends before the camera loses the part or
+ * the next label takes over; at most two show at once. The shaft's spans were chosen by projecting each point with
+ * scene/direction.ts shotAt, clear of the text columns at 375 to 1920 px.
+ */
 export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: number]>> = {
   /** The bed, from while it is cut until its first course is laid. */
   bed: [at("foundation", 0.28), build.firstCourse.span[1]],
   /** The first course, from when it is laid until the next course starts over it. */
   "first-course": [build.firstCourse.span[1] + 0.02, build.solidBase.span[0] - 0.02],
+  /** The door, once the stone bridging it is laid (shaft 0.098), while the camera looks into the entrance storey. */
+  door: [at("shaft", 0.1), at("shaft", 0.27)],
+  /** The stair, on the water storey's flight across the back wall (set by shaft 0.264), while the camera rises past it. */
+  stair: [at("shaft", 0.28), at("shaft", 0.56)],
+  /** The weight tube, on its store storey's length (set by shaft 0.457), until the leaving text crosses it on portrait. */
+  "weight-tube": [at("shaft", 0.47), at("shaft", 0.72)],
+  /** The windows, on the bedroom's in the kept half, once the shaft is complete, to the chapter's end. */
+  windows: [at("shaft", 0.87), at("shaft", 1)],
 };
 
 /** Story positions of the moments both layers act on. */

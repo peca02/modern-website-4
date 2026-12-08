@@ -57,6 +57,10 @@ export const lightLabel = {
 export const anchorLabels = {
   bed: (depth: number) => `Bed, cut ${depth.toFixed(2)} m into the gneiss`,
   firstCourse: (count: number) => `First course, ${count} stones`,
+  door: (height: number) => `Door, ${height.toFixed(2)} m high`,
+  stair: (count: number) => `Stair, ${count} treads`,
+  weightTube: (length: number) => `Weight tube, ${length.toFixed(1)} m`,
+  windows: (count: number) => `Windows, ${count}`,
 } as const;
 
 /** Temporary copy for phase 0; the final copy is written in phase 8. */
