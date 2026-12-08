@@ -78,8 +78,23 @@ const foundationOut = at("foundation", 1);
 const coursesFramed = at("courses", 0.12);
 const coursesClosing = at("courses", 0.6);
 const coursesOut = at("courses", 0.9);
-/** The temporary build orbit takes over here, until phase 3 frames the shaft. */
-const orbitIn = at("courses", 1);
+
+/**
+ * The shaft (chapter 4): the camera rises with the course being laid (lib/build.ts courseSpans: the top reaches about
+ * 15.6 m by shaft 0.15, 30 m by 0.5 and the deck, 44.9 m, by 0.86), looking down about 22° into the cut so the stair,
+ * the tube and the beams read on the bore's back wall, its top course in frame. Noon passes over the chapter and the
+ * sun moves west, from just west of the cut's face (azimuth −0.21 at 10:45) to well round it (−1.30 at 14:00); the
+ * camera swings from Courses' south-west to south-east of the cut and back south-west with it, so the sun stays 35°
+ * to 45° off the view, behind it, and lights the part of the back wall the camera sees; at the end it stands far
+ * enough west that the crane's mast stays clear of the tower. Its last key holds the complete shaft (keyState.shaft).
+ * On portrait the view widens as the tower grows, so all of it stays above the text, down to the reef; the leaving
+ * text crosses it in the chapter's last screen height. After the last key the temporary orbit turns toward the
+ * lantern shot until Rooms is framed (phase 3b).
+ */
+const shaftRising = at("shaft", 0.15);
+const shaftMiddle = at("shaft", 0.5);
+const shaftTop = at("shaft", 0.85);
+const shaftOut = at("shaft", 0.95);
 
 /** Sampled smoothly, so the camera eases into and out of each swing. */
 const azimuth: readonly Key[] = [
@@ -90,6 +105,9 @@ const azimuth: readonly Key[] = [
   [coursesFramed, -0.8],
   [coursesClosing, -0.88],
   [coursesOut, -0.9],
+  [shaftRising, 0.2],
+  [shaftMiddle, 0],
+  [shaftTop, -0.55],
   [sunsetAt, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
@@ -101,7 +119,10 @@ const distance: readonly Key[] = [
   [coursesFramed, 25],
   [coursesClosing, 24],
   [coursesOut, 24],
-  [orbitIn, 42],
+  [shaftRising, 26],
+  [shaftMiddle, 28],
+  [shaftTop, 32],
+  [shaftOut, 34],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
@@ -111,7 +132,10 @@ const height: readonly Key[] = [
   [coursesFramed, 16],
   [coursesClosing, 24.5],
   [coursesOut, 25],
-  [orbitIn, 14],
+  [shaftRising, 24],
+  [shaftMiddle, 36],
+  [shaftTop, 50],
+  [shaftOut, 51],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -121,7 +145,10 @@ const targetY: readonly Key[] = [
   [coursesFramed, 4.2],
   [coursesClosing, 10],
   [coursesOut, 10.6],
-  [orbitIn, 7],
+  [shaftRising, 13],
+  [shaftMiddle, 24],
+  [shaftTop, 37],
+  [shaftOut, 37.5],
 ];
 
 const fov: PerShape = {
@@ -131,7 +158,7 @@ const fov: PerShape = {
     [foundationOut, 34],
     [coursesFramed, 38],
     [coursesOut, 38],
-    [orbitIn, 32],
+    [shaftOut, 38],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -141,7 +168,9 @@ const fov: PerShape = {
     [foundationOut, 50],
     [coursesFramed, 54],
     [coursesOut, 54],
-    [orbitIn, 44],
+    [shaftRising, 54],
+    [shaftMiddle, 60],
+    [shaftOut, 66],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -152,7 +181,7 @@ const shiftX: PerShape = {
     [lowWaterOut, 0.24],
     [foundationFramed, 0.22],
     [coursesFramed, 0.2],
-    [orbitIn, 0.2],
+    [shaftOut, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
     [climbOut, 0],
@@ -170,7 +199,7 @@ const shiftY: PerShape = {
     [foundationOut, -0.24],
     [coursesFramed, -0.15],
     [coursesOut, -0.15],
-    [orbitIn, 0],
+    [shaftRising, 0],
     [closingIn, 0],
     [closingFramed, 0.14],
   ],
@@ -180,7 +209,9 @@ const shiftY: PerShape = {
     [foundationOut, 0.15],
     [coursesFramed, 0.2],
     [coursesOut, 0.2],
-    [orbitIn, 0.18],
+    [shaftRising, 0.2],
+    [shaftMiddle, 0.27],
+    [shaftOut, 0.31],
     [climbIn, 0.18],
     [climbCentred, 0],
     [climbOut, 0],

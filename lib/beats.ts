@@ -157,6 +157,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   foundation: at("foundation", 0.53),
   /** Courses: the solid base complete, its closing stone set, seen from above with the section below. */
   courses: at("courses", 0.9),
+  /** The shaft: complete to the deck, its stair, beams and tube set, seen from above into the cut. */
+  shaft: at("shaft", 0.95),
 };
 
 /**
