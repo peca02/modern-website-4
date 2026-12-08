@@ -186,6 +186,13 @@ export const build: {
    * (none for the entrance, which stands on the solid base) and the span in which it is furnished, item by item.
    */
   readonly storeys: readonly { readonly floor?: readonly [from: number, to: number]; readonly furnish: readonly [from: number, to: number] }[];
+  /** Each board of a floor arrives over this share of its floor's span, in the floor's laying order. */
+  readonly boardShare: number;
+  /**
+   * A storey's furniture arrives item by item in its laying order (lib/lighthouse/rooms.ts): each item over this many
+   * of the equal shares its furnish span gives each item, so the next starts as one settles.
+   */
+  readonly itemShares: number;
 } = {
   firstCourse: { span: [at("foundation", 0.32), at("foundation", 0.52)], stoneShare: 0.12 },
   solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.22 },
@@ -201,6 +208,8 @@ export const build: {
     { floor: [at("rooms", 0.62), at("rooms", 0.65)], furnish: [at("rooms", 0.65), at("rooms", 0.79)] },
     { floor: [at("rooms", 0.79), at("rooms", 0.82)], furnish: [at("rooms", 0.82), at("rooms", 0.95)] },
   ],
+  boardShare: 0.3,
+  itemShares: 1.25,
 };
 
 /**

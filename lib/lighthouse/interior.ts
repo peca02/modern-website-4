@@ -140,17 +140,19 @@ export const hatches: readonly { readonly from: number; readonly to: number; rea
   return { from, to: flight.end, inner: stair.inner - 0.05 };
 });
 
-function wrapTurn(angle: number): number {
+/** A plan angle wrapped into [0, 2π). */
+export function wrapTurn(angle: number): number {
   const turn = 2 * Math.PI;
   return ((angle % turn) + turn) % turn;
 }
 
-function wrapHalf(angle: number): number {
+/** A plan angle wrapped into (−π, π]. */
+export function wrapHalf(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 /** Whether a plan angle lies within an unwrapped span [from, to] (less than a turn). */
-function within(angle: number, from: number, to: number): boolean {
+export function within(angle: number, from: number, to: number): boolean {
   return wrapTurn(angle - from) <= to - from;
 }
 

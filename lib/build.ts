@@ -1,5 +1,6 @@
 import { build, thresholds } from "@/lib/beats";
 import { beamCount, storeys, treads } from "@/lib/lighthouse/interior";
+import { boards, items } from "@/lib/lighthouse/rooms";
 import { highWater } from "@/lib/lighthouse/tide";
 import { arrival, bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
 import { clamp01 } from "@/lib/track";
@@ -120,6 +121,29 @@ export const beamArrival: readonly (readonly (readonly [number, number])[])[] = 
 export const tubeArrival: readonly (readonly [number, number])[] = storeys.map((storey, index) => {
   const above = storeys[index + 1];
   return afterCourse(above ? above.floorCourse : courses.length - 2, 0.2, 0.8);
+});
+
+/**
+ * Rooms, as [start, set] story positions (lib/beats.ts build.storeys): each floor's boards over its floor's span in
+ * their laying order, then each storey's furniture item by item over its furnish span (lib/lighthouse/rooms.ts).
+ */
+function inSpan(span: readonly [number, number], order: number, window: number): readonly [number, number] {
+  const [from, to] = span;
+  const length = Math.min(window, to - from);
+  const start = from + order * (to - from - length);
+  return [start, start + length] as const;
+}
+
+export const boardArrival: readonly (readonly [number, number])[] = boards.map((board) => {
+  const span = build.storeys[board.storey]?.floor ?? build.shaft.span;
+  return inSpan(span, board.order, build.boardShare * (span[1] - span[0]));
+});
+
+const itemCounts = storeys.map((storey) => items.filter((item) => item.storey === storey.index).length);
+
+export const itemArrival: readonly (readonly [number, number])[] = items.map((item) => {
+  const span = build.storeys[item.storey]?.furnish ?? build.shaft.span;
+  return inSpan(span, item.order, (build.itemShares * (span[1] - span[0])) / Math.max(1, itemCounts[item.storey] ?? 1));
 });
 
 export type Readings = {
