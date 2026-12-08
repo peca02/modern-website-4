@@ -6,6 +6,7 @@ import {
   courses,
   sectionAlong,
   sectionNormal,
+  solidCourses,
   stones,
   stoneWorld,
   type Stone,
@@ -75,10 +76,20 @@ const restDrop = 2;
 const releaseRise = 1.4;
 const travelHump = 0.7;
 
-/** The jib climbs with the bed of the course being laid, from the first course's start to the last's. */
-const levelKeys: readonly Key[] = courses
-  .filter((course) => course.solid)
-  .map((course) => [courseSpans[course.index]?.[0] ?? 0, course.bottom] as const);
+/**
+ * The jib climbs with the bed of the course being laid, from the first course's start to the last's. Between the solid
+ * base and the shaft it waits over the closing stone, then climbs to the shaft's first course over the span of one.
+ */
+const levelKeys: readonly Key[] = (() => {
+  const keys: Key[] = [];
+  for (const course of courses) {
+    const [start, end] = courseSpans[course.index] ?? [0, 0];
+    const previous = keys[keys.length - 1];
+    if (course.index === solidCourses && previous) keys.push([start - (end - start), previous[1]]);
+    keys.push([start, course.bottom]);
+  }
+  return keys;
+})();
 
 /**
  * What the hook does over a span of the story: rests over the work, or carries a stone from the moment it appears
@@ -91,14 +102,18 @@ type Hold = { readonly from: number; readonly to: number; readonly stone: Stone 
 
 const holds: readonly Hold[] = (() => {
   const list: Hold[] = [];
+  // The closing stone hangs from the hook until it is set, at the latest by stoneAutoSet, and the hook has let go.
   const closingFrom = arrivalStart[closingStone.id] ?? thresholds.stoneAutoStart;
+  const closingTo = thresholds.stoneAutoSet + timing.restMargin;
   const periods = [
     { period: build.firstCourse, courses: [0] },
     { period: build.solidBase, courses: courses.filter((course) => course.solid && course.index > 0).map((course) => course.index) },
+    { period: build.shaft, courses: courses.filter((course) => !course.solid).map((course) => course.index) },
   ];
   let restFrom = -Infinity;
   for (const { period, courses: indices } of periods) {
     const [from, to] = period.span;
+    if (from > closingTo) restFrom = Math.max(restFrom, closingTo + timing.restMargin);
     list.push({ from: restFrom, to: from - timing.restMargin, stone: null });
     const window = period.stoneShare * ((courseSpans[indices[0] ?? 0]?.[1] ?? to) - (courseSpans[indices[0] ?? 0]?.[0] ?? from));
     const gap = timing.travelShare * window;
@@ -110,13 +125,14 @@ const holds: readonly Hold[] = (() => {
     for (const stone of candidates) {
       const start = arrivalStart[stone.id] ?? 0;
       const set = arrivalSet[stone.id] ?? 0;
-      if (start < free || set > closingFrom - gap) continue;
+      if (start < free || (set > closingFrom - gap && start < closingTo + gap)) continue;
       list.push({ from: start, to: set, stone });
       free = set + gap;
     }
     restFrom = to + timing.restMargin;
   }
-  list.push({ from: closingFrom, to: Infinity, stone: closingStone });
+  list.push({ from: closingFrom, to: closingTo, stone: closingStone });
+  list.push({ from: restFrom, to: Infinity, stone: null });
   return list.sort((a, b) => a.from - b.from);
 })();
 

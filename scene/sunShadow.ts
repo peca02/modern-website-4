@@ -1,5 +1,6 @@
 import { Vector2, Vector3, type Camera, type DirectionalLight, type IUniform } from "three";
-import { bed, towerProfileGlsl } from "@/lib/lighthouse/tower";
+import { float } from "@/lib/lighthouse/glsl";
+import { bed, bore, solidTop, towerProfileGlsl } from "@/lib/lighthouse/tower";
 import type { Tier } from "@/lib/quality";
 import { reefCorners } from "@/scene/reef/reefMesh";
 import { craneTop } from "@/scene/tower/crane";
@@ -20,14 +21,27 @@ export const sunShadowUniforms = {
 
 /**
  * towerSunlight(p): the share of the sun's direct light that reaches p past the tower: the ray toward the sun crosses
- * the solid of revolution of the complete courses where it stands behind the section plane, its edges blurred by the
- * sun's disc with the distance. Needs skyGlsl (uSunDirection) before it, and the section's uniforms in the material.
+ * the solid of revolution of the complete courses where it stands behind the section plane, hollow above the solid
+ * base, its edges blurred by the sun's disc with the distance. Needs skyGlsl (uSunDirection) before it, and the
+ * section's uniforms in the material. It also gives the shaft's bore and floor to the shaders that light the inside
+ * (scene/tower/shaftLight.ts).
  */
 export const contactGlsl = /* glsl */ `
 ${towerProfileGlsl}
+const float towerBore = ${float(bore)};
+const float towerSolidTop = ${float(solidTop)};
 uniform vec3 uSection;
 uniform float uContactShade;
 uniform vec2 uTowerSpan;
+
+// How much of the sun the stretch [a, b] of the ray from p toward it takes away where it lies in stone between the
+// courses' bottom and top.
+float towerBlock(vec3 p, vec3 sun, float a, float b, float level, float spread) {
+  float under = smoothstep(-spread, spread, uTowerSpan.y - (p.y + a * sun.y));
+  float over = smoothstep(-spread, spread, p.y + b * sun.y - uTowerSpan.x);
+  float through = smoothstep(0.0, spread, (b - a) * level);
+  return under * over * through;
+}
 
 float towerSunlight(vec3 p) {
   vec3 sun = uSunDirection;
@@ -52,10 +66,17 @@ float towerSunlight(vec3 p) {
   }
   float spread = 0.03 + 0.0047 * max(closest, 0.0);
   float across = smoothstep(-spread, spread, radius - miss);
-  float under = smoothstep(-spread, spread, uTowerSpan.y - (p.y + enter * sun.y));
-  float over = smoothstep(-spread, spread, p.y + leave * sun.y - uTowerSpan.x);
-  float through = smoothstep(0.0, spread, (leave - enter) * level);
-  return 1.0 - across * under * over * through;
+  // Above the solid base the ray crosses the bore without meeting stone, so the stone it meets comes in two stretches.
+  float boreChord = sqrt(max(towerBore * towerBore - miss * miss, 0.0)) / level;
+  float boreFrom = max(closest - boreChord, (towerSolidTop - p.y) / sun.y);
+  float boreTo = closest + boreChord;
+  float blocked = towerBlock(p, sun, enter, leave, level, spread);
+  if (boreTo > boreFrom) {
+    float before = towerBlock(p, sun, enter, min(leave, boreFrom), level, spread);
+    float after = towerBlock(p, sun, max(enter, boreTo), leave, level, spread);
+    blocked = 1.0 - (1.0 - before) * (1.0 - after);
+  }
+  return 1.0 - across * blocked;
 }
 `;
 

@@ -217,7 +217,9 @@ export type Stone = {
 };
 
 /** Which ends of a stone's template (tenon at u = 1, mortise at u = 0) are plain jambs instead of dovetailed. */
-export function templateEnds(stone: Stone): { readonly mortise: boolean; readonly tenon: boolean } {
+export type TemplateEnds = { readonly mortise: boolean; readonly tenon: boolean };
+
+export function templateEnds(stone: Stone): TemplateEnds {
   return stone.tenon < 0 ? { mortise: stone.plain[1], tenon: stone.plain[0] } : { mortise: stone.plain[0], tenon: stone.plain[1] };
 }
 
@@ -567,7 +569,7 @@ export type TemplatePoint = { readonly u: number; readonly da: number; readonly 
 export function ringStoneOutline(
   arcSegments: number,
   facing: boolean,
-  plain: { readonly mortise: boolean; readonly tenon: boolean } = { mortise: false, tenon: false },
+  plain: TemplateEnds = { mortise: false, tenon: false },
 ): TemplatePoint[] {
   const { neck, head, depth } = dovetail;
   const outerInset = facing ? 0 : -inset;

@@ -36,8 +36,10 @@ import {
   ringMiddle,
   solidCourses,
   stones,
+  templateEnds,
   towerGlsl,
   type Stone,
+  type TemplateEnds,
 } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
@@ -46,6 +48,8 @@ import { graniteGlsl, rockWater } from "@/scene/reef/rock";
 import { sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
+import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { shaftLightGlsl } from "@/scene/tower/shaftLight";
 import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry";
 
 /**
@@ -53,7 +57,8 @@ import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry"
  * shader places each stone from the model (towerGlsl stonePoint) and moves it through its arrival from the story
  * position (lib/build.ts), so the build costs no work per frame and plays backwards exactly. The section cuts the
  * stones; their cut faces are capped through the stencil buffer: each stone counts its back faces up and its front
- * faces down, and the cap is drawn where the count is not zero, with the model's joints and dowels.
+ * faces down, and the cap is drawn where the count is not zero, with the model's joints and dowels. Inside the shaft
+ * the stones take the sky's light only as far as the cut and the open top let it in (scene/tower/shaftLight.ts).
  */
 
 /** Story units over which a set stone's glint dies away. */
@@ -81,6 +86,16 @@ function seedOf(id: number): number {
 
 const kindIndex = { centre: 0, ring: 1, facing: 2 } as const;
 
+/**
+ * Which of a stone's edges are joints, as bits for the fragment shader: its template's mortise end (1) and tenon end
+ * (2) are plain jambs of an opening; its inner arc (4) is the face of the bore; its outer arc (8) is the tower's face.
+ */
+function edgesOf(stone: Stone): number {
+  const ends = templateEnds(stone);
+  const bored = stone.course >= solidCourses && stone.ring === 1;
+  return (ends.mortise ? 1 : 0) + (ends.tenon ? 2 : 0) + (bored ? 4 : 0) + (stone.kind === "facing" ? 8 : 0);
+}
+
 /** The instance data of a template's stones (attribute layout in the vertex shader below). */
 function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGeometry {
   const stone0 = new Float32Array(group.length * 4);
@@ -93,8 +108,7 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
     const middle = centre ? stone.outer : ringMiddle(stone);
     stone0.set([Math.cos(stone.start), Math.sin(stone.start), stone.span, stone.inner], i * 4);
     stone1.set([middle, stone.bottom, stone.height, stone.tenon], i * 4);
-    const outerHalf = stone.kind === "facing" ? 100 : stone.outer - middle;
-    stone2.set([kindIndex[stone.kind], seedOf(stone.id), stone.id === closingStone.id ? 1 : 0, outerHalf], i * 4);
+    stone2.set([kindIndex[stone.kind], seedOf(stone.id), stone.id === closingStone.id ? 1 : 0, edgesOf(stone)], i * 4);
     stone3.set(stone.cut, i * 4);
     timing.set([arrivalStart[stone.id] ?? 0, arrivalSet[stone.id] ?? 0], i * 2);
   });
@@ -108,18 +122,33 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
 
 type Group = { key: string; geometry: BufferGeometry; count: number };
 
+/** One template per kind of stone, tenon direction and plain ends; a template no stone uses is not built. */
 function createGroups(): Group[] {
-  const pick = (kind: Stone["kind"], tenon?: number) =>
-    // The shaft's stones are drawn from phase 3, step 2.
-    stones.filter((stone) => stone.course < solidCourses && stone.kind === kind && (tenon === undefined || stone.tenon === tenon));
-  const templates: [string, BufferGeometry, Stone[]][] = [
-    ["centre", createCentreStone(), pick("centre")],
-    ["ring", createRingStone(false, false), pick("ring", 1)],
-    ["ring mirrored", createRingStone(false, true), pick("ring", -1)],
-    ["facing", createRingStone(true, false), pick("facing", 1)],
-    ["facing mirrored", createRingStone(true, true), pick("facing", -1)],
+  const groups: Group[] = [];
+  const centres = stones.filter((stone) => stone.kind === "centre");
+  groups.push({ key: "centre", geometry: withStones(createCentreStone(), centres), count: centres.length });
+  const allEnds: TemplateEnds[] = [
+    { mortise: false, tenon: false },
+    { mortise: true, tenon: false },
+    { mortise: false, tenon: true },
+    { mortise: true, tenon: true },
   ];
-  return templates.map(([key, geometry, group]) => ({ key, geometry: withStones(geometry, group), count: group.length }));
+  for (const kind of ["ring", "facing"] as const) {
+    for (const tenon of [1, -1] as const) {
+      for (const ends of allEnds) {
+        const group = stones.filter((stone) => {
+          if (stone.kind !== kind || stone.tenon !== tenon) return false;
+          const own = templateEnds(stone);
+          return own.mortise === ends.mortise && own.tenon === ends.tenon;
+        });
+        if (group.length === 0) continue;
+        const geometry = createRingStone(kind === "facing", tenon < 0, ends);
+        const key = `${kind}${tenon < 0 ? " mirrored" : ""}${ends.mortise ? " plain mortise" : ""}${ends.tenon ? " plain tenon" : ""}`;
+        groups.push({ key, geometry: withStones(geometry, group), count: group.length });
+      }
+    }
+  }
+  return groups;
 }
 
 const vertexShader = /* glsl */ `
@@ -134,7 +163,7 @@ const vertexShader = /* glsl */ `
   uniform float uClosing;
   uniform float uClosingGlint;
   varying vec3 vStoneWorld;
-  varying vec3 vStoneLocal;
+  varying vec4 vStoneLocal;
   varying vec4 vStoneShape;
   varying vec4 vStoneLook;
   void main() {
@@ -154,19 +183,33 @@ const vertexShader = /* glsl */ `
     float alongSpan = aStone1.w < 0.0 ? -normal.x : normal.x;
     vec3 n = alongSpan * vec3(tangent.x, 0.0, tangent.y) + normal.y * vec3(0.0, 1.0, 0.0) + normal.z * vec3(radial.x, 0.0, radial.y);
     if (kind > 1.5 && point.z > 0.99 && normal.z > 0.5) n = vec3(radial.x, -towerSlope(seat.y), radial.y);
+    // An end face stands on the line from its inner to its outer corner: radial where the stone is whole, along the
+    // jamb where an opening cuts it.
+    if (kind > 0.5 && abs(normal.x) > 0.99) {
+      vec3 innerCorner = stonePoint(aStone0, aStone1, aStone3, kind, vec4(point.xy, 0.0, 0.0), aTemplate.y);
+      vec3 outerCorner = stonePoint(aStone0, aStone1, aStone3, kind, vec4(point.xy, 1.0, 0.0), aTemplate.y);
+      vec2 edge = outerCorner.xz - innerCorner.xz;
+      vec2 across = normalize(vec2(-edge.y, edge.x));
+      n = vec3(across.x, 0.0, across.y) * (dot(across, n.xz) < 0.0 ? -1.0 : 1.0);
+    }
     csm_Normal = normalize(n);
 
-    // Where the point lies in the stone's own plan (its tenon at the end): along its ring's middle circle from the
-    // start of its span, and outward from that circle; for the centre stone, across its face.
+    // Where the point lies in the stone's own plan (its tenon at the end): along its ring's middle circle from its
+    // mortise end and to its tenon end as the stone is cut, and outward from that circle; for the centre stone,
+    // across its face.
     float height = aStone1.z;
     if (kind < 0.5) {
       float radius = point.z * (aStone1.x - ${float(joint / 2)});
-      vStoneLocal = vec3(point.x * radius, point.y * radius, aTemplate.y * height);
+      vStoneLocal = vec4(point.x * radius, point.y * radius, 0.0, aTemplate.y * height);
       vStoneShape = vec4(aStone1.x - ${float(joint / 2)}, 0.0, 0.0, height);
     } else {
       float middleRadius = aStone1.x;
-      vStoneLocal = vec3(point.x * aStone0.z * middleRadius + point.y, length(seat.xz) - middleRadius, aTemplate.y * height);
-      vStoneShape = vec4(aStone0.z * middleRadius, middleRadius - aStone0.w, aStone2.w, height);
+      float from = aStone3.x + point.z * (aStone3.y - aStone3.x);
+      float to = aStone0.z + aStone3.z + point.z * (aStone3.w - aStone3.z);
+      float stoneLength = (to - from) * middleRadius;
+      float fromMortise = point.x * stoneLength + point.y;
+      vStoneLocal = vec4(fromMortise, stoneLength - fromMortise, length(seat.xz) - middleRadius, aTemplate.y * height);
+      vStoneShape = vec4(middleRadius - aStone0.w, 0.0, aStone2.w, height);
     }
     float glint = aStone2.z > 0.5 ? uClosingGlint : uStory >= aArrival.y ? exp(-(uStory - aArrival.y) / ${float(glintDecay)}) : 0.0;
     vStoneLook = vec4(kind, aStone2.y, glint, placed.w);
@@ -189,12 +232,17 @@ const fragmentShader = /* glsl */ `
   ${noiseGlsl}
   ${skyGlsl}
   ${graniteGlsl}
+  ${contactGlsl}
+  ${shaftLightGlsl}
   ${showGlsl}
   uniform vec3 uStoneWater;
   varying vec3 vStoneWorld;
-  varying vec3 vStoneLocal;
+  varying vec4 vStoneLocal;
   varying vec4 vStoneShape;
   varying vec4 vStoneLook;
+  float stoneSunlit;
+  float stoneSkyOpen;
+  vec3 stoneBounce;
 
   float stoneBox(vec2 p, vec2 low, vec2 high) {
     vec2 d = abs(p - 0.5 * (low + high)) - 0.5 * (high - low);
@@ -218,26 +266,32 @@ const fragmentShader = /* glsl */ `
   }
 
   // Distance from a point of the stone to its nearest joint, metres: on the top and bed faces to the outline in
-  // plan, dovetails included; on the sides to the courses' bed joints and to the stone's vertical edges.
-  float stoneJointDistance(vec3 local, vec4 shape, float kind, float up) {
-    float bedJoint = min(local.z, shape.w - local.z);
+  // plan, dovetails included; on the sides to the courses' bed joints and to the stone's ends. A jamb of an opening,
+  // the bore's face and the tower's face are no joints. local: from the mortise end, to the tenon end, outward from
+  // the middle circle, up from the bed (the centre stone: x, z, 0, up); shape: half the ring's width, 0, the edges'
+  // bits (edgesOf), the course's height (the centre stone: its radius, 0, 0, the height).
+  float stoneJointDistance(vec4 local, vec4 shape, float kind, float up) {
+    float bedJoint = min(local.w, shape.w - local.w);
     if (kind < 0.5) return up > 0.5 ? shape.x - length(local.xy) : bedJoint;
-    vec2 p = local.xy;
-    float span = shape.x;
-    vec2 n2 = vec2(0.0, ${float(neck / 2)});
-    vec2 h2 = vec2(${float(depth)}, ${float(head / 2)});
+    int edges = int(shape.z + 0.5);
+    bool plainMortise = (edges & 1) != 0;
+    bool plainTenon = (edges & 2) != 0;
+    float inner = (edges & 4) != 0 ? 1e3 : shape.x;
+    float outer = (edges & 8) != 0 ? 1e3 : shape.x;
+    float y = local.z;
     if (up > 0.5) {
-      float body = stoneBox(p, vec2(0.0, -shape.y), vec2(span, shape.z));
-      float mortise = stoneQuad(p, vec2(0.0, -n2.y), vec2(h2.x, -h2.y), h2, n2);
-      float tenon = stoneQuad(p - vec2(span, 0.0), vec2(0.0, -n2.y), vec2(h2.x, -h2.y), h2, n2);
+      vec2 n2 = vec2(0.0, ${float(neck / 2)});
+      vec2 h2 = vec2(${float(depth)}, ${float(head / 2)});
+      vec2 d = vec2(max(plainMortise ? -1e3 : -local.x, plainTenon ? -1e3 : -local.y), max(-(y + inner), y - outer));
+      float body = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+      float mortise = plainMortise ? 1e3 : stoneQuad(vec2(local.x, y), vec2(0.0, -n2.y), vec2(h2.x, -h2.y), h2, n2);
+      float tenon = plainTenon ? 1e3 : stoneQuad(vec2(-local.y, y), vec2(0.0, -n2.y), vec2(h2.x, -h2.y), h2, n2);
       return -min(max(body, -mortise), tenon);
     }
-    float corner = min(min(length(p - vec2(0.0, -shape.y)), length(p - vec2(span, -shape.y))),
-      min(length(p - vec2(0.0, shape.z)), length(p - vec2(span, shape.z))));
-    corner = min(corner, min(min(length(p - vec2(0.0, -n2.y)), length(p - n2)), min(length(p - vec2(h2.x, -h2.y)), length(p - h2))));
-    vec2 q = p - vec2(span, 0.0);
-    corner = min(corner, min(min(length(q - vec2(0.0, -n2.y)), length(q - n2)), min(length(q - vec2(h2.x, -h2.y)), length(q - h2))));
-    return min(corner, bedJoint);
+    float toJoint = bedJoint;
+    if (!plainMortise) toJoint = min(toJoint, abs(local.x));
+    if (!plainTenon) toJoint = min(toJoint, abs(local.y));
+    return toJoint;
   }
 
   void main() {
@@ -250,6 +304,9 @@ const fragmentShader = /* glsl */ `
       float surfaceRoughness;
       vec3 bumped;
       graniteSurface(p, n, footprint, uStoneWater, diffuse, vStoneLook.y, 1.0, albedo, surfaceRoughness, bumped);
+      stoneSkyOpen = shaftSkyOpen(p, n);
+      stoneBounce = shaftBounce(stoneSkyOpen);
+      stoneSunlit = inShaft(p) ? towerSunlight(p) : 1.0;
       // The joints read as dark lines a little over a centimetre wide on each stone, widened where a pixel is wider.
       float distanceToJoint = stoneJointDistance(vStoneLocal, vStoneShape, vStoneLook.x, abs(n.y));
       float width = max(0.012, 1.2 * footprint);
@@ -271,8 +328,8 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...stoneUniforms },
-      patchMap: skyPatchMap("vStoneWorld"),
+      uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms },
+      patchMap: skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce"),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       color: palette.granite,
@@ -346,16 +403,19 @@ class StoneFrontStencilMaterial extends StoneStencilMaterial {
   }
 }
 
-/** The solid courses in the cap: their beds, and per course its ring joints padded to the same count. */
-const capCourses = courses.filter((course) => course.solid);
-const capJoints = capCourses.map(ringJoints);
+/**
+ * Every course in the cap: its bed, its ring joints padded to the same count, and whether it is hollow (the shaft's
+ * courses, whose first entry is the bore: inside it nothing is cut, so the stencil count is zero and no cap is drawn).
+ */
+const capJoints = courses.map(ringJoints);
 const jointsPerCourse = Math.max(...capJoints.map((list) => list.length));
 const capGlsl = /* glsl */ `
-  const int CAP_COURSES = ${capCourses.length};
+  const int CAP_COURSES = ${courses.length};
   const int CAP_JOINTS = ${jointsPerCourse};
-  ${floatArray("capBed", [...capCourses.map((course) => course.bottom), capCourses[capCourses.length - 1]?.top ?? bed.floor])}
+  ${floatArray("capBed", [...courses.map((course) => course.bottom), courses[courses.length - 1]?.top ?? bed.floor])}
   ${floatArray("capJoint", capJoints.flatMap((list) => [...list, ...Array<number>(jointsPerCourse - list.length).fill(1e3)]))}
   ${floatArray("capJointCount", capJoints.map((list) => list.length))}
+  ${floatArray("capHollow", courses.map((course) => (course.solid ? 0 : 1)))}
 `;
 
 const capVertexShader = /* glsl */ `
@@ -418,21 +478,26 @@ const capFragmentShader = /* glsl */ `
           }
         }
         bool face = ring >= count - 1;
+        // The bore's face is no joint.
+        bool bored = capHollow[course] > 0.5 && ring == 1;
         float toJoint = min(p.y - bedY, topY - p.y);
-        if (ring > 0) toJoint = min(toJoint, rho - inner);
+        if (ring > 0 && !bored) toJoint = min(toJoint, rho - inner);
         if (!face) toJoint = min(toJoint, outer - rho);
         line = 1.0 - smoothstep(0.3 * width, width, toJoint);
         shade = capHash(vec3(float(course), float(ring), s > 0.0 ? 1.0 : 0.0));
 
-        // Dowels across this course's bed and the next one's: at the middle of every ring, and on the axis.
+        // Dowels across this course's bed and the next one's: at the middle of every ring, and on the axis where the
+        // course has a centre stone.
         for (int side = 0; side < 2; side++) {
           int dowelCourse = course + side;
           if (dowelCourse >= CAP_COURSES) continue;
           float dowelBed = capBed[dowelCourse];
           if (abs(p.y - dowelBed) > ${float(dowel.length / 2)}) continue;
           int dowelCount = int(capJointCount[dowelCourse]);
+          bool hollow = capHollow[dowelCourse] > 0.5;
           for (int k = 0; k < CAP_JOINTS; k++) {
             if (k >= dowelCount) break;
+            if (k == 0 && hollow) continue;
             float middle = k == 0 ? 0.0 : 0.5 * (capJoint[dowelCourse * CAP_JOINTS + k - 1] + capJoint[dowelCourse * CAP_JOINTS + k]);
             float across = abs(rho - middle) - ${float(dowel.radius)};
             float lengthwise = abs(p.y - dowelBed) - ${float(dowel.length / 2)};

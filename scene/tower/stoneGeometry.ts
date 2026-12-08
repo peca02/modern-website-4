@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from "three";
-import { ringStoneOutline, type TemplatePoint } from "@/lib/lighthouse/tower";
+import { ringStoneOutline, type TemplateEnds, type TemplatePoint } from "@/lib/lighthouse/tower";
 
 /**
  * Template geometries for the instanced stones. A vertex holds a template point (lib/lighthouse/tower.ts): position
@@ -42,9 +42,12 @@ function finish(builder: Builder, mirrored: boolean): BufferGeometry {
   return geometry;
 }
 
-/** A ring or facing stone with its tenon at the end of its span (or the mirror image). */
-export function createRingStone(facing: boolean, mirrored: boolean): BufferGeometry {
-  const outline = ringStoneOutline(arcSegments, facing);
+/**
+ * A ring or facing stone with its tenon at the end of its span (or the mirror image); an end that is a jamb of an
+ * opening (`plain`, in the template's terms: lib/lighthouse/tower.ts templateEnds) is a plain face instead.
+ */
+export function createRingStone(facing: boolean, mirrored: boolean, plain: TemplateEnds): BufferGeometry {
+  const outline = ringStoneOutline(arcSegments, facing, plain);
   const builder: Builder = { positions: [], template: [], normals: [], indices: [] };
   const contour = outline.map(flat);
   const counterClockwise = !ShapeUtils.isClockWise(contour);
