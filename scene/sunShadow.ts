@@ -3,6 +3,7 @@ import { float } from "@/lib/lighthouse/glsl";
 import { bed, bore, solidTop, towerProfileGlsl } from "@/lib/lighthouse/tower";
 import type { Tier } from "@/lib/quality";
 import { reefCorners } from "@/scene/reef/reefMesh";
+import { lanternExtent } from "@/scene/lantern/lanternGeometry";
 import { craneTop } from "@/scene/tower/crane";
 
 /**
@@ -131,7 +132,7 @@ function stepped(extent: number, mapSize: number): { size: number; texel: number
 
 /**
  * Fits the light's shadow camera to what can receive a visible shadow: everything between the reef's floor and the
- * crane's top over the reef, as far as the camera's view reaches across it. Whatever casts onto that lies inside the
+ * crane's top (or the top of the tower once its top is being built) over the reef, as far as the camera's view reaches across it. Whatever casts onto that lies inside the
  * same box, which sets the depth range.
  */
 function fitShadowCamera(light: DirectionalLight, camera: Camera, position: number): void {
@@ -142,7 +143,7 @@ function fitShadowCamera(light: DirectionalLight, camera: Camera, position: numb
   shadowCamera.updateMatrixWorld();
   const toLight = shadowCamera.matrixWorldInverse;
 
-  const top = craneTop(position);
+  const top = Math.max(craneTop(position), position >= lanternExtent.start ? lanternExtent.top : -Infinity);
   camera.getWorldDirection(forward);
   let reach = 1;
   let i = 0;

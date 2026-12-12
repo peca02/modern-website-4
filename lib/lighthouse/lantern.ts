@@ -64,6 +64,19 @@ export type LanternPart = {
   /** Its place in its group's laying order: 0 first, 1 last; parts with the same order arrive together (the lens's glass: lensRingOrder). */
   readonly order: number;
   readonly shapes: readonly Shape[];
+  /** A granite part's share of the masonry, from which its joints are drawn (the deck and the cornice). */
+  readonly share?: MasonryShare;
+};
+
+/**
+ * A stone's share: the lines its faces stand `inset` inside (radii from the axis, plan angles of its radial joints,
+ * heights), and which of them are joints with other stone; the others face the air and carry no joint line.
+ */
+export type MasonryShare = {
+  readonly radii: readonly [inner: number, outer: number];
+  readonly angles?: readonly [from: number, to: number];
+  readonly heights: readonly [bottom: number, top: number];
+  readonly joints: { readonly inner: boolean; readonly outer: boolean; readonly sides: boolean; readonly bottom: boolean; readonly top: boolean };
 };
 
 type Draft = Omit<LanternPart, "id" | "order"> & { readonly rank: number };
@@ -107,6 +120,7 @@ function deckDrafts(): Draft[] {
       assembly: "deck",
       rank: 0,
       shapes: [{ kind: "sector", radii: [deckBuild.hole, deckBuild.centre - inset], angles: [facing, facing + 2 * Math.PI], heights }],
+      share: { radii: [deckBuild.hole, deckBuild.centre], heights: [deck.underside, deck.top], joints: { inner: false, outer: true, sides: false, bottom: false, top: false } },
     },
   ];
   const hatchSpan = deckHatch.to - deckHatch.from;
@@ -131,6 +145,13 @@ function deckDrafts(): Draft[] {
       assembly: "deck",
       rank: k + 1,
       shapes: [{ kind: "prism", outline: slabOutline(deckBuild.centre, slab.outer, slab.from, slab.to), heights }],
+      share: {
+        radii: [deckBuild.centre, slab.outer],
+        angles: [slab.from, slab.to],
+        heights: [deck.underside, deck.top],
+        // Over the hatch the slab's outer edge is the hatch's, open to the stair.
+        joints: { inner: true, outer: slab.outer === bore, sides: true, bottom: false, top: false },
+      },
     });
   });
   return drafts;
@@ -193,6 +214,13 @@ function corniceDrafts(): Draft[] {
         assembly: "cornice",
         rank: course * cornice.stones + k,
         shapes: [{ kind: "revolved", profile, angles: [from + inset / inner, from + span - inset / inner] }],
+        // Its inner joint is against the facing stones (seen on the gallery's floor), its foot under the cove.
+        share: {
+          radii: [towerRadius(top) + inset, cornice.edge],
+          angles: [from, from + span],
+          heights: [bottom, top],
+          joints: { inner: true, outer: false, sides: true, bottom: true, top: course === 0 },
+        },
       });
     }
   });

@@ -23,6 +23,7 @@ import {
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { arrivalSet, arrivalStart, closingProgress, closingShown } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
+import { deckBuild } from "@/lib/lighthouse/lantern";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import {
   bed,
@@ -38,6 +39,7 @@ import {
   stones,
   templateEnds,
   towerGlsl,
+  towerProfileGlsl,
   type Stone,
   type TemplateEnds,
 } from "@/lib/lighthouse/tower";
@@ -434,6 +436,7 @@ const capFragmentShader = /* glsl */ `
   ${noiseGlsl}
   ${skyGlsl}
   ${graniteGlsl}
+  ${towerProfileGlsl}
   ${capGlsl}
   uniform vec3 uSection;
   uniform vec3 uCutWater;
@@ -483,8 +486,24 @@ const capFragmentShader = /* glsl */ `
         float toJoint = min(p.y - bedY, topY - p.y);
         if (ring > 0 && !bored) toJoint = min(toJoint, rho - inner);
         if (!face) toJoint = min(toJoint, outer - rho);
+        // The top two courses carry the gallery's cornice outside the tower's face, against it with an open joint;
+        // the deck fills the last course's bore, its centre stone ringed by its slabs (lib/lighthouse/lantern.ts).
+        int stone = ring;
+        if (course >= CAP_COURSES - 2) {
+          float face = towerRadius(p.y);
+          if (rho > face) {
+            stone = CAP_JOINTS + 1;
+            toJoint = min(toJoint, rho - face - ${float(joint)});
+          } else {
+            toJoint = min(toJoint, face - rho);
+          }
+          if (course == CAP_COURSES - 1 && ring == 0) {
+            stone = rho < ${float(deckBuild.centre)} ? CAP_JOINTS + 2 : CAP_JOINTS + 3;
+            toJoint = min(toJoint, abs(rho - ${float(deckBuild.centre)}) - ${float(joint / 2)});
+          }
+        }
         line = 1.0 - smoothstep(0.3 * width, width, toJoint);
-        shade = capHash(vec3(float(course), float(ring), s > 0.0 ? 1.0 : 0.0));
+        shade = capHash(vec3(float(course), float(stone), s > 0.0 ? 1.0 : 0.0));
 
         // Dowels across this course's bed and the next one's: at the middle of every ring, and on the axis where the
         // course has a centre stone.

@@ -1,7 +1,8 @@
 import { Color, SRGBColorSpace, type IUniform } from "three";
-import { boardArrival } from "@/lib/build";
+import { boardArrival, lanternArrival } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
-import { storeys } from "@/lib/lighthouse/interior";
+import { deck, storeys } from "@/lib/lighthouse/interior";
+import { lanternParts } from "@/lib/lighthouse/lantern";
 import { boards } from "@/lib/lighthouse/rooms";
 import { palette } from "@/lib/palette";
 
@@ -31,30 +32,35 @@ const granite = new Color().setStyle(palette.granite, SRGBColorSpace);
 const wallAlbedo = 0.76 * 3.5;
 
 /**
- * The floors laid in Rooms, by storey from the water storey up: each one's level (the middle of its boards) and, every
- * frame, the share of its boards in place (updateShaftLight), which is the share of the light it stops.
+ * The floors laid in Rooms, by storey from the water storey up, and the deck laid in Lantern and lens over the watch
+ * room: each one's level (the middle of its boards or slabs) and, every frame, the share of its parts in place
+ * (updateShaftLight), which is the share of the light it stops.
  */
 const floorStoreys = storeys.filter((storey) => boards.some((board) => board.storey === storey.index));
-const floorLevels = floorStoreys.map((storey) => {
-  const board = boards.find((b) => b.storey === storey.index);
-  return board ? (board.top + board.bottom) / 2 : storey.floor;
-});
-const floorBoards = floorStoreys.map((storey) => boards.filter((board) => board.storey === storey.index).map((board) => board.id));
+const deckParts = lanternParts.filter((part) => part.group === "deck");
+const floorLevels = [
+  ...floorStoreys.map((storey) => {
+    const board = boards.find((b) => b.storey === storey.index);
+    return board ? (board.top + board.bottom) / 2 : storey.floor;
+  }),
+  (deck.underside + deck.top) / 2,
+];
+const floorArrivals = [
+  ...floorStoreys.map((storey) => boards.filter((board) => board.storey === storey.index).map((board) => boardArrival[board.id] ?? ([0, 0] as const))),
+  deckParts.map((part) => lanternArrival[part.id] ?? ([0, 0] as const)),
+];
 
 export const shaftLightUniforms = {
-  uFloorLaid: { value: floorStoreys.map(() => 0) },
+  uFloorLaid: { value: floorLevels.map(() => 0) },
 } satisfies Record<string, IUniform>;
 
-/** Sets each floor's laid share from the story position: the mean of its boards' progress through their arrival. */
+/** Sets each floor's laid share from the story position: the mean of its parts' progress through their arrival. */
 export function updateShaftLight(position: number): void {
   const laid = shaftLightUniforms.uFloorLaid.value;
-  floorBoards.forEach((ids, floor) => {
+  floorArrivals.forEach((arrivals, floor) => {
     let sum = 0;
-    for (const id of ids) {
-      const [start, set] = boardArrival[id] ?? [0, 0];
-      sum += Math.min(Math.max((position - start) / Math.max(set - start, 1e-6), 0), 1);
-    }
-    laid[floor] = ids.length > 0 ? sum / ids.length : 0;
+    for (const [start, set] of arrivals) sum += Math.min(Math.max((position - start) / Math.max(set - start, 1e-6), 0), 1);
+    laid[floor] = arrivals.length > 0 ? sum / arrivals.length : 0;
   });
 }
 
