@@ -45,7 +45,8 @@ export function scrollAtStory(bounds, position) {
 
 /**
  * Scrolls the page to a story position and waits until <html data-story> settles at it (ScrollSmoother lags about
- * 1.2 s), then two more frames.
+ * 1.2 s), then two more frames. On the CPU a frame of the rooms at 1920 can take over 10 s, and GSAP's lag smoothing
+ * then slows the smooth scroll, so settling can take several minutes there.
  */
 export async function scrollToStory(page, position) {
   const bounds = (await page.getAttribute("html", "data-story-bounds")).split(",").map(Number);
@@ -61,7 +62,7 @@ export async function scrollToStory(page, position) {
       return Math.abs(now - goal) < 0.003 && state.still >= 3;
     },
     target,
-    { polling: 100, timeout: 120_000 },
+    { polling: 100, timeout: 600_000 },
   );
   await page.evaluate(() => {
     window.__storySettle = undefined;
