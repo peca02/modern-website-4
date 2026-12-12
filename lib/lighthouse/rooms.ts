@@ -1,5 +1,6 @@
 import { floorBuild, hatches, inStairSpace, stair, storeyOf, storeys, weightTube, within, wrapHalf, wrapTurn, type Storey } from "./interior.ts";
 import { door, openings, type Opening } from "./openings.ts";
+import { boundsOf, insideShape, meet, pointBounds, shapePoints, type Box, type Cylinder, type Point3, type Sector } from "./solids.ts";
 import { bore, courses, sectionAlong, sectionNormal } from "./tower.ts";
 
 /**
@@ -211,18 +212,14 @@ export const boards: readonly Board[] = storeys.flatMap(floorBoards).map((board,
 // ---------------------------------------------------------------------------------------------------------------
 
 export type Material = "wood" | "iron";
-export type Point3 = readonly [x: number, y: number, z: number];
+export type { Point3 };
 
 /**
  * A solid of an item. A box's size runs along its own axes: x toward plan angle `yaw`, y up, z toward yaw + 90°. A
  * sector is a slab curved to the wall: radii, plan angles (unwrapped, from < to) and heights. A cylinder runs between
  * the centres of its two ends. `intoWall` marks a solid that runs on into the masonry (the range's flue).
  */
-export type Solid = { readonly material: Material; readonly intoWall: boolean } & (
-  | { readonly kind: "box"; readonly centre: Point3; readonly size: Point3; readonly yaw: number }
-  | { readonly kind: "sector"; readonly radii: readonly [number, number]; readonly angles: readonly [number, number]; readonly heights: readonly [number, number] }
-  | { readonly kind: "cylinder"; readonly from: Point3; readonly to: Point3; readonly radius: number }
-);
+export type Solid = { readonly material: Material; readonly intoWall: boolean } & (Box | Sector | Cylinder);
 
 export const itemKinds = [
   "coal bunker",
@@ -907,117 +904,8 @@ export const items: readonly Item[] = storeys
 
 /** Points on a solid's surface no further apart than `spacing`, for the checks (and for drawings). */
 export function solidPoints(solid: Solid, spacing: number): Point3[] {
-  const points: Point3[] = [];
-  const steps = (length: number) => Math.max(1, Math.ceil(Math.abs(length) / spacing));
-  const grid = (nu: number, nv: number, at: (u: number, v: number) => Point3) => {
-    for (let i = 0; i <= nu; i += 1) for (let j = 0; j <= nv; j += 1) points.push(at(i / nu, j / nv));
-  };
-  if (solid.kind === "box") {
-    const [cx, cy, cz] = solid.centre;
-    const [sx, sy, sz] = solid.size;
-    const c = Math.cos(solid.yaw);
-    const s = Math.sin(solid.yaw);
-    const world = (lx: number, ly: number, lz: number): Point3 => [cx + lx * c - lz * s, cy + ly, cz + lx * s + lz * c];
-    for (const sign of [-0.5, 0.5]) {
-      grid(steps(sy), steps(sz), (u, v) => world(sign * sx, (u - 0.5) * sy, (v - 0.5) * sz));
-      grid(steps(sx), steps(sz), (u, v) => world((u - 0.5) * sx, sign * sy, (v - 0.5) * sz));
-      grid(steps(sx), steps(sy), (u, v) => world((u - 0.5) * sx, (v - 0.5) * sy, sign * sz));
-    }
-  } else if (solid.kind === "sector") {
-    const [r0, r1] = solid.radii;
-    const [a0, a1] = solid.angles;
-    const [y0, y1] = solid.heights;
-    const world = (r: number, a: number, y: number): Point3 => [Math.cos(a) * r, y, Math.sin(a) * r];
-    const na = steps((a1 - a0) * r1);
-    for (const r of [r0, r1]) grid(na, steps(y1 - y0), (u, v) => world(r, a0 + u * (a1 - a0), y0 + v * (y1 - y0)));
-    for (const y of [y0, y1]) grid(steps(r1 - r0), na, (u, v) => world(r0 + u * (r1 - r0), a0 + v * (a1 - a0), y));
-    for (const a of [a0, a1]) grid(steps(r1 - r0), steps(y1 - y0), (u, v) => world(r0 + u * (r1 - r0), a, y0 + v * (y1 - y0)));
-  } else {
-    const [fx, fy, fz] = solid.from;
-    const d: Point3 = [solid.to[0] - fx, solid.to[1] - fy, solid.to[2] - fz];
-    const length = Math.hypot(...d);
-    const axis: Point3 = [d[0] / length, d[1] / length, d[2] / length];
-    const seed: Point3 = Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-    const cross = (a: Point3, b: Point3): Point3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const u0 = cross(axis, seed);
-    const un = Math.hypot(...u0);
-    const u: Point3 = [u0[0] / un, u0[1] / un, u0[2] / un];
-    const v = cross(axis, u);
-    const around = Math.max(12, steps(2 * Math.PI * solid.radius));
-    const world = (t: number, r: number, a: number): Point3 => {
-      const cu = Math.cos(a) * r;
-      const cv = Math.sin(a) * r;
-      return [fx + d[0] * t + u[0] * cu + v[0] * cv, fy + d[1] * t + u[1] * cu + v[1] * cv, fz + d[2] * t + u[2] * cu + v[2] * cv];
-    };
-    grid(steps(length), around, (t, a) => world(t, solid.radius, a * 2 * Math.PI));
-    for (const t of [0, 1]) grid(steps(solid.radius), around, (r, a) => world(t, r * solid.radius, a * 2 * Math.PI));
-  }
-  return points;
+  return shapePoints(solid, spacing);
 }
-
-/** Whether a point lies inside a solid grown by `margin` on every side. */
-function insideSolid(solid: Solid, p: Point3, margin: number): boolean {
-  const [x, y, z] = p;
-  if (solid.kind === "box") {
-    const dx = x - solid.centre[0];
-    const dz = z - solid.centre[2];
-    const c = Math.cos(solid.yaw);
-    const s = Math.sin(solid.yaw);
-    return (
-      Math.abs(dx * c + dz * s) <= solid.size[0] / 2 + margin &&
-      Math.abs(y - solid.centre[1]) <= solid.size[1] / 2 + margin &&
-      Math.abs(-dx * s + dz * c) <= solid.size[2] / 2 + margin
-    );
-  }
-  if (solid.kind === "sector") {
-    const r = Math.hypot(x, z);
-    const grow = margin / Math.max(r, 1e-6);
-    return (
-      r >= solid.radii[0] - margin &&
-      r <= solid.radii[1] + margin &&
-      y >= solid.heights[0] - margin &&
-      y <= solid.heights[1] + margin &&
-      within(Math.atan2(z, x), solid.angles[0] - grow, solid.angles[1] + grow)
-    );
-  }
-  const d: Point3 = [solid.to[0] - solid.from[0], solid.to[1] - solid.from[1], solid.to[2] - solid.from[2]];
-  const lengthSquared = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-  const w: Point3 = [x - solid.from[0], y - solid.from[1], z - solid.from[2]];
-  const t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / lengthSquared;
-  const length = Math.sqrt(lengthSquared);
-  if (t < -margin / length || t > 1 + margin / length) return false;
-  const off: Point3 = [w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t];
-  return Math.hypot(...off) <= solid.radius + margin;
-}
-
-type Bounds = { readonly low: Point3; readonly high: Point3 };
-
-function boundsOf(points: readonly Point3[]): Bounds {
-  let [lx, ly, lz] = [Infinity, Infinity, Infinity];
-  let [hx, hy, hz] = [-Infinity, -Infinity, -Infinity];
-  for (const [x, y, z] of points) {
-    lx = Math.min(lx, x);
-    ly = Math.min(ly, y);
-    lz = Math.min(lz, z);
-    hx = Math.max(hx, x);
-    hy = Math.max(hy, y);
-    hz = Math.max(hz, z);
-  }
-  return { low: [lx, ly, lz], high: [hx, hy, hz] };
-}
-
-function meet(a: Bounds, b: Bounds, margin: number): boolean {
-  return (
-    a.low[0] <= b.high[0] + margin &&
-    b.low[0] <= a.high[0] + margin &&
-    a.low[1] <= b.high[1] + margin &&
-    b.low[1] <= a.high[1] + margin &&
-    a.low[2] <= b.high[2] + margin &&
-    b.low[2] <= a.high[2] + margin
-  );
-}
-
-const pointBounds = (p: Point3): Bounds => ({ low: p, high: p });
 
 /**
  * Checks the boards and the furniture against the rest of the model at points no further apart than `spacing` on each
@@ -1078,7 +966,7 @@ export function checkRooms(spacing: number): void {
         for (const other of b.solids) {
           if (!meet(one.bounds, other.bounds, margin)) continue;
           const touches = (from: typeof one, into: typeof one) =>
-            from.points.some((p) => meet(pointBounds(p), into.bounds, margin) && insideSolid(into.solid, p, margin));
+            from.points.some((p) => meet(pointBounds(p), into.bounds, margin) && insideShape(into.solid, p, margin));
           if (touches(one, other) || touches(other, one)) {
             throw new Error(`items ${a.item.id} (${a.item.kind}) and ${b.item.id} (${b.item.kind}) of storey ${a.item.storey} touch`);
           }

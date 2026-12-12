@@ -1,3 +1,4 @@
+import type { LanternGroup } from "@/lib/lighthouse/lantern";
 import { sample, smoothstep, type Key } from "@/lib/track";
 
 /** Numbers shared by the DOM and the scene. Scene timing builds on these in scene/direction.ts. */
@@ -195,6 +196,13 @@ export const build: {
    * of the equal shares its furnish span gives each item, so the next starts as one settles.
    */
   readonly itemShares: number;
+  /**
+   * Lantern and lens, group by group (lib/lighthouse/lantern.ts lanternGroups): the deck, the gallery's cornice and
+   * railing, the lantern's bronze frame, its glazing and its dome; the crane leaves once the dome is on
+   * (scene/direction.ts); then the pedestal, the lens ring by ring, the clockwork and the lamp. Each group's parts
+   * arrive in its laying order, each over `share` of the group's span.
+   */
+  readonly lantern: Readonly<Record<LanternGroup, { readonly span: readonly [from: number, to: number]; readonly share: number }>>;
 } = {
   firstCourse: { span: [at("foundation", 0.32), at("foundation", 0.52)], stoneShare: 0.12 },
   solidBase: { span: [at("foundation", 0.97), at("courses", 0.56)], stoneShare: 0.22 },
@@ -212,6 +220,19 @@ export const build: {
   ],
   boardShare: 0.3,
   itemShares: 1.25,
+  lantern: {
+    deck: { span: [at("lantern", 0.02), at("lantern", 0.08)], share: 0.3 },
+    cornice: { span: [at("lantern", 0.08), at("lantern", 0.15)], share: 0.15 },
+    railing: { span: [at("lantern", 0.15), at("lantern", 0.2)], share: 0.2 },
+    frame: { span: [at("lantern", 0.2), at("lantern", 0.3)], share: 0.15 },
+    glazing: { span: [at("lantern", 0.3), at("lantern", 0.36)], share: 0.2 },
+    dome: { span: [at("lantern", 0.36), at("lantern", 0.45)], share: 0.2 },
+    pedestal: { span: [at("lantern", 0.5), at("lantern", 0.54)], share: 0.3 },
+    // Ring by ring: each takes a little more than its equal share of the 22 steps, so the next starts as one settles.
+    lens: { span: [at("lantern", 0.54), at("lantern", 0.8)], share: 1.25 / 22 },
+    clockwork: { span: [at("lantern", 0.8), at("lantern", 0.9)], share: 1.25 / 8 },
+    lamp: { span: [at("lantern", 0.9), at("lantern", 0.93)], share: 0.6 },
+  },
 };
 
 /**

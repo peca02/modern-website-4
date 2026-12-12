@@ -1,5 +1,6 @@
 import { build, thresholds } from "@/lib/beats";
 import { beamCount, storeys, treads } from "@/lib/lighthouse/interior";
+import { lanternParts, lensRingOrder, lensRings } from "@/lib/lighthouse/lantern";
 import { boards, items } from "@/lib/lighthouse/rooms";
 import { highWater } from "@/lib/lighthouse/tide";
 import { arrival, bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
@@ -145,6 +146,20 @@ export const itemArrival: readonly (readonly [number, number])[] = items.map((it
   const span = build.storeys[item.storey]?.furnish ?? build.shaft.span;
   return inSpan(span, item.order, (build.itemShares * (span[1] - span[0])) / Math.max(1, itemCounts[item.storey] ?? 1));
 });
+
+/**
+ * The top, as [start, set] story positions (lib/beats.ts build.lantern): each part of the deck, the gallery, the
+ * lantern, the pedestal, the clockwork and the lamp in its group's laying order (lib/lighthouse/lantern.ts), and the
+ * lens's glass ring by ring, each ring in all its sections at once.
+ */
+function lanternSpan(group: keyof typeof build.lantern, order: number): readonly [number, number] {
+  const { span, share } = build.lantern[group];
+  return inSpan(span, order, share * (span[1] - span[0]));
+}
+
+export const lanternArrival: readonly (readonly [number, number])[] = lanternParts.map((part) => lanternSpan(part.group, part.order));
+
+export const lensRingArrival: readonly (readonly [number, number])[] = lensRings.map((ring) => lanternSpan("lens", lensRingOrder(ring)));
 
 export type Readings = {
   /** Top of the highest complete course, metres above chart datum (the bed's floor before the first). */
