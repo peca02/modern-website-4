@@ -162,6 +162,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   shaft: at("shaft", 0.95),
   /** Rooms: all five rooms furnished, the camera pulled back from the watch room to see them in section. */
   rooms: at("rooms", 0.99),
+  /** Lantern and lens: the top finished, the lens's frame, the clockwork and the lamp in place, seen at the afterglow from the lantern shot. */
+  lantern: at("lantern", 0.95),
 };
 
 /**

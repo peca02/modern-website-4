@@ -142,8 +142,8 @@ const graniteFragment = /* glsl */ `
       // Far above the sea: nothing on the top is wet.
       graniteSurface(p, n, footprint, vec3(-10.0, -10.0, 1.0), diffuse, vTopLook.z, 1.0, albedo, surfaceRoughness, bumped);
       topOpen = topSkyOpen(p, n);
-      topFill = topBounce(p, topOpen);
-      topSunlitShare = topSunlit(p);
+      topFill = topBounce(p, n, topOpen);
+      topSunlitShare = topSunlit(p, n);
       float width = max(0.012, 1.2 * footprint);
       float line = 1.0 - smoothstep(0.3 * width, width, shareJointDistance(p, int(vTopLook.w + 0.5)));
       albedo *= 1.0 - 0.6 * line;
@@ -179,8 +179,8 @@ const metalFragment = /* glsl */ `
       float roughness;
       metalSurface(vTopLook.w, p, vTopLook.z, albedo, metalness, roughness);
       topOpen = topSkyOpen(p, n);
-      topFill = topBounce(p, topOpen);
-      topSunlitShare = topSunlit(p);
+      topFill = topBounce(p, n, topOpen);
+      topSunlitShare = topSunlit(p, n);
       csm_DiffuseColor = vec4(albedo, 1.0);
       csm_Metalness = metalness;
       csm_Roughness = roughness;

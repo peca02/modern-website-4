@@ -20,6 +20,9 @@ const progressOf = (ids: readonly number[]) => (position: number) => {
   return ids.length > 0 ? sum / ids.length : 0;
 };
 
+/** Between the base plates' inner and outer faces (lib/lighthouse/lantern.ts lantern.base). */
+const baseMiddle = lantern.glazing - lantern.base.inset - lantern.base.thickness / 2;
+
 const baseShare = progressOf(lanternParts.filter((part) => part.kind === "base plate" || part.kind === "door").map((part) => part.id));
 const domeShare = progressOf(lanternParts.filter((part) => part.kind === "sheathing").map((part) => part.id));
 
@@ -39,6 +42,11 @@ uniform float uLanternShut[2];
 
 bool inLantern(vec3 p) {
   return p.y > ${float(deck.top - 0.02)} && p.y < ${float(lantern.head)} && dot(p.xz, p.xz) < ${float(lantern.glazing * lantern.glazing)};
+}
+
+// The base plates stand just inside the glazing's plane: their outer faces, facing out, are outside the lantern.
+bool facesInLantern(vec3 p, vec3 n) {
+  return inLantern(p) && (dot(p.xz, n.xz) <= 0.0 || dot(p.xz, p.xz) < ${float(baseMiddle * baseMiddle)});
 }
 
 // The share of the light along d from p (inside the lantern) that leaves through the glazing: the base plates hold back
@@ -67,19 +75,20 @@ float lanternSkyOpen(vec3 p, vec3 n) {
   return open / float(SHAFT_RAYS);
 }
 
-// What the sky's share reaches a point of the top with: inside the lantern through its glazing, below the deck the shaft's.
+// What the sky's share reaches a point of the top with, facing n: inside the lantern through its glazing, below the deck
+// the shaft's.
 float topSkyOpen(vec3 p, vec3 n) {
-  return inLantern(p) ? lanternSkyOpen(p, n) : shaftSkyOpen(p, n);
+  return facesInLantern(p, n) ? lanternSkyOpen(p, n) : shaftSkyOpen(p, n);
 }
 
 // What the surroundings give back: inside the lantern a little of the sky off the deck and the frame, in the shaft its stone.
-vec3 topBounce(vec3 p, float open) {
-  return inLantern(p) ? (1.0 - open) * 0.12 * skyIrradiance(vec3(0.0, 1.0, 0.0)) : shaftBounce(open);
+vec3 topBounce(vec3 p, vec3 n, float open) {
+  return facesInLantern(p, n) ? (1.0 - open) * 0.12 * skyIrradiance(vec3(0.0, 1.0, 0.0)) : shaftBounce(open);
 }
 
 // The sun's direct light: inside the lantern, where no shadow map draws it, past the dome and the base plates.
-float topSunlit(vec3 p) {
-  if (inLantern(p)) return mix(1.0, lanternPass(p, uSunDirection), uContactShade);
+float topSunlit(vec3 p, vec3 n) {
+  if (facesInLantern(p, n)) return mix(1.0, lanternPass(p, uSunDirection), uContactShade);
   return inShaft(p) ? towerSunlight(p) : 1.0;
 }
 `;

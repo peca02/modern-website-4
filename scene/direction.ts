@@ -47,9 +47,6 @@ const nightFramed = at("night", 0.05);
 const closingIn = at("landfall", 0.9);
 const closingFramed = at("holdfast", 0.1);
 
-/** The lantern shot's orbit azimuth at sunset (chapter 6); the sun is placed to set right of the tower as seen from it. */
-const sunsetAt = at("lantern", 0.7);
-const lanternAzimuth = 0.83;
 
 /**
  * Low water (chapter 1): from off the reef's north-west end, looking along the strike toward the morning sun, so
@@ -123,6 +120,27 @@ const sittingOut = at("rooms", 0.74);
 const watchIn = at("rooms", 0.83);
 const watchOut = at("rooms", 0.92);
 const roomsAll = at("rooms", 0.99);
+/**
+ * Lantern and lens (chapter 6): from Rooms' pull-back the camera rises to the top and comes in close enough to name each
+ * part as it arrives (lib/beats.ts build.lantern), looking down on the deck as its slabs are laid and on the cornice and
+ * railing from the south-west, with the low sun across from the left; then it levels out as the frame, the glazing and
+ * the dome rise, swinging round the cut's face to the south-east as the sun goes down, and reaches the lantern shot
+ * before the lens's frame arrives: at the lantern's height, looking toward the sunset with the sun setting right of the
+ * tower (sunDirection), the lens's frame inside read against the glazing and the sky. While the clockwork and the lamp
+ * arrive it pulls back to the finished top against the afterglow, the horizon behind the lantern's base and behind the
+ * text at the side on wide screens (keyState.lantern). On portrait the view widens so the whole top stands above the text.
+ */
+const lanternAzimuth = 0.83;
+const deckIn = at("lantern", 0.06);
+const corniceIn = at("lantern", 0.15);
+const railingIn = at("lantern", 0.24);
+const frameIn = at("lantern", 0.32);
+const domeIn = at("lantern", 0.42);
+const lanternShot = at("lantern", 0.55);
+const lensFrameIn = at("lantern", 0.62);
+const lensFrameOut = at("lantern", 0.78);
+const lanternAll = at("lantern", 0.95);
+
 const roomVisits: readonly (readonly [room: StoreyId, from: number, to: number])[] = [
   ["store", storeIn, storeOut],
   ["kitchen", kitchenIn, kitchenOut],
@@ -169,7 +187,13 @@ const azimuth: readonly Key[] = [
   [watchIn, -0.75],
   [watchOut, -0.78],
   [roomsAll, -0.9],
-  [sunsetAt, lanternAzimuth],
+  [deckIn, -0.7],
+  [corniceIn, -0.2],
+  [railingIn, 0.55],
+  [frameIn, lanternAzimuth],
+  [domeIn, lanternAzimuth],
+  [lanternShot, lanternAzimuth],
+  [lanternAll, lanternAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
@@ -195,6 +219,15 @@ const distance: readonly Key[] = [
   [watchIn, 10.5],
   [watchOut, 10],
   [roomsAll, 27],
+  [deckIn, 14],
+  [corniceIn, 11],
+  [railingIn, 11],
+  [frameIn, 13.5],
+  [domeIn, 14.5],
+  [lanternShot, 14],
+  [lensFrameIn, 13],
+  [lensFrameOut, 12.5],
+  [lanternAll, 21],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
@@ -209,6 +242,15 @@ const height: readonly Key[] = [
   [shaftTop, 50],
   [shaftOut, 51],
   ...roomKeys(4.8, 46.5),
+  [deckIn, 52.5],
+  [corniceIn, 58],
+  [railingIn, 58.5],
+  [frameIn, 51],
+  [domeIn, 50],
+  [lanternShot, 48],
+  [lensFrameIn, 48.2],
+  [lensFrameOut, 48.5],
+  [lanternAll, 48.8],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -223,6 +265,15 @@ const targetY: readonly Key[] = [
   [shaftTop, 37],
   [shaftOut, 37.5],
   ...roomKeys(1.1, 36),
+  [deckIn, 44.5],
+  [corniceIn, 45],
+  [railingIn, 45.5],
+  [frameIn, 46.5],
+  [domeIn, 48],
+  [lanternShot, 47.6],
+  [lensFrameIn, 47.5],
+  [lensFrameOut, 47.3],
+  [lanternAll, 47.5],
 ];
 
 const fov: PerShape = {
@@ -234,6 +285,7 @@ const fov: PerShape = {
     [coursesOut, 38],
     [shaftOut, 38],
     [roomsAll, 38],
+    [lanternAll, 38],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -249,6 +301,14 @@ const fov: PerShape = {
     [storeIn, 52],
     [watchOut, 52],
     [roomsAll, 58],
+    [deckIn, 58],
+    [railingIn, 60],
+    [frameIn, 62],
+    [domeIn, 60],
+    [lanternShot, 63],
+    [lensFrameIn, 66],
+    [lensFrameOut, 68],
+    [lanternAll, 50],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -296,6 +356,14 @@ const shiftY: PerShape = {
     [storeIn, 0.2],
     [watchOut, 0.2],
     [roomsAll, 0.17],
+    [deckIn, 0.1],
+    [railingIn, 0.06],
+    [frameIn, 0.1],
+    [domeIn, 0.17],
+    [lanternShot, 0.15],
+    [lensFrameIn, 0.14],
+    [lensFrameOut, 0.13],
+    [lanternAll, 0.14],
     [climbIn, 0.18],
     [climbCentred, 0],
     [climbOut, 0],
@@ -462,17 +530,29 @@ export function bedCut(position: number): number {
 }
 
 /**
+ * Over the top (chapter 6) the crane rests over the work, its hook over the axis: once the deck and the cornice are
+ * laid its jib climbs until the hook hangs clear of the finial, before the lantern's frame rises under it, and once the
+ * dome is on it leaves by the same screen-door it came with, before the pedestal arrives (lib/beats.ts build.lantern).
+ */
+const craneClimbsOverTop = [at("lantern", 0.1), at("lantern", 0.2)] as const;
+const craneLeaves = [at("lantern", 0.45), at("lantern", 0.5)] as const;
+
+/**
  * The crane (scene/tower/crane.ts): it appears by the same screen-door as the stones while the section opens, so the
  * work and its tools arrive together. Its hook carries one outer stone of the kept half after another, each from the
  * moment it appears to the moment it is set, and needs at least travelShare of a stone's window to move from one to
  * the next; it rests over the work before and between the periods of laying, from restMargin either side of them.
- * Once the closing stone is set the hook lets go and rises over releaseSeconds of the scene clock.
+ * Once the closing stone is set the hook lets go and rises over releaseSeconds of the scene clock. Over the top its jib
+ * climbs over topClimb, and it leaves once the dome is on.
  */
 export const crane = {
   shown: [
     [at("foundation", 0.03), 0],
     [at("foundation", 0.16), 1],
+    [craneLeaves[0], 1],
+    [craneLeaves[1], 0],
   ] satisfies readonly Key[],
+  topClimb: craneClimbsOverTop,
   travelShare: 0.2,
   restMargin: 0.02,
   releaseSeconds: 1.4,

@@ -14,6 +14,7 @@ import {
 } from "@/lib/lighthouse/tower";
 import { clamp01, sample, smoothstep, type Key } from "@/lib/track";
 import { crane as timing } from "@/scene/direction";
+import { lanternExtent } from "@/scene/lantern/lanternGeometry";
 
 /**
  * The crane that lays the stones: a tower crane on the reef behind the work, in the half the section keeps, so it
@@ -78,7 +79,8 @@ const travelHump = 0.7;
 
 /**
  * The jib climbs with the bed of the course being laid, from the first course's start to the last's. Between the solid
- * base and the shaft it waits over the closing stone, then climbs to the shaft's first course over the span of one.
+ * base and the shaft it waits over the closing stone, then climbs to the shaft's first course over the span of one;
+ * over the top it climbs once more, before the lantern's frame rises, so its hook at rest hangs clear of the finial.
  */
 const levelKeys: readonly Key[] = (() => {
   const keys: Key[] = [];
@@ -88,6 +90,10 @@ const levelKeys: readonly Key[] = (() => {
     if (course.index === solidCourses && previous) keys.push([start - (end - start), previous[1]]);
     keys.push([start, course.bottom]);
   }
+  // Over the top it climbs from the deck's level until the hook at rest clears the finial by the jib's usual margin.
+  const [climbFrom, climbTo] = timing.topClimb;
+  const last = keys[keys.length - 1];
+  if (last) keys.push([climbFrom, last[1]], [climbTo, lanternExtent.top]);
   return keys;
 })();
 
@@ -176,8 +182,12 @@ function jibAt(position: number): number {
   return Math.max(jib.lowest, sample(levelKeys, position, "linear") + jib.aboveCourse);
 }
 
-/** A height above datum that the crane never reaches at this story position: its apex over the jib, with room to spare. */
+/**
+ * A height above datum that the crane never reaches at this story position: its apex over the jib, with room to spare;
+ * once it has left, nothing.
+ */
 export function craneTop(position: number): number {
+  if (position >= (timing.shown[timing.shown.length - 1]?.[0] ?? Infinity)) return -Infinity;
   return jibAt(position) + jib.apex + 0.5;
 }
 
