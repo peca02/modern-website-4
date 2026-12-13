@@ -634,11 +634,25 @@ const across = (x: number, z: number, angle: number) => -x * Math.sin(angle) + z
 /** Each ring stops this far from a joint plane: the astragal's half-thickness and the gap. */
 const jointClear = lens.astragal / 2 + gap + 0.001;
 
-/** Whether a point relative to the focus lies in a section's share of the lens, grown by `margin`: between its joints and the glass's levels. */
+/** A plane bounding a section's glass, relative to the focus: the glass keeps the side where normal · p ≥ offset. */
+export type GlassBound = { readonly normal: Point3; readonly offset: number };
+
+/** The four planes that bound a section's share of the lens: its two joint planes, each moved in by jointClear, and the glass's two levels. */
+export function glassBounds(section: LensSection): readonly GlassBound[] {
+  return [
+    { normal: [-Math.sin(section.from), 0, Math.cos(section.from)], offset: jointClear },
+    { normal: [Math.sin(section.to), 0, -Math.cos(section.to)], offset: jointClear },
+    { normal: [0, 1, 0], offset: glassLevels.low },
+    { normal: [0, -1, 0], offset: -glassLevels.high },
+  ];
+}
+
+const sectionBounds = lensSections.map(glassBounds);
+
+/** Whether a point relative to the focus lies in a section's share of the lens, grown by `margin`: in front of the axis and inside its glassBounds. */
 function inSection(section: LensSection, x: number, y: number, z: number, margin: number): boolean {
   if (x * Math.cos(section.centre) + z * Math.sin(section.centre) <= 0) return false;
-  if (across(x, z, section.from) < jointClear - margin || -across(x, z, section.to) < jointClear - margin) return false;
-  return y >= glassLevels.low - margin && y <= glassLevels.high + margin;
+  return (sectionBounds[section.index] ?? glassBounds(section)).every(({ normal, offset }) => normal[0] * x + normal[1] * y + normal[2] * z >= offset - margin);
 }
 
 /** A ring's profile coordinates of a point relative to the focus, in a section: (x, ρ) round the panel's axis, or (r, y). */

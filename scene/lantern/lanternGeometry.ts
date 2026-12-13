@@ -5,10 +5,12 @@ import type { Shape } from "@/lib/lighthouse/solids";
 import { addBox, addCylinder, addPrism, addRevolved, addSector, addSlab, ShapeWriter } from "@/scene/tower/shapeGeometry";
 
 /**
- * The top of the tower as three merged geometries in world metres (lib/lighthouse/lantern.ts), one per family of
- * material: the granite (the deck and the gallery's cornice), the metal (the bronze frame, railing, ribs, lens frame and
- * rollers, the copper dome and ventilator, the brass clockwork and lamp, the pedestal's iron) and the glass (the
- * glazing and the lamp's chimney). Every shape is built from its kind by scene/tower/shapeGeometry.ts. Each vertex
+ * The top of the tower as merged geometries in world metres (lib/lighthouse/lantern.ts), one per family of material:
+ * the granite (the deck and the gallery's cornice), the metal (the bronze frame, railing, ribs and rollers, the copper
+ * dome and ventilator, the brass clockwork and lamp, the pedestal's iron), the glazing's glass and the lamp's chimney,
+ * which is drawn apart from the glazing so the lens's glass can come between them (scene/lantern/topMaterials.ts
+ * glassRenderOrder). The lens's bronze frame is a geometry of its own (createLensFrame), since it turns with the lens
+ * (scene/lantern/Lens.tsx). Every shape is built from its kind by scene/tower/shapeGeometry.ts. Each vertex
  * carries its part's arrival (lib/build.ts lanternArrival) and a number of its own as aPart (start, set, seed, and in
  * the fourth place the metal's index or the granite's joint bits); the granite also carries its share (aShareAngles:
  * the cosine and sine of its radial joints' angles; aShareSpan: its radii and heights), from which its joints are
@@ -23,7 +25,7 @@ export const jointBits = { inner: 1, outer: 2, sides: 4, bottom: 8, top: 16 } as
 
 type Family = { positions: number[]; normals: number[]; parts: number[]; angles: number[]; spans: number[] };
 
-function seedOf(id: number): number {
+export function seedOf(id: number): number {
   return (Math.imul(id + 1, 2654435761) >>> 0) / 4294967296;
 }
 
@@ -83,17 +85,28 @@ function geometryOf(family: Family, withShare: boolean): BufferGeometry {
   return geometry;
 }
 
-export type LanternGeometry = { readonly granite: BufferGeometry; readonly metal: BufferGeometry; readonly glass: BufferGeometry };
+export type LanternGeometry = { readonly granite: BufferGeometry; readonly metal: BufferGeometry; readonly glazing: BufferGeometry; readonly chimney: BufferGeometry };
 
+const emptyFamily = (): Family => ({ positions: [], normals: [], parts: [], angles: [], spans: [] });
+
+/** Every part of the top but the lens's frame. */
 export function createLantern(): LanternGeometry {
-  const empty = (): Family => ({ positions: [], normals: [], parts: [], angles: [], spans: [] });
-  const granite = empty();
-  const metal = empty();
-  const glass = empty();
+  const granite = emptyFamily();
+  const metal = emptyFamily();
+  const glazing = emptyFamily();
+  const chimney = emptyFamily();
   for (const part of lanternParts) {
-    addPart(part.material === "granite" ? granite : part.material === "glass" ? glass : metal, part);
+    if (part.group === "lens") continue;
+    addPart(part.material === "granite" ? granite : part.material !== "glass" ? metal : part.group === "lamp" ? chimney : glazing, part);
   }
-  return { granite: geometryOf(granite, true), metal: geometryOf(metal, false), glass: geometryOf(glass, false) };
+  return { granite: geometryOf(granite, true), metal: geometryOf(metal, false), glazing: geometryOf(glazing, false), chimney: geometryOf(chimney, false) };
+}
+
+/** The lens's bronze frame: its base ring, astragals and crown ring. */
+export function createLensFrame(): BufferGeometry {
+  const frame = emptyFamily();
+  for (const part of lanternParts) if (part.group === "lens") addPart(frame, part);
+  return geometryOf(frame, false);
 }
 
 /** The highest point of a shape (for a cylinder, an upper bound). */

@@ -76,7 +76,7 @@ function signedArea(outline: readonly ProfilePoint[]): number {
  * The outward normals of a closed outline's edges in its own (u, v) plane, and at each edge's two ends the normal its
  * faces take there: shared with the neighbouring edge where the outline bends gently, the edge's own at a corner.
  */
-function outlineNormals(outline: readonly ProfilePoint[]): { edge: Vector2; start: Vector2; end: Vector2 }[] {
+export function outlineNormals(outline: readonly ProfilePoint[]): { edge: Vector2; start: Vector2; end: Vector2 }[] {
   const sign = signedArea(outline) >= 0 ? 1 : -1;
   const count = outline.length;
   const edges = outline.map((a, i) => {
@@ -164,9 +164,8 @@ export function addCylinder(writer: ShapeWriter, cylinder: Cylinder): void {
   }
 }
 
-/** A profile turned round the vertical axis: a strip per profile edge, and its two ends where it turns less than a turn. */
 /** A closed outline without the points that lie within `straight` of the line through their neighbours. */
-function simplified(outline: readonly ProfilePoint[]): ProfilePoint[] {
+export function simplified(outline: readonly ProfilePoint[]): ProfilePoint[] {
   const kept = [...outline];
   for (let i = 0; i < kept.length && kept.length > 3; ) {
     const a = kept[(i + kept.length - 1) % kept.length];
@@ -184,11 +183,17 @@ function simplified(outline: readonly ProfilePoint[]): ProfilePoint[] {
   return kept;
 }
 
+/** The angle a profile reaching `reach` from its axis turns in one step: its chord within `sagitta` of the arc, and no step longer than twice curveStep. */
+export function turnStep(reach: number): number {
+  return Math.min(2 * curveStep, Math.max(curveStep / 3, 2 * Math.sqrt((2 * sagitta) / Math.max(reach, 1e-3))));
+}
+
+/** A profile turned round the vertical axis: a strip per profile edge, and its two ends where it turns less than a turn. */
 export function addRevolved(writer: ShapeWriter, revolved: Revolved): void {
   const profile = simplified(revolved.profile);
   const [a0, a1] = revolved.angles;
   const reach = Math.max(...profile.map((p) => p[0]));
-  const step = Math.min(2 * curveStep, Math.max(curveStep / 3, 2 * Math.sqrt((2 * sagitta) / Math.max(reach, 1e-3))));
+  const step = turnStep(reach);
   const segments = Math.max(1, Math.ceil((a1 - a0) / step));
   const turns = Array.from({ length: segments + 1 }, (_, k) => {
     const a = a0 + ((a1 - a0) * k) / segments;
