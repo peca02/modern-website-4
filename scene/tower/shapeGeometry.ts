@@ -1,11 +1,11 @@
 import { ShapeUtils, Vector2, Vector3 } from "three";
-import type { Box, Cylinder, Prism, ProfilePoint, Revolved, Sector, Slab } from "@/lib/lighthouse/solids";
+import type { Box, Cylinder, Prism, ProfilePoint, Revolved, Sector, Slab, Sphere } from "@/lib/lighthouse/solids";
 
 /**
  * Triangles for the model's solids (lib/lighthouse/solids.ts), shared by the rooms' furniture and the top: a box
- * flat; a sector, a cylinder and a revolved profile with smooth curved faces in steps fine enough that their curves
- * show none; a slab and a prism extruded from their outlines. Every triangle is wound so its geometric normal faces
- * outward (parts drawn from both sides need it: three tells front from back by the winding). Where an outline or a
+ * flat; a sector, a cylinder, a sphere and a revolved profile with smooth curved faces in steps fine enough that
+ * their curves show none; a slab and a prism extruded from their outlines. Every triangle is wound so its geometric
+ * normal faces outward (parts drawn from both sides need it: three tells front from back by the winding). Where an outline or a
  * profile bends gently its faces share a normal; at a corner each keeps its own. The writer hands every corner to
  * `emit`, which stores it with whatever the caller's geometry carries.
  */
@@ -161,6 +161,29 @@ export function addCylinder(writer: ShapeWriter, cylinder: Cylinder): void {
     writer.quad(rim(from, k), rim(from, k + 1), rim(to, k + 1), rim(to, k), n0, n1, n1, n0, mid);
     writer.triangle([to, rim(to, k), rim(to, k + 1)], [axis, axis, axis], axis);
     writer.triangle([from, rim(from, k + 1), rim(from, k)], [back, back, back], back);
+  }
+}
+
+/** A ball in rings of latitude and longitude, as many round as a cylinder of its radius has sides; its normals point from its centre. */
+export function addSphere(writer: ShapeWriter, sphere: Sphere): void {
+  const centre = new Vector3(...sphere.centre);
+  const around = Math.max(fewestSides, Math.min(64, Math.ceil((2 * Math.PI * sphere.radius) / sideLength)));
+  const rings = Math.ceil(around / 2);
+  const normal = (i: number, k: number) => {
+    const latitude = Math.PI * (i / rings - 0.5);
+    const longitude = (2 * Math.PI * k) / around;
+    return new Vector3(Math.cos(latitude) * Math.cos(longitude), Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude));
+  };
+  const at = (n: Vector3) => centre.clone().addScaledVector(n, sphere.radius);
+  for (let i = 0; i < rings; i += 1) {
+    for (let k = 0; k < around; k += 1) {
+      const n00 = normal(i, k);
+      const n01 = normal(i, k + 1);
+      const n11 = normal(i + 1, k + 1);
+      const n10 = normal(i + 1, k);
+      const mid = n00.clone().add(n01).add(n11).add(n10).normalize();
+      writer.quad(at(n00), at(n01), at(n11), at(n10), n00, n01, n11, n10, mid);
+    }
   }
 }
 

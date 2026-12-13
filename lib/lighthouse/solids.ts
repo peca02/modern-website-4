@@ -20,8 +20,10 @@ export type Revolved = { readonly kind: "revolved"; readonly profile: readonly P
 export type Slab = { readonly kind: "slab"; readonly outline: readonly ProfilePoint[]; readonly angle: number; readonly thickness: number };
 /** An outline in plan (x, z), a simple polygon, standing between two heights. */
 export type Prism = { readonly kind: "prism"; readonly outline: readonly ProfilePoint[]; readonly heights: readonly [number, number] };
+/** A ball round its centre. */
+export type Sphere = { readonly kind: "sphere"; readonly centre: Point3; readonly radius: number };
 
-export type Shape = Box | Sector | Cylinder | Revolved | Slab | Prism;
+export type Shape = Box | Sector | Cylinder | Revolved | Slab | Prism | Sphere;
 
 /** A plan angle wrapped into [0, 2π). */
 function wrapTurn(angle: number): number {
@@ -129,6 +131,14 @@ export function shapePoints(shape: Shape, spacing: number): Point3[] {
     const outline = outlinePoints(shape.profile, spacing);
     for (let k = 0; k <= na; k += 1) for (const p of outline) points.push(world(p, a0 + ((a1 - a0) * k) / na));
     if (a1 - a0 < 2 * Math.PI - 1e-9) for (const a of [a0, a1]) for (const p of facePoints(shape.profile, spacing)) points.push(world(p, a));
+  } else if (shape.kind === "sphere") {
+    const [cx, cy, cz] = shape.centre;
+    const r = shape.radius;
+    grid(points, Math.max(6, steps(Math.PI * r, spacing)), Math.max(12, steps(2 * Math.PI * r, spacing)), (u, v) => {
+      const latitude = Math.PI * (u - 0.5);
+      const longitude = 2 * Math.PI * v;
+      return [cx + r * Math.cos(latitude) * Math.cos(longitude), cy + r * Math.sin(latitude), cz + r * Math.cos(latitude) * Math.sin(longitude)];
+    });
   } else if (shape.kind === "prism") {
     const [y0, y1] = shape.heights;
     for (const y of [y0, y1]) for (const [x, z] of facePoints(shape.outline, spacing)) points.push([x, y, z]);
@@ -185,6 +195,7 @@ export function insideShape(shape: Shape, p: Point3, margin: number): boolean {
   if (shape.kind === "prism") {
     return y >= shape.heights[0] - margin && y <= shape.heights[1] + margin && insidePolygon(shape.outline, x, z, margin);
   }
+  if (shape.kind === "sphere") return Math.hypot(x - shape.centre[0], y - shape.centre[1], z - shape.centre[2]) <= shape.radius + margin;
   if (shape.kind === "slab") {
     const c = Math.cos(shape.angle);
     const s = Math.sin(shape.angle);

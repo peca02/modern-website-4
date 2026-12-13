@@ -749,25 +749,89 @@ export const lensFrame = {
   crown: { radii: [0.5, 0.74] as const, heights: [lens.focus + glassLevels.high + gap, lens.focus + glassLevels.high + gap + 0.05] as const },
 } as const;
 
-/** An astragal's outline in its joint's half-plane: the glass either side of it from the base ring to the crown ring, with a margin. */
+/** The lower convex hull of points sorted by x (Andrew's monotone chain): the indices of its corners, left to right. */
+function lowerHull(points: readonly ProfilePoint[]): number[] {
+  const chain: number[] = [];
+  points.forEach((p, i) => {
+    for (;;) {
+      const a = points[chain[chain.length - 2] ?? -1];
+      const b = points[chain[chain.length - 1] ?? -1];
+      if (!a || !b || (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+      chain.pop();
+    }
+    chain.push(i);
+  });
+  return chain;
+}
+
+/** A polygon clipped to the band low ≤ y ≤ high (Sutherland–Hodgman, one level after the other). */
+function clipToBand(polygon: readonly ProfilePoint[], low: number, high: number): ProfilePoint[] {
+  const clip = (points: readonly ProfilePoint[], keep: (y: number) => boolean, level: number) => {
+    const out: ProfilePoint[] = [];
+    points.forEach((b, i) => {
+      const a = points[(i + points.length - 1) % points.length] ?? b;
+      const crossing = (): ProfilePoint => [a[0] + ((b[0] - a[0]) * (level - a[1])) / (b[1] - a[1]), level];
+      if (keep(b[1])) {
+        if (!keep(a[1])) out.push(crossing());
+        out.push(b);
+      } else if (keep(a[1])) out.push(crossing());
+    });
+    return out;
+  };
+  return clip(clip(polygon, (y) => y >= low, low), (y) => y <= high, high);
+}
+
+/**
+ * An astragal's outline in its joint's half-plane: the glass either side of it from the base ring to the crown ring,
+ * with a margin. Every ring's section steps in and out, so the outline follows the glass's envelope instead: inside,
+ * the lower convex hull of the glass's near face in (elevation, distance from the focus); outside, the convex hull of
+ * its far face. Both pass the rings' corners without steps
+ * and stay clear of all the glass.
+ */
 function astragalOutline(joint: number): ProfilePoint[] {
   const sides = lensSections.filter((section) => Math.abs(wrapHalf(section.from - joint)) < 1e-9 || Math.abs(wrapHalf(section.to - joint)) < 1e-9);
   const baseY = (lensFrame.base.heights[0] + lensFrame.base.heights[1]) / 2;
   const crownY = (lensFrame.crown.heights[0] + lensFrame.crown.heights[1]) / 2;
-  const inner: ProfilePoint[] = [];
-  const outer: ProfilePoint[] = [];
-  let last: readonly [number, number] = [f, f];
-  const count = Math.ceil((lens.top - lens.bottom) / degrees);
+  const toPlane = (e: number, d: number): ProfilePoint => [d * Math.cos(e), lens.focus + d * Math.sin(e)];
+  const near: ProfilePoint[] = [];
+  const far: ProfilePoint[] = [];
+  // The glass ends jointClear off the plane, where a panel's rings already stand a little otherwise: a panel is sampled to
+  // 2° into its own side; the back's rings are the same at every plan angle.
+  const samples = sides.flatMap((section) => {
+    if (section.kind === "back") return [{ section, angle: joint }];
+    const inward = Math.abs(wrapHalf(section.from - joint)) < 1e-9 ? 1 : -1;
+    return [0, 1, 2].map((k) => ({ section, angle: joint + inward * k * degrees }));
+  });
+  const count = Math.ceil((lens.top - lens.bottom) / (0.2 * degrees));
   for (let k = 0; k <= count; k += 1) {
     const e = lens.bottom + ((lens.top - lens.bottom) * k) / count;
-    const spans = sides.map((section) => glassAlong(section, joint, e)).filter((span): span is readonly [number, number] => span !== undefined);
-    if (spans.length > 0) last = [Math.min(...spans.map((s) => s[0])) - 0.008, Math.max(...spans.map((s) => s[1])) + 0.01];
-    inner.push([last[0] * Math.cos(e), clamp(lens.focus + last[0] * Math.sin(e), baseY, crownY)]);
-    outer.push([last[1] * Math.cos(e), clamp(lens.focus + last[1] * Math.sin(e), baseY, crownY)]);
+    const spans = samples.map(({ section, angle }) => glassAlong(section, angle, e)).filter((span): span is readonly [number, number] => span !== undefined);
+    if (spans.length === 0) continue;
+    near.push([e, Math.min(...spans.map((s) => s[0])) - 0.008]);
+    far.push(toPlane(e, Math.max(...spans.map((s) => s[1])) + 0.01));
   }
-  const [innerFirst = [f, baseY], innerLast = [f, crownY]] = [inner[0], inner[inner.length - 1]];
-  const [outerFirst = [f, baseY], outerLast = [f, crownY]] = [outer[0], outer[outer.length - 1]];
-  return [[innerFirst[0], baseY], ...inner, [innerLast[0], crownY], [outerLast[0], crownY], ...[...outer].reverse(), [outerFirst[0], baseY]];
+  // The hull is straight in (elevation, distance), so a span of it is drawn in the plane as the arc it is, a degree a point.
+  const inner: ProfilePoint[] = [];
+  const corners = lowerHull(near);
+  corners.forEach((i, k) => {
+    const [e0, d0] = near[i] ?? [0, f];
+    const [e1, d1] = near[corners[k + 1] ?? i] ?? [e0, d0];
+    const steps = Math.max(1, Math.ceil((e1 - e0) / degrees));
+    for (let s = 0; s < steps; s += 1) inner.push(toPlane(e0 + ((e1 - e0) * s) / steps, d0 + ((d1 - d0) * s) / steps));
+  });
+  // The far face's hull, on the side away from the focus: the upper chain across the chord between its two ends.
+  const [first = [f, baseY], last = [f, crownY]] = [far[0], far[far.length - 1]];
+  const length = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  const along: ProfilePoint = [(last[0] - first[0]) / length, (last[1] - first[1]) / length];
+  const awaySign = -along[1] * (0 - first[0]) + along[0] * (lens.focus - first[1]) > 0 ? -1 : 1;
+  const frame = (p: ProfilePoint): ProfilePoint => [(p[0] - first[0]) * along[0] + (p[1] - first[1]) * along[1], awaySign * (-(p[0] - first[0]) * along[1] + (p[1] - first[1]) * along[0])];
+  const sorted = far.map((p) => ({ p, q: frame(p) })).sort((a, b) => a.q[0] - b.q[0]);
+  const upper = lowerHull(sorted.map(({ q }) => [q[0], -q[1]])).map((i) => sorted[i]?.p ?? first);
+  const [innerFirst = first, innerLast = last] = [inner[0], inner[inner.length - 1]];
+  const [outerFirst = first, outerLast = last] = [upper[0], upper[upper.length - 1]];
+  const below = baseY - 1;
+  const above = crownY + 1;
+  return clipToBand([[innerFirst[0], below], ...inner, [innerLast[0], above], [outerLast[0], above], ...[...upper].reverse(), [outerFirst[0], below]], baseY, crownY);
 }
 
 function lensDrafts(): Draft[] {
@@ -887,7 +951,7 @@ function machineDrafts(): Draft[] {
     { kind: "cylinder", from: framePoint(0, 0, topY - 0.01), to: framePoint(0, 0, governorTop), radius: 0.01 },
     ...[-1, 1].flatMap((side): Shape[] => [
       { kind: "cylinder", from: framePoint(0, 0, governorTop - 0.01), to: framePoint(side * 0.11, 0, governorTop - 0.15), radius: 0.006 },
-      { kind: "cylinder", from: framePoint(side * 0.11 - 0.035 * side, 0, governorTop - 0.15), to: framePoint(side * 0.11 + 0.035 * side, 0, governorTop - 0.15), radius: 0.035 },
+      { kind: "sphere", centre: framePoint(side * 0.11, 0, governorTop - 0.15), radius: 0.035 },
     ]),
   ]);
   brass("crank", 7, [
@@ -907,7 +971,8 @@ function machineDrafts(): Draft[] {
       { kind: "cylinder", from: [0, burnerTop - 0.145, 0], to: [0, burnerTop, 0], radius: 0.065 },
     ],
   });
-  drafts.push({ group: "lamp", kind: "chimney", material: "glass", assembly: "chimney", rank: 1, shapes: [{ kind: "cylinder", from: [0, lens.focus + 0.055, 0], to: [0, lens.focus + 0.45, 0], radius: 0.05 }] });
+  // The chimney stands on the burner round the flame.
+  drafts.push({ group: "lamp", kind: "chimney", material: "glass", assembly: "chimney", rank: 1, shapes: [{ kind: "cylinder", from: [0, burnerTop + gap, 0], to: [0, lens.focus + 0.45, 0], radius: 0.05 }] });
   return drafts;
 }
 

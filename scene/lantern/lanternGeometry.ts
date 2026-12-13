@@ -2,7 +2,7 @@ import { BufferGeometry, Float32BufferAttribute } from "three";
 import { lanternArrival } from "@/lib/build";
 import { lanternParts, type LanternPart, type MasonryShare } from "@/lib/lighthouse/lantern";
 import type { Shape } from "@/lib/lighthouse/solids";
-import { addBox, addCylinder, addPrism, addRevolved, addSector, addSlab, ShapeWriter } from "@/scene/tower/shapeGeometry";
+import { addBox, addCylinder, addPrism, addRevolved, addSector, addSlab, addSphere, ShapeWriter } from "@/scene/tower/shapeGeometry";
 
 /**
  * The top of the tower as merged geometries in world metres (lib/lighthouse/lantern.ts), one per family of material:
@@ -50,6 +50,7 @@ function addShape(writer: ShapeWriter, shape: Shape): void {
   else if (shape.kind === "cylinder") addCylinder(writer, shape);
   else if (shape.kind === "revolved") addRevolved(writer, shape);
   else if (shape.kind === "slab") addSlab(writer, shape);
+  else if (shape.kind === "sphere") addSphere(writer, shape);
   else addPrism(writer, shape);
 }
 
@@ -118,6 +119,7 @@ function topOf(shape: Shape): number {
   if (shape.kind === "sector" || shape.kind === "prism") return shape.heights[1];
   if (shape.kind === "cylinder") return Math.max(shape.from[1], shape.to[1]) + shape.radius;
   if (shape.kind === "revolved") return Math.max(...shape.profile.map((p) => p[1]));
+  if (shape.kind === "sphere") return shape.centre[1] + shape.radius;
   return Math.max(...shape.outline.map((p) => p[1]));
 }
 
