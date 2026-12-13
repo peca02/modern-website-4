@@ -42,9 +42,11 @@ import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
 /**
  * The glass draws after everything else, in this order, because transparent objects round one centre do not sort by
  * depth: from the lantern shot the back's rings stand behind the lamp's chimney, the panels in front of it and the
- * glazing round them all.
+ * glazing round them all. The rings write depth (they cover what lies behind them), so a ring in front of another
+ * hides it whichever draws first. Between the chimney and the panels the scene drawn so far is copied for the panels'
+ * refraction on High (scene/lantern/sceneCopy.ts), so they show the lamp, the chimney and the back's rings.
  */
-export const glassRenderOrder = { back: 5, chimney: 6, panel: 7, glazing: 8 } as const;
+export const glassRenderOrder = { back: 5, chimney: 6, copy: 7, panel: 8, glazing: 9 } as const;
 
 export const topUniforms = {
   uStory: { value: 0 },
@@ -275,10 +277,11 @@ class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateria
 
 /**
  * The glass (scene/lantern/glass.ts): the glazing and the chimney, and the lens's rings, instanced by section
- * (scene/lantern/Lens.tsx). A ring (aPart.w its id) shows what it refracts from the computed environment and covers
- * what lies behind it; a pane or the chimney (aPart.w noRing) lets what lies behind show through, less what it
- * reflects. Straight alpha over the tone-mapped scene, no depth written, front faces only, so each face shows once; it
- * casts no shadow.
+ * (scene/lantern/Lens.tsx). A ring (aPart.w its id) shows what it refracts and covers what lies behind it: the computed
+ * environment, or on High for the panels the scene copied behind them, mixed in after the tone mapping as the blend
+ * would (display(glass / α)·α plus what passes of the copy). A pane or the chimney (aPart.w noRing) lets what lies
+ * behind show through, less what it reflects: straight alpha over the tone-mapped scene. Front faces only, so each face
+ * shows once; no depth written but by the rings (Lens.tsx); it casts no shadow.
  */
 class TopGlassMaterial extends ShaderMaterial {
   constructor() {
@@ -342,10 +345,17 @@ class TopGlassMaterial extends ShaderMaterial {
           vec3 sun = uSunLight * glassFresnel(dot(h, toEye)) * pow(max(dot(n, h), 0.0), 1500.0) * 60.0 * max(dot(n, uSunDirection), 0.0);
           if (inside) sun *= lanternPass(p, uSunDirection);
           int ring = int(floor(vGlassLook.y + 0.5));
+          // What the ring passes of the scene copied behind it, already in display values, and the share of the
+          // ring's own light, which the tone mapping takes first.
+          vec3 behind = vec3(0.0);
+          float own = 1.0;
           if (ring >= 0) {
             float fresnel = glassFresnel(cosine);
             vec3 light = fresnel * reflected + sun + (1.0 - fresnel) * lensTransmitted(ring, p, vGlassRest, vGlassAxis, n, -toEye);
-            gl_FragColor = vec4(applyFog(light, p), 1.0);
+            own = 1.0 - (1.0 - fresnel) * lensBehindShare;
+            behind = (1.0 - fresnel) * lensBehind;
+            // The fog in front of the glass veils its own light; the copy carries its own.
+            gl_FragColor = vec4(applyFog(light / own, p), 1.0);
           } else {
             vec2 slab = glassSlab(cosine);
             vec3 light = applyFog(slab.x * reflected + sun, p);
@@ -354,6 +364,7 @@ class TopGlassMaterial extends ShaderMaterial {
           }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          gl_FragColor.rgb = gl_FragColor.rgb * own + behind;
         }
       `,
       transparent: true,

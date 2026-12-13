@@ -1,4 +1,4 @@
-import { DataTexture, FloatType, NearestFilter, RGBAFormat, type IUniform } from "three";
+import { DataTexture, FloatType, NearestFilter, RGBAFormat, UnsignedByteType, type IUniform, type Texture } from "three";
 import { float } from "@/lib/lighthouse/glsl";
 import { lantern, lens, lensRings } from "@/lib/lighthouse/lantern";
 import { outlineNormals, simplified } from "@/scene/tower/shapeGeometry";
@@ -11,8 +11,9 @@ import { outlineNormals, simplified } from "@/scene/tower/shapeGeometry";
  * ring's profile (the same simplified polygon its geometry is turned from, scene/lantern/lensGeometry.ts), reflected
  * wholly where it meets a face beyond the critical angle (the catadioptric and back prisms), and refracted out; where
  * it leaves it meets the computed environment, through the glazing, and is tinted by its path in the glass. Each
- * channel takes its own index, so the edges of the prisms fringe. A pane or the chimney is a thin slab: it hardly bends
- * the view, so what lies behind shows through, less what its two faces reflect.
+ * channel takes its own index, so the edges of the prisms fringe. On High (uRefraction 1) a ring of the panels meets
+ * what lies behind instead, the scene drawn so far (scene/lantern/sceneCopy.ts), where its exit ray leads. A pane or the
+ * chimney is a thin slab: it hardly bends the view, so what lies behind shows through, less what its two faces reflect.
  */
 
 /** The spread of the index between the F and C lines, from the Abbe number: n_F − n_C = (n_d − 1) / V. */
@@ -61,15 +62,38 @@ function ringTexture(): DataTexture {
   return texture;
 }
 
+/** Until the first copy: one black texel, never sampled while uRefraction is 0. */
+function blankTexture(): DataTexture {
+  const texture = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const sceneColour: IUniform<Texture> = { value: blankTexture() };
+
 export const glassUniforms = {
   uLensRings: { value: ringTexture() },
+  /** 1 where the panels refract the scene copied behind them (High), 0 where only the environment. */
+  uRefraction: { value: 0 },
+  uSceneColour: sceneColour,
 } satisfies Record<string, IUniform>;
+
+/**
+ * Where a panel's exit ray meets what lies behind it: the far side of the shell the back's prisms make round the focus
+ * (their nearest point to it). A panel's rings send the view toward the focus, past the lamp, to the back's rings, and
+ * through those to the far glazing; the copy holds all of it as the eye sees it there, so the view through a panel
+ * crosses over and stands inverted, as through a real lens.
+ */
+const behindRadius = Math.min(...lensRings.filter((ring) => ring.zone === "back").flatMap((ring) => ring.profile.map(([r, y]) => Math.hypot(r, y))));
 
 const f0 = ((lens.index - 1) / (lens.index + 1)) ** 2;
 
 /** Needs skyGlsl and lanternPassGlsl before it. */
 export const glassGlsl = /* glsl */ `
 uniform highp sampler2D uLensRings;
+uniform float uRefraction;
+uniform sampler2D uSceneColour;
+uniform mat4 projectionMatrix;
 
 #define LENS_EDGES ${maxEdges}
 vec4 glassEdge[LENS_EDGES];
@@ -154,8 +178,16 @@ vec3 glassTrace(vec2 uv, vec3 u, vec3 v, vec3 d, float index, out float path, ou
   return d;
 }
 
+// What a ring takes from the scene copied behind it (High): the display colour per channel, weighted by the share
+// that channel's light passes, and the mean of those shares.
+vec3 lensBehind;
+float lensBehindShare;
+
 // The light a ring of the lens sends toward the eye through its face at p (rest: the same point without the arrival's
-// drop), its normal n toward the eye; axis is its panel's axis (unused behind). Each channel is traced with its own index.
+// drop), its normal n toward the eye; axis is its panel's axis (unused behind). Each channel is traced with its own
+// index. Where a panel's ring refracts the scene (uRefraction 1) and the channel's exit ray leads on away from the eye
+// to the far side of the back's shell, it samples the copy where that ray meets it, into lensBehind; otherwise it meets
+// the environment.
 vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) {
   vec4 head = texelFetch(uLensRings, ivec2(0, ring), 0);
   glassEdges = int(head.x + 0.5);
@@ -179,14 +211,35 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
     v = rho > 1e-5 ? radial / rho : vec3(0.0, 1.0, 0.0);
     uv = vec2(along, rho);
   }
+  bool scene = uRefraction > 0.5 && head.y < 0.5;
+  lensBehind = vec3(0.0);
+  lensBehindShare = 0.0;
   vec3 light = vec3(0.0);
   for (int c = 0; c < 3; c++) {
     float index = glassIndex[c];
     float path;
     float through;
     vec3 leaving = glassTrace(uv, u, v, refract(view, n, 1.0 / index), index, path, through);
+    float passed = through * exp(-glassAbsorption[c] * path);
+    float far = -1.0;
+    if (scene && dot(leaving, view) > 0.0) {
+      vec3 o = p - vec3(0.0, ${float(lens.focus)}, 0.0);
+      float b = dot(o, leaving);
+      float reach = b * b - dot(o, o) + ${float(behindRadius * behindRadius)};
+      if (reach > 0.0) far = sqrt(reach) - b;
+    }
+    if (far > 0.0) {
+      vec4 clip = projectionMatrix * viewMatrix * vec4(p + far * leaving, 1.0);
+      if (clip.w > 1e-3) {
+        vec2 screen = clamp(0.5 + 0.5 * clip.xy / clip.w, 0.0, 1.0);
+        vec3 sampled = textureLod(uSceneColour, screen, 0.0).rgb;
+        lensBehind[c] = passed * sampled[c];
+        lensBehindShare += passed / 3.0;
+        continue;
+      }
+    }
     vec3 beyond = glassBeyond(p, leaving, true);
-    light[c] = beyond[c] * through * exp(-glassAbsorption[c] * path);
+    light[c] = beyond[c] * passed;
   }
   return light;
 }

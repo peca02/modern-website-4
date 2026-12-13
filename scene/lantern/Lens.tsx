@@ -5,6 +5,7 @@ import { Matrix4, type InstancedMesh } from "three";
 import { lensSections } from "@/lib/lighthouse/lantern";
 import { createLensFrame } from "@/scene/lantern/lanternGeometry";
 import { createLensGlass, type LensKind } from "@/scene/lantern/lensGeometry";
+import { copyBehindGlass, createCopyTrigger } from "@/scene/lantern/sceneCopy";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 
 const sectionsOf = (kind: LensKind) => lensSections.filter((section) => section.kind === kind);
@@ -24,11 +25,13 @@ function placeSections(mesh: InstancedMesh | null, kind: LensKind): void {
  * The lens (lib/lighthouse/lantern.ts) in one group on the tower's axis, so that it turns as one (phase 6): its bronze
  * frame (the base ring, the astragals and the crown ring) and its glass, the three bullseye panels and the back's three
  * sixths each an instance of one geometry (scene/lantern/lensGeometry.ts), arriving ring by ring. The section never
- * cuts it, and its glass casts no shadow; the glass is drawn in glassRenderOrder.
+ * cuts it, and its glass casts no shadow; the glass is drawn in glassRenderOrder, the rings writing depth, and before
+ * the panels an object that draws nothing copies the scene behind them on High (scene/lantern/sceneCopy.ts).
  */
 export function Lens() {
   const [frame] = useState(createLensFrame);
   const [glass] = useState(createLensGlass);
+  const [trigger] = useState(createCopyTrigger);
   const panels = useRef<InstancedMesh>(null);
   const back = useRef<InstancedMesh>(null);
 
@@ -43,11 +46,14 @@ export function Lens() {
         <topMetalMaterial />
         <topMetalDepthMaterial attach="customDepthMaterial" />
       </mesh>
+      <mesh geometry={trigger} frustumCulled={false} renderOrder={glassRenderOrder.copy} onBeforeRender={copyBehindGlass}>
+        <meshBasicMaterial transparent colorWrite={false} depthWrite={false} depthTest={false} />
+      </mesh>
       <instancedMesh ref={back} args={[glass.back, undefined, sectionsOf("back").length]} frustumCulled={false} renderOrder={glassRenderOrder.back}>
-        <topGlassMaterial />
+        <topGlassMaterial depthWrite />
       </instancedMesh>
       <instancedMesh ref={panels} args={[glass.panel, undefined, sectionsOf("panel").length]} frustumCulled={false} renderOrder={glassRenderOrder.panel}>
-        <topGlassMaterial />
+        <topGlassMaterial depthWrite />
       </instancedMesh>
     </group>
   );
