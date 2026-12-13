@@ -224,6 +224,9 @@ const walkLengths = (() => {
   return lengths;
 })();
 
+/** The climber's eye stands this high over the walking surface: The climb's rail camera, and lantern.ts lensPassage. */
+export const walkingEye = 1.6;
+
 /** Length of the walking line, metres. */
 export const walkLength = walkLengths[walkLengths.length - 1] ?? 0;
 

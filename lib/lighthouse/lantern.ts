@@ -1,4 +1,4 @@
-import { deck, hatches, inStairSpace, pitchLine, stair, storeys, walkAt, walkLength, within, wrapHalf } from "./interior.ts";
+import { deck, hatches, inStairSpace, pitchLine, stair, storeys, walkAt, walkingEye, walkLength, within, wrapHalf } from "./interior.ts";
 import { swellBearing } from "./sea.ts";
 import {
   boundsOf,
@@ -1022,12 +1022,11 @@ const passageClear = 0.12;
 export const lensPassage: readonly Point3[] = (() => {
   const end = walkAt(walkLength, { x: 0, y: 0, z: 0 });
   const entry = Math.atan2(end.z, end.x);
-  const eye = 1.6;
   const at = (radius: number, angle: number, y: number): Point3 => [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
   const round: Point3[] = [];
   const turn = wrapHalf(facing - entry);
   for (let k = 0; k <= 24; k += 1) round.push(at(0.4, entry + (turn * k) / 24, lens.focus));
-  return [[end.x, end.y + eye, end.z], at(1.45, entry, lens.focus), ...round, at(10, facing, lens.focus)];
+  return [[end.x, end.y + walkingEye, end.z], at(1.45, entry, lens.focus), ...round, at(10, facing, lens.focus)];
 })();
 
 type Body = { readonly name: string; readonly assembly: string; readonly glass: boolean; readonly points: Point3[]; readonly bounds: Bounds; readonly inside: (p: Point3, margin: number) => boolean };

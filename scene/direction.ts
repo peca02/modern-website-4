@@ -1,8 +1,11 @@
 import type { Vector3 } from "three";
 import { at, build, layout, storyEnd, tide } from "@/lib/beats";
-import { storeys, type StoreyId } from "@/lib/lighthouse/interior";
+import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
+import { cableTop, clockwork, lamp, lensPassage } from "@/lib/lighthouse/lantern";
+import { door, windows } from "@/lib/lighthouse/openings";
 import { tideHeight } from "@/lib/lighthouse/tide";
-import { sample, type Key } from "@/lib/track";
+import { bore, courses } from "@/lib/lighthouse/tower";
+import { clamp01, sample, smoothstep, type Key } from "@/lib/track";
 
 /**
  * All scene timing: keyframe tracks over the story position, like a shot list. Story camera moves
@@ -22,7 +25,8 @@ export function shapeOf(aspect: number): Shape {
  */
 const referenceAspect: Readonly<Record<Shape, number>> = { wide: 1.6, portrait: 375 / 812 };
 
-export type Shot = {
+/** The orbit camera: the story's camera outside the tower, posed round its axis (the rail takes over inside, poseAt). */
+type Shot = {
   /** Orbit around the tower's axis in radians; 0 looks from +z toward the axis. */
   azimuth: number;
   distance: number;
@@ -141,6 +145,278 @@ const lensFrameIn = at("lantern", 0.62);
 const lensFrameOut = at("lantern", 0.78);
 const lanternAll = at("lantern", 0.95);
 
+/**
+ * The climb (chapter 7): from Lantern and lens' key state the orbit comes round through the east, over the cut's east
+ * edge to the kept side, and spirals down to rest before the door (lib/lighthouse/openings.ts door), close enough that
+ * the door fills the frame. There the rail (railAt) takes over from rest: it walks in through the door's passage, round
+ * the entrance floor and up every flight past the rooms to the deck, then up into the lantern past the clockwork, in
+ * through the back's glass to the lamp and half round it to the central bullseye's side, where Night takes over.
+ */
+const doorStep = walkAt(0, { x: 0, y: 0, z: 0 });
+const doorFace = Math.hypot(doorStep.x, doorStep.z);
+const doorEye = doorStep.y + walkingEye;
+/** The orbit stands at azimuth a at plan angle atan2(cos a, sin a), so this one faces the door along its axis. */
+const doorAzimuth = Math.PI / 2 - wrapHalf(door.angle);
+/** How far out from the door's face the orbit comes to rest, and how far below the eye it looks on the axis. */
+const doorApproach = 3.2;
+const doorLookDown = 1.1;
+const climbSwing = at("climb", 0.05);
+/** The orbit rests at the door here, where the rail starts; the rail stops at the bullseye's side. */
+const atDoor = at("climb", 0.11);
+const railStop = at("climb", 0.98);
+/** The rail takes over on the set curve while the orbit comes to rest and the rail starts (positions and targets, never angles). */
+const railBlend = [atDoor - 0.004, atDoor + 0.004] as const;
+/** Until Night (phase 5b) backs out through the central bullseye, the orbit returns after the climb. */
+const climbEnd = at("climb", 1);
+const railLeave = [climbEnd, at("night", 0.08)] as const;
+
+/** Lengths along lensPassage from its first point, the end of the walking line at the climber's eye. */
+const passageLengths: readonly number[] = lensPassage.reduce<number[]>((lengths, point, k) => {
+  const before = lensPassage[k - 1];
+  lengths.push(before ? (lengths[k - 1] ?? 0) + Math.hypot(point[0] - before[0], point[1] - before[1], point[2] - before[2]) : 0);
+  return lengths;
+}, []);
+const passageAt = (k: number) => walkLength + (passageLengths[k] ?? 0);
+/** Where the climb's rail ends: the central bullseye's side, on the focal plane (lensPassage's last point but one). */
+const railEnd = passageAt(lensPassage.length - 2);
+/** Where the walking line leaves the door's passage at the walking radius. */
+const passageEnd = doorFace - stair.walking;
+
+/**
+ * The rail before smoothing, at a distance along it: outside the door along its axis (negative distances), the walking
+ * line at the climber's eye, then lensPassage, which goes on out along the central bullseye's axis beyond railEnd.
+ */
+function railRaw(distance: number, out: Point): Point {
+  if (distance <= walkLength) {
+    walkAt(distance, out);
+    const outward = Math.max(-distance, 0);
+    out.x += Math.cos(door.angle) * outward;
+    out.y += walkingEye;
+    out.z += Math.sin(door.angle) * outward;
+    return out;
+  }
+  const along = distance - walkLength;
+  let k = 1;
+  while (k < lensPassage.length - 1 && (passageLengths[k] ?? 0) < along) k += 1;
+  const a = lensPassage[k - 1];
+  const b = lensPassage[k];
+  if (!a || !b) return out;
+  const from = passageLengths[k - 1] ?? 0;
+  const to = passageLengths[k] ?? from;
+  const t = to > from ? Math.min((along - from) / (to - from), 1) : 0;
+  out.x = a[0] + (b[0] - a[0]) * t;
+  out.y = a[1] + (b[1] - a[1]) * t;
+  out.z = a[2] + (b[2] - a[2]) * t;
+  return out;
+}
+
+/**
+ * The rail is the raw line averaged over a short stretch either side, so its corners (the passage turning onto the
+ * walking line, a flight meeting its landing, the way up into the lens) are rounded and the eye never changes
+ * direction at once. The stretch is 0.4 m on the walking line (the average stands about a centimetre inside its
+ * circle), shorter in the lantern, whose turns are tight, and none at the rail's end, so it ends on lensPassage.
+ */
+const railSmoothing: readonly Key[] = [
+  [walkLength - 0.5, 0.4],
+  [passageAt(1), 0.15],
+  [railEnd - 0.4, 0.15],
+  [railEnd, 0],
+];
+const smoothingSamples = 4;
+const rawPoint: Point = { x: 0, y: 0, z: 0 };
+
+function railPoint(distance: number, out: Point): Point {
+  const half = sample(railSmoothing, distance, "linear");
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (let k = -smoothingSamples; k <= smoothingSamples; k += 1) {
+    railRaw(distance + (k * half) / smoothingSamples, rawPoint);
+    x += rawPoint.x;
+    y += rawPoint.y;
+    z += rawPoint.z;
+  }
+  const count = 2 * smoothingSamples + 1;
+  out.x = x / count;
+  out.y = y / count;
+  out.z = z / count;
+  return out;
+}
+
+/**
+ * Where the eye looks: a short way ahead on the rail, up only part of the rise there (no roll); into each room as it
+ * comes up through the room's floor, so its furniture shows; toward each window it passes close, so the dusk sea
+ * shows through it; toward the clockwork as it comes up through the deck's hatch; and at the lamp from the way up into
+ * the lens on.
+ */
+const look = {
+  /** How far ahead along the rail the eye looks, how much of the rise there it looks up, and how far its target stands. */
+  ahead: 2,
+  pitch: 0.5,
+  reach: 4,
+} as const;
+
+/**
+ * A glance turns the look toward the point `toward` by up to `peak` of the way at `at` along the rail (further on
+ * portrait, whose view is narrower, so what it looks at still stands near the middle), from `before`
+ * metres ahead of it to `after` metres past it; meanwhile the eye goes `slow` times slower, on a plateau from a metre
+ * before `at` to `after` past it, easing off over a metre either side.
+ */
+type Glance = {
+  readonly at: number;
+  readonly toward: Point;
+  readonly before: number;
+  readonly after: number;
+  readonly peak: Readonly<Record<Shape, number>>;
+  readonly slow: number;
+};
+
+/**
+ * A window draws the look when the eye passes within `near` of its middle at the bore. Its glance ends soon after,
+ * since past it the window falls behind and the look must come back before it would turn the other way; the look
+ * aims `far` out along the window's axis, `dip` below the eye's level, at the sea.
+ */
+const windowGlance = { near: 0.6, before: 2, after: 1.7, peak: { wide: 0.85, portrait: 0.97 }, slow: 3, far: 60, dip: 0.05 } as const;
+
+const windowGlances: readonly Glance[] = windows.flatMap((window): Glance[] => {
+  const sill = courses[window.course]?.bottom ?? 0;
+  const head = courses[window.course + window.courses - 1]?.top ?? sill;
+  const middle = { x: Math.cos(window.angle) * bore, y: (sill + head) / 2, z: Math.sin(window.angle) * bore };
+  const eye: Point = { x: 0, y: 0, z: 0 };
+  let best = { gap: Infinity, at: 0, y: 0 };
+  for (let distance = 0; distance <= walkLength; distance += 0.05) {
+    railPoint(distance, eye);
+    const gap = Math.hypot(eye.x - middle.x, eye.y - middle.y, eye.z - middle.z);
+    if (gap < best.gap) best = { gap, at: distance, y: eye.y };
+  }
+  if (best.gap > windowGlance.near) return [];
+  const { far, dip, before, after, peak, slow } = windowGlance;
+  return [{ at: best.at, toward: { x: Math.cos(window.angle) * far, y: best.y - far * dip, z: Math.sin(window.angle) * far }, before, after, peak, slow }];
+});
+
+/** A room draws the look when the eye has come `above` over its floor, toward the axis `low` over the floor. */
+const roomGlance = { above: 1.2, before: 2, after: 1.5, peak: { wide: 0.6, portrait: 0.75 }, slow: 1.8, low: 0.5 } as const;
+
+const roomGlances: readonly Glance[] = roomIds.map((room): Glance => {
+  const floor = storeys.find((storey) => storey.id === room)?.floor ?? 0;
+  const eye: Point = { x: 0, y: 0, z: 0 };
+  let distance = 0;
+  while (distance < walkLength && railPoint(distance, eye).y < floor + roomGlance.above) distance += 0.05;
+  const { before, after, peak, slow, low } = roomGlance;
+  return { at: distance, toward: { x: 0, y: floor + low, z: 0 }, before, after, peak, slow };
+});
+
+const glances: readonly Glance[] = [...windowGlances, ...roomGlances].sort((a, b) => a.at - b.at);
+
+/** Where the eye comes up level with the deck, so the clockwork stands at its height ahead. */
+const deckLevel = (() => {
+  const eye: Point = { x: 0, y: 0, z: 0 };
+  let distance = walkLength;
+  while (distance > 0 && railPoint(distance, eye).y > deck.top) distance -= 0.05;
+  return distance;
+})();
+/** The clockwork's middle on the axis: its plates stand from the drum's foot (cableTop less the drum's height) up their height. */
+const clockworkMiddle: Point = { x: 0, y: cableTop - clockwork.drum.height + clockwork.plateHeight / 2, z: 0 };
+const lampFocus: Point = { x: lamp.focus[0], y: lamp.focus[1], z: lamp.focus[2] };
+/** The look turns from the clockwork to the lamp while the eye rises from the deck to the focal plane outside the lens. */
+const lampTurn = [walkLength - 0.3, passageAt(1)] as const;
+
+/**
+ * The pace: how long the eye takes over each metre of the rail, relative to a flight's. It starts from rest at the door
+ * at an even acceleration over `start` metres (the time to cover s grows as √s), and goes slower through the passage
+ * while the field of view widens, at each glance, by the clockwork and inside the lens (extra time per metre); story
+ * positions follow from it over the rail's span, so the eye passes every key without stopping.
+ */
+const pace = { start: 2, passage: 1.5, clockwork: 2, lens: 3 } as const;
+
+function slowness(distance: number): number {
+  const walked = distance + doorApproach;
+  let value = walked < pace.start ? 1 / Math.sqrt(Math.max(walked, 0.01) / pace.start) : 1;
+  value += pace.passage * (1 - smoothstep(0, passageEnd, Math.abs(distance - passageEnd / 2)));
+  for (const glance of glances) {
+    const past = distance - glance.at;
+    value += (glance.slow - 1) * (1 - smoothstep(1, 2, past < 0 ? -past : past - glance.after + 1));
+  }
+  value += pace.clockwork * smoothstep(deckLevel - 1, deckLevel, distance);
+  return value + pace.lens * smoothstep(walkLength, passageAt(1), distance);
+}
+
+/** Story position → distance along the rail, from the pace, in keys every railStep metres (lib/track.ts monotone). */
+const railStep = 0.25;
+const railKeys: readonly Key[] = (() => {
+  const distances: number[] = [];
+  for (let distance = -doorApproach; distance < railEnd; distance += railStep) distances.push(distance);
+  distances.push(railEnd);
+  const times = distances.map((distance, k) => {
+    const before = distances[k - 1];
+    return before === undefined ? 0 : ((slowness(before) + slowness(distance)) / 2) * (distance - before);
+  });
+  let total = 0;
+  const cumulative = times.map((time) => (total += time));
+  return distances.map((distance, k): Key => [atDoor + ((railStop - atDoor) * (cumulative[k] ?? 0)) / total, distance]);
+})();
+
+/** The story position at which the eye reaches a distance along the rail. */
+function railStory(distance: number): number {
+  return sample(
+    railKeys.map(([position, along]): Key => [along, position]),
+    distance,
+    "linear",
+  );
+}
+/** The field of view widens while the eye passes through the door's passage. */
+const railEntering = railStory(0);
+const railInside = railStory(passageEnd);
+
+const railScratch = { ahead: { x: 0, y: 0, z: 0 } };
+/** The look as a heading (plan angle, atan2(z, x)) and an elevation, so it turns like a head, without roll. */
+const view = { heading: 0, elevation: 0 };
+/** Outside the door the rail looks down at it as the orbit does where it comes to rest, and levels out by the door's face. */
+const doorDip = Math.atan2(doorLookDown, doorFace + doorApproach);
+
+/** Turns the view toward the point `to` seen from `from` by `weight` of its heading's and its elevation's difference. */
+function turnToward(from: Point, to: Point, weight: number): void {
+  if (weight <= 0) return;
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  view.heading += wrapHalf(Math.atan2(dz, dx) - view.heading) * weight;
+  view.elevation += (Math.atan2(to.y - from.y, Math.hypot(dx, dz)) - view.elevation) * weight;
+}
+
+/** The rail's eye and look target at a distance along it, on a screen of this shape. */
+function railAt(distance: number, shape: Shape, eye: Point, target: Point): void {
+  const { ahead } = railScratch;
+  railPoint(distance, eye);
+  railPoint(distance + look.ahead, ahead);
+  const run = Math.hypot(ahead.x - eye.x, ahead.z - eye.z);
+  view.heading = Math.atan2(ahead.z - eye.z, ahead.x - eye.x);
+  view.elevation = Math.atan2((ahead.y - eye.y) * look.pitch, run) - doorDip * (1 - smoothstep(-doorApproach, 0, distance));
+  for (const glance of glances) {
+    const past = distance - glance.at;
+    turnToward(eye, glance.toward, glance.peak[shape] * (1 - smoothstep(0, past < 0 ? glance.before : glance.after, Math.abs(past))));
+  }
+  const toLamp = smoothstep(lampTurn[0], lampTurn[1], distance);
+  turnToward(eye, clockworkMiddle, smoothstep(deckLevel - 0.6, deckLevel + 0.6, distance) * (1 - toLamp));
+  turnToward(eye, lampFocus, toLamp);
+  const level = Math.cos(view.elevation) * look.reach;
+  target.x = eye.x + Math.cos(view.heading) * level;
+  target.y = eye.y + Math.sin(view.elevation) * look.reach;
+  target.z = eye.z + Math.sin(view.heading) * level;
+}
+
+/** The set curve (strong deceleration to a stop), as the arrivals use it. */
+function setCurve(t: number): number {
+  const rest = 1 - clamp01(t);
+  return 1 - rest * rest * rest;
+}
+
+/** How much of the pose the rail gives: none outside the climb. */
+function railWeight(position: number): number {
+  if (position <= railBlend[0] || position >= railLeave[1]) return 0;
+  if (position < railBlend[1]) return setCurve((position - railBlend[0]) / (railBlend[1] - railBlend[0]));
+  return 1 - smoothstep(railLeave[0], railLeave[1], position);
+}
+
 const roomVisits: readonly (readonly [room: StoreyId, from: number, to: number])[] = [
   ["store", storeIn, storeOut],
   ["kitchen", kitchenIn, kitchenOut],
@@ -194,6 +470,9 @@ const azimuth: readonly Key[] = [
   [domeIn, lanternAzimuth],
   [lanternShot, lanternAzimuth],
   [lanternAll, lanternAzimuth],
+  [atDoor, doorAzimuth],
+  [climbEnd, doorAzimuth],
+  [nightFramed, lanternAzimuth + 0.15],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
@@ -228,6 +507,10 @@ const distance: readonly Key[] = [
   [lensFrameIn, 13],
   [lensFrameOut, 12.5],
   [lanternAll, 21],
+  [climbSwing, 24],
+  [atDoor, doorFace + doorApproach],
+  [climbEnd, doorFace + doorApproach],
+  [nightFramed, 21],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
@@ -251,6 +534,9 @@ const height: readonly Key[] = [
   [lensFrameIn, 48.2],
   [lensFrameOut, 48.5],
   [lanternAll, 48.8],
+  [atDoor, doorEye],
+  [climbEnd, doorEye],
+  [nightFramed, 48.8],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -274,6 +560,9 @@ const targetY: readonly Key[] = [
   [lensFrameIn, 47.5],
   [lensFrameOut, 47.3],
   [lanternAll, 47.5],
+  [atDoor, doorEye - doorLookDown],
+  [climbEnd, doorEye - doorLookDown],
+  [nightFramed, 47.5],
 ];
 
 const fov: PerShape = {
@@ -286,6 +575,10 @@ const fov: PerShape = {
     [shaftOut, 38],
     [roomsAll, 38],
     [lanternAll, 38],
+    [railEntering, 50],
+    [railInside, 74],
+    [climbEnd, 74],
+    [nightFramed, 38],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -309,6 +602,10 @@ const fov: PerShape = {
     [lensFrameIn, 66],
     [lensFrameOut, 68],
     [lanternAll, 50],
+    [railEntering, 62],
+    [railInside, 90],
+    [climbEnd, 90],
+    [nightFramed, 50],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -373,12 +670,8 @@ const shiftY: PerShape = {
   ],
 };
 
-export function createShot(): Shot {
-  return { azimuth: 0, distance: 0, height: 0, targetY: 0, fov: 0, shiftX: 0, shiftY: 0 };
-}
-
-/** Fills `out` with the shot at this story position on a screen of this width / height, so the Director allocates nothing per frame. */
-export function shotAt(position: number, aspect: number, out: Shot): Shot {
+/** Fills `out` with the orbit's shot at this story position on a screen of this width / height. */
+function shotAt(position: number, aspect: number, out: Shot): Shot {
   const shape = shapeOf(aspect);
   out.azimuth = sample(azimuth, position);
   out.distance = sample(distance, position);
@@ -388,6 +681,51 @@ export function shotAt(position: number, aspect: number, out: Shot): Shot {
   out.fov = (Math.atan(Math.tan((sample(fov[shape], position) * Math.PI) / 360) * hold) * 360) / Math.PI;
   out.shiftX = sample(shiftX[shape], position);
   out.shiftY = sample(shiftY[shape], position);
+  return out;
+}
+
+export type Point = { x: number; y: number; z: number };
+
+/**
+ * The camera at a story position: where it stands, the point it looks at (with the world's up, so no roll), its
+ * vertical field of view in degrees for this screen, and its lens shift (where the view's centre lands, as a fraction
+ * of the viewport from its centre, x right, y up).
+ */
+export type Pose = { eye: Point; target: Point; fov: number; shiftX: number; shiftY: number };
+
+export function createPose(): Pose {
+  return { eye: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 }, fov: 0, shiftX: 0, shiftY: 0 };
+}
+
+const orbitShot: Shot = { azimuth: 0, distance: 0, height: 0, targetY: 0, fov: 0, shiftX: 0, shiftY: 0 };
+const railEye: Point = { x: 0, y: 0, z: 0 };
+const railTarget: Point = { x: 0, y: 0, z: 0 };
+
+/**
+ * Fills `out` with the camera at this story position on a screen of this width / height: the orbit, and through the
+ * climb the rail, their positions and look targets blended (never their angles). The Director and every script that
+ * poses the camera use this, so the blend exists once; it allocates nothing.
+ */
+export function poseAt(position: number, aspect: number, out: Pose): Pose {
+  const shot = shotAt(position, aspect, orbitShot);
+  out.fov = shot.fov;
+  out.shiftX = shot.shiftX;
+  out.shiftY = shot.shiftY;
+  out.eye.x = Math.sin(shot.azimuth) * shot.distance;
+  out.eye.y = shot.height;
+  out.eye.z = Math.cos(shot.azimuth) * shot.distance;
+  out.target.x = 0;
+  out.target.y = shot.targetY;
+  out.target.z = 0;
+  const weight = railWeight(position);
+  if (weight <= 0) return out;
+  railAt(sample(railKeys, position, "monotone"), shapeOf(aspect), railEye, railTarget);
+  out.eye.x += (railEye.x - out.eye.x) * weight;
+  out.eye.y += (railEye.y - out.eye.y) * weight;
+  out.eye.z += (railEye.z - out.eye.z) * weight;
+  out.target.x += (railTarget.x - out.target.x) * weight;
+  out.target.y += (railTarget.y - out.target.y) * weight;
+  out.target.z += (railTarget.z - out.target.z) * weight;
   return out;
 }
 

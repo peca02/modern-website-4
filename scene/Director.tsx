@@ -10,7 +10,7 @@ import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
-import { airAt, crane, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createPose, poseAt, shapeOf, sunDirection } from "@/scene/direction";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -52,7 +52,7 @@ function glowFreeAt(row: number, height: number): number {
 export function Director() {
   const background = useRef<Color>(null);
   const sun = useRef<DirectionalLight>(null);
-  const shot = useRef(createShot());
+  const pose = useRef(createPose());
   const air = useRef(createAir());
   const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
   const published = useRef("");
@@ -64,15 +64,11 @@ export function Director() {
 
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
-    const current = shotAt(store.story.position, width / height, shot.current);
+    const current = poseAt(store.story.position, width / height, pose.current);
 
     const camera = state.camera;
-    camera.position.set(
-      Math.sin(current.azimuth) * current.distance,
-      current.height,
-      Math.cos(current.azimuth) * current.distance,
-    );
-    camera.lookAt(0, current.targetY, 0);
+    camera.position.set(current.eye.x, current.eye.y, current.eye.z);
+    camera.lookAt(current.target.x, current.target.y, current.target.z);
     if (camera instanceof PerspectiveCamera) {
       camera.fov = current.fov;
       camera.setViewOffset(width, height, -current.shiftX * width, current.shiftY * height, width, height);
