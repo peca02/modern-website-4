@@ -241,7 +241,21 @@ export const build: {
  * Labels that point at the build (components/AnchorLabel.tsx): the scene projects each one's point into store.anchors
  * (scene/Anchors.tsx) and the label shows over its span of the story.
  */
-export const anchorIds = ["bed", "first-course", "door", "stair", "weight-tube", "windows", "casks", "range", "bunks", "armchairs", "desk"] as const;
+export const anchorIds = [
+  "bed",
+  "first-course",
+  "door",
+  "stair",
+  "weight-tube",
+  "windows",
+  "casks",
+  "range",
+  "bunks",
+  "armchairs",
+  "desk",
+  "bullseye",
+  "prism-ring",
+] as const;
 
 export type AnchorId = (typeof anchorIds)[number];
 
@@ -273,6 +287,10 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   armchairs: [at("rooms", 0.69), at("rooms", 0.79)],
   /** The desk (set by rooms 0.847), into the pull-back, ending before the chapter's key state. */
   desk: [at("rooms", 0.85), at("rooms", 0.97)],
+  /** In Lantern and lens one at a time, each once its ring is set (lib/build.ts lensRingArrival). The bullseye of the panel facing the lantern shot (set by lantern 0.578), until the prism ring's label takes over. */
+  bullseye: [at("lantern", 0.58), at("lantern", 0.69)],
+  /** The third catadioptric ring above that bullseye (set by lantern 0.683), until the crown ring closes the lens and the camera pulls back. */
+  "prism-ring": [at("lantern", 0.69), at("lantern", 0.8)],
 };
 
 /** Story positions of the moments both layers act on. */

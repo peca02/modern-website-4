@@ -1,6 +1,7 @@
 import type { AnchorId } from "@/lib/beats";
 import { stair, storeys, storeyOf, treads, type StoreyId, type Tread } from "@/lib/lighthouse/interior";
 import { door, windows, type Opening } from "@/lib/lighthouse/openings";
+import { lens, lensRings, lensSections, type LensRing } from "@/lib/lighthouse/lantern";
 import { items, type Item, type ItemKind, type Solid } from "@/lib/lighthouse/rooms";
 import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/lib/lighthouse/tower";
 
@@ -10,7 +11,8 @@ import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/li
  * away from the text column, and the first course at the middle of its top, on the axis; in the shaft the door and a
  * window at the middle of their opening in the bore's face, a tread of the flight across the back wall at its open
  * edge, and the weight tube on the axis, inside its opened length; in the rooms a point on the top of a kept-half item
- * that neither the weight tube nor a wall hides from the Rooms camera (chosen by projection).
+ * that neither the weight tube nor a wall hides from the Rooms camera (chosen by projection); in the lens the front of
+ * the panel that faces the lantern shot, its bullseye and a catadioptric ring, just right of the mullion before them.
  */
 const firstCourse = courses[0];
 if (!firstCourse) throw new Error("the model has no first course");
@@ -97,6 +99,47 @@ const roomPoints = {
   desk: onBox(solidOf(roomItem("watch", "desk"), 0, "box"), -1, 1, -0.7),
 };
 
+/** The panel that faces the camera from the lantern shot (plan angle 38.6°). */
+const facingPanel = lensSections[0];
+if (!facingPanel) throw new Error("the lens has no first panel");
+
+/**
+ * A point on a front ring's outer face in the panel that faces the lantern shot, turned round the panel's axis from
+ * straight up by `turn` toward smaller plan angles (the camera's right), clear of the lantern's mullion that stands
+ * in front of the lens's axis from that shot: at the face's middle for a ring, at `share` of the cap's radius for the
+ * bullseye.
+ */
+function ringFront(ring: LensRing, turn: number, share = 0.5): Vec3 {
+  const front = ring.profile.filter(([x]) => x > lens.focalLength + 1e-9);
+  let along = Math.max(...ring.profile.map(([x]) => x));
+  let rho = 0;
+  if (ring.zone === "bullseye") {
+    // The cap runs from its rim (largest ρ) to the axis; find ρ between two of its points.
+    rho = share * Math.max(...front.map(([, r]) => r));
+    const cap = [...front].sort((a, b) => a[1] - b[1]);
+    const upper = cap.findIndex(([, r]) => r >= rho);
+    const [x1, r1] = cap[Math.max(upper, 1)] ?? [along, rho];
+    const [x0, r0] = cap[Math.max(upper, 1) - 1] ?? [along, 0];
+    along = x0 + ((x1 - x0) * (rho - r0)) / (r1 - r0);
+  } else {
+    const face = ring.profile.filter(([x]) => along - x < 1e-9).map(([, r]) => r);
+    rho = (Math.min(...face) + Math.max(...face)) / 2;
+  }
+  const c = facingPanel.centre;
+  const right = Math.sin(turn) * rho;
+  return {
+    x: Math.cos(c) * along + Math.sin(c) * right,
+    y: lens.focus + Math.cos(turn) * rho,
+    z: Math.sin(c) * along - Math.cos(c) * right,
+  };
+}
+
+function lensRing(zone: LensRing["zone"], nth: number): LensRing {
+  const ring = lensRings.filter((candidate) => candidate.zone === zone)[nth];
+  if (!ring) throw new Error(`the lens has no ${zone} ring ${nth}`);
+  return ring;
+}
+
 export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   bed: { x: sectionAlong[0] * bed.radius, y: bed.floor, z: sectionAlong[1] * bed.radius },
   "first-course": { x: 0, y: firstCourse.top, z: 0 },
@@ -105,4 +148,6 @@ export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   "weight-tube": { x: 0, y: (store.floor + store.ceiling) / 2, z: 0 },
   windows: openingPoint(bedroomWindow),
   ...roomPoints,
+  bullseye: ringFront(lensRing("bullseye", 0), Math.PI / 2, 0.55),
+  "prism-ring": ringFront(lensRing("catadioptric", 2), Math.PI / 6),
 };
