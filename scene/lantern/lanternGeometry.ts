@@ -12,13 +12,16 @@ import { addBox, addCylinder, addPrism, addRevolved, addSector, addSlab, ShapeWr
  * glassRenderOrder). The lens's bronze frame is a geometry of its own (createLensFrame), since it turns with the lens
  * (scene/lantern/Lens.tsx). Every shape is built from its kind by scene/tower/shapeGeometry.ts. Each vertex
  * carries its part's arrival (lib/build.ts lanternArrival) and a number of its own as aPart (start, set, seed, and in
- * the fourth place the metal's index or the granite's joint bits); the granite also carries its share (aShareAngles:
- * the cosine and sine of its radial joints' angles; aShareSpan: its radii and heights), from which its joints are
- * drawn, as the stones' are.
+ * the fourth place the metal's index, the granite's joint bits or the glass's noRing); the granite also carries its
+ * share (aShareAngles: the cosine and sine of its radial joints' angles; aShareSpan: its radii and heights), from which
+ * its joints are drawn, as the stones' are.
  */
 
 /** The metals' indices in aPart.w (scene/lantern/metal.ts). */
 export const metalIndex = { bronze: 0, copper: 1, brass: 2, iron: 3 } as const;
+
+/** The glazing's and the chimney's aPart.w: a thin slab of glass, no ring of the lens (whose glass carries the ring's id, scene/lantern/lensGeometry.ts). */
+export const noRing = -1;
 
 /** The granite's joint bits in aPart.w: which lines of its share are joints with other stone. */
 export const jointBits = { inner: 1, outer: 2, sides: 4, bottom: 8, top: 16 } as const;
@@ -52,7 +55,7 @@ function addShape(writer: ShapeWriter, shape: Shape): void {
 
 function addPart(family: Family, part: LanternPart): void {
   const [start, set] = lanternArrival[part.id] ?? [0, 0];
-  const fourth = part.material === "granite" ? bitsOf(part.share) : part.material === "glass" ? 0 : metalIndex[part.material];
+  const fourth = part.material === "granite" ? bitsOf(part.share) : part.material === "glass" ? noRing : metalIndex[part.material];
   const data = [start, set, seedOf(part.id), fourth];
   const share = part.share;
   const [a0, a1] = share?.angles ?? [0, 0];

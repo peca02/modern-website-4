@@ -37,7 +37,8 @@ export function updateLanternLight(position: number): void {
   shut[1] = domeShare(position);
 }
 
-export const lanternLightGlsl = /* glsl */ `
+/** Whether a point is in the lantern, and the share of light along a ray from it that leaves through the glazing; needs nothing before it. */
+export const lanternPassGlsl = /* glsl */ `
 uniform float uLanternShut[2];
 
 bool inLantern(vec3 p) {
@@ -64,6 +65,10 @@ float lanternPass(vec3 p, vec3 d) {
   float underFloor = 1.0 - smoothstep(-soft, soft, y - ${float(deck.top)});
   return (1.0 - overHead * uLanternShut[1]) * (1.0 - underSill * uLanternShut[0]) * (1.0 - underFloor);
 }
+`;
+
+export const lanternLightGlsl = /* glsl */ `
+${lanternPassGlsl}
 
 float lanternSkyOpen(vec3 p, vec3 n) {
   vec3 across = abs(n.y) < 0.9 ? normalize(vec3(n.z, 0.0, -n.x)) : normalize(vec3(1.0, 0.0, 0.0) - n * n.x);

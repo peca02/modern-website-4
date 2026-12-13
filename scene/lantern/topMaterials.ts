@@ -20,7 +20,8 @@ import { joint } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { ironArrival } from "@/scene/direction";
 import { jointBits } from "@/scene/lantern/lanternGeometry";
-import { lanternLightGlsl, lanternLightUniforms } from "@/scene/lantern/lanternLight";
+import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
+import { lanternLightGlsl, lanternLightUniforms, lanternPassGlsl } from "@/scene/lantern/lanternLight";
 import { metalGlsl } from "@/scene/lantern/metal";
 import { graniteGlsl } from "@/scene/reef/rock";
 import { sectionPlanes, sectionUniforms } from "@/scene/section";
@@ -273,34 +274,43 @@ class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateria
 }
 
 /**
- * The glazing, the chimney and the lens's rings (instanced by section, scene/lantern/Lens.tsx): a plain glass shell
- * until the glass shader comes. It reflects the sky and the sun by Fresnel's share and lets the rest through, a little
- * darkened, so what stands behind it shows; it casts no shadow.
+ * The glass (scene/lantern/glass.ts): the glazing and the chimney, and the lens's rings, instanced by section
+ * (scene/lantern/Lens.tsx). A ring (aPart.w its id) shows what it refracts from the computed environment and covers
+ * what lies behind it; a pane or the chimney (aPart.w noRing) lets what lies behind show through, less what it
+ * reflects. Straight alpha over the tone-mapped scene, no depth written, front faces only, so each face shows once; it
+ * casts no shadow.
  */
 class TopGlassMaterial extends ShaderMaterial {
   constructor() {
     super({
-      uniforms: { ...atmosphere, ...topUniforms },
+      uniforms: { ...atmosphere, ...topUniforms, ...lanternLightUniforms, ...glassUniforms },
       vertexShader: /* glsl */ `
         attribute vec4 aPart;
         uniform float uStory;
         varying vec3 vGlassWorld;
+        varying vec3 vGlassRest;
         varying vec3 vGlassNormal;
-        varying float vGlassShown;
+        varying vec3 vGlassAxis;
+        varying vec2 vGlassLook;
         void main() {
           float t = clamp((uStory - aPart.x) / max(aPart.y - aPart.x, 1e-5), 0.0, 1.0);
           float rest = 1.0 - t;
-          vec3 world = position + vec3(0.0, ${float(ironArrival.drop)} * rest * rest * rest, 0.0);
+          vec3 drop = vec3(0.0, ${float(ironArrival.drop)} * rest * rest * rest, 0.0);
+          vec3 world = position + drop;
           if (uStory < aPart.x) world = vec3(0.0, -50.0, 0.0);
-          vGlassShown = smoothstep(0.0, ${float(ironArrival.showShare)}, t);
+          vGlassLook = vec2(smoothstep(0.0, ${float(ironArrival.showShare)}, t), aPart.w);
           vec4 local = vec4(world, 1.0);
           vec3 turned = normal;
+          vec3 axis = vec3(1.0, 0.0, 0.0);
           #ifdef USE_INSTANCING
             local = instanceMatrix * local;
             turned = mat3(instanceMatrix) * turned;
+            axis = mat3(instanceMatrix) * axis;
           #endif
           vGlassWorld = (modelMatrix * local).xyz;
+          vGlassRest = vGlassWorld - drop;
           vGlassNormal = normalize(mat3(modelMatrix) * turned);
+          vGlassAxis = normalize(mat3(modelMatrix) * axis);
           gl_Position = projectionMatrix * viewMatrix * vec4(vGlassWorld, 1.0);
         }
       `,
@@ -308,26 +318,40 @@ class TopGlassMaterial extends ShaderMaterial {
         #include <common>
         ${noiseGlsl}
         ${skyGlsl}
+        ${lanternPassGlsl}
+        ${glassGlsl}
         ${screenDoorGlsl}
         varying vec3 vGlassWorld;
+        varying vec3 vGlassRest;
         varying vec3 vGlassNormal;
-        varying float vGlassShown;
+        varying vec3 vGlassAxis;
+        varying vec2 vGlassLook;
         void main() {
-          if (screenDoorHidden(vGlassShown)) discard;
-          vec3 toEye = normalize(cameraPosition - vGlassWorld);
+          if (screenDoorHidden(vGlassLook.x)) discard;
+          vec3 p = vGlassWorld;
+          vec3 toEye = normalize(cameraPosition - p);
           vec3 n = normalize(vGlassNormal);
-          if (dot(n, toEye) < 0.0) n = -n;
-          float cosine = clamp(dot(n, toEye), 0.0, 1.0);
-          float fresnel = 0.04 + 0.96 * pow(1.0 - cosine, 5.0);
+          // Front faces only: a normal interpolated past the silhouette is turned back toward the eye.
+          float facing = dot(n, toEye);
+          if (facing < 0.02) n = normalize(n + (0.02 - facing) * toEye);
+          float cosine = dot(n, toEye);
+          bool inside = facesInLantern(p, n);
           vec3 mirrored = reflect(-toEye, n);
-          vec3 sky = skySpecular(mirrored, n, 0.04);
+          vec3 reflected = glassBeyond(p, mirrored, inside);
           vec3 h = normalize(uSunDirection + toEye);
-          float sunFresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(h, toEye), 0.0, 1.0), 5.0);
-          vec3 sun = uSunLight * sunFresnel * pow(max(dot(n, h), 0.0), 1500.0) * 60.0 * max(dot(n, uSunDirection), 0.0);
-          vec3 reflected = applyFog(fresnel * sky + sun, vGlassWorld);
-          // What lies behind passes through less the reflected share and a little absorption.
-          float alpha = 1.0 - (1.0 - fresnel) * 0.9;
-          gl_FragColor = vec4(reflected / alpha, alpha);
+          vec3 sun = uSunLight * glassFresnel(dot(h, toEye)) * pow(max(dot(n, h), 0.0), 1500.0) * 60.0 * max(dot(n, uSunDirection), 0.0);
+          if (inside) sun *= lanternPass(p, uSunDirection);
+          int ring = int(floor(vGlassLook.y + 0.5));
+          if (ring >= 0) {
+            float fresnel = glassFresnel(cosine);
+            vec3 light = fresnel * reflected + sun + (1.0 - fresnel) * lensTransmitted(ring, p, vGlassRest, vGlassAxis, n, -toEye);
+            gl_FragColor = vec4(applyFog(light, p), 1.0);
+          } else {
+            vec2 slab = glassSlab(cosine);
+            vec3 light = applyFog(slab.x * reflected + sun, p);
+            float alpha = 1.0 - slab.y;
+            gl_FragColor = vec4(light / alpha, alpha);
+          }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }

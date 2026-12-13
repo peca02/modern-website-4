@@ -135,13 +135,18 @@ vec4 skyClouds(vec3 direction, int octaves) {
   return vec4(colour * density + cirrus * streak, density + streak);
 }
 
+// The sun's disc in a direction, its edge softened, cut by the horizon: times uSunDisc, its radiance.
+float skyDisc(vec3 direction) {
+  float disc = smoothstep(cos(${float(discRadius * 1.25)}), cos(${float(discRadius * 0.75)}), dot(direction, uSunDirection));
+  return disc * smoothstep(-0.004, 0.004, direction.y);
+}
+
 vec3 skyRadiance(vec3 direction, int octaves) {
   float mu = dot(direction, uSunDirection);
   vec3 horizon = skyHorizon(direction);
   vec3 zenith = uZenith + uGlow * 0.25 * skyGlowLobe(mu);
   vec3 sky = mix(horizon, zenith, skyZenithBlend(direction.y));
-  float disc = smoothstep(cos(${float(discRadius * 1.25)}), cos(${float(discRadius * 0.75)}), mu);
-  sky += uSunDisc * disc * smoothstep(-0.004, 0.004, direction.y);
+  sky += uSunDisc * skyDisc(direction);
   vec4 clouds = skyClouds(direction, octaves);
   return sky * (1.0 - clouds.a) + clouds.rgb;
 }
