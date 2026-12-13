@@ -1,4 +1,4 @@
-import { tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
+import { chapterIds, tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
 import { rgbOf, type Rgb } from "@/lib/palette";
 import type { TierName } from "@/types/quality";
 
@@ -14,6 +14,9 @@ export type ScreenAnchor = {
   /** In front of the camera and inside the frame. */
   visible: boolean;
 };
+
+/** A text column's vertical extent on screen, CSS pixels from the viewport's top. */
+export type TextSpan = { top: number; bottom: number };
 
 export type LandfallAnswer = "none" | "right" | "wrong" | "skipped";
 
@@ -68,6 +71,11 @@ export type Store = {
   };
   /** Screen positions of 3D points, keyed by anchor id, written by the scene. */
   anchors: Map<string, ScreenAnchor>;
+  /**
+   * The chapters' text columns that stand on screen now, the first `count` of `spans`, written on gsap.ticker
+   * (lib/textColumns.ts writeTextSpans); the scene keeps the sunset glow solved only near them.
+   */
+  text: { count: number; spans: TextSpan[] };
   interaction: {
     /** Lower the stone: how far the visitor has lowered it, 0 hanging, 1 set (lib/build.ts closingProgress). */
     stone: number;
@@ -103,6 +111,7 @@ export const store: Store = {
   tide: tideAt(0),
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
+  text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
   flash: 0,
   sound: { enabled: false },

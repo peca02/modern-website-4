@@ -9,6 +9,7 @@ import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { smoothstep } from "@/lib/track";
 import { airAt, crane, createAir, createShot, shapeOf, shotAt, sunDirection } from "@/scene/direction";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
@@ -22,6 +23,25 @@ import { updateShaftLight } from "@/scene/tower/shaftLight";
  * colour, and on wide screens with the text at the side the glow fades out around it.
  */
 const sideColumnCentre = 0.22;
+
+/**
+ * How far from the nearest text column on screen, as a share of the viewport's height, the horizon row must stand
+ * for the sunset glow to stay whole; nearer, it eases back to the solved state, so the sky does not jump as text
+ * scrolls toward the horizon (docs/ART_DIRECTION.md, Sky).
+ */
+const glowMargin = 0.2;
+
+/** 0 where the horizon row lies behind a text column on screen, 1 from glowMargin away from every one. */
+function glowFreeAt(row: number, height: number): number {
+  let gap = Number.POSITIVE_INFINITY;
+  const { count, spans } = store.text;
+  for (let i = 0; i < count; i += 1) {
+    const span = spans[i];
+    if (!span) continue;
+    gap = Math.min(gap, row < span.top ? span.top - row : row > span.bottom ? row - span.bottom : 0);
+  }
+  return smoothstep(0, glowMargin * height, gap);
+}
 
 /**
  * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, fog, clouds and
@@ -68,7 +88,8 @@ export function Director() {
     const placement = chapterPlacement[chapterIds[store.story.chapter] ?? "low-water"];
     const aside = shape === "wide" && (placement === "side" || placement === "bottom");
     probe.set(aside ? sideColumnCentre * 2 - 1 : 0, horizonY, 0.5).unproject(camera).sub(camera.position).setY(0).normalize();
-    const row = String(Math.round(((1 - horizonY) / 2) * height));
+    const horizonRow = ((1 - horizonY) / 2) * height;
+    const row = String(Math.round(horizonRow));
     if (row !== published.current) {
       document.documentElement.dataset.horizon = row;
       published.current = row;
@@ -84,6 +105,7 @@ export function Director() {
       exposure: toneMapping.exposure,
       probe,
       maskGlow: aside,
+      glowFree: glowFreeAt(horizonRow, height),
       fogDensity: conditions.fogDensity,
       fogHeight: conditions.fogHeight,
       glow: conditions.glow,

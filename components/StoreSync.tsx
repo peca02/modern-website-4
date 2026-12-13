@@ -2,11 +2,13 @@
 
 import { useEffect } from "react";
 import { layout } from "@/lib/beats";
+import { gsap } from "@/lib/gsap";
 import { startLoadClock } from "@/lib/loadClock";
 import { pickTier, readDevice, readOverrides } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { textColumns, writeTextSpans } from "@/lib/textColumns";
 
-/** Starts the load clock and keeps the store's tier, viewport and pointer current. Renders nothing. */
+/** Starts the load clock and keeps the store's tier, viewport, pointer and text columns current. Renders nothing. */
 export function StoreSync() {
   useEffect(() => {
     const html = document.documentElement;
@@ -37,11 +39,16 @@ export function StoreSync() {
       store.pointer.inside = false;
     };
 
+    const columns = textColumns();
+    const onTick = () => writeTextSpans(columns);
+
     onResize();
+    gsap.ticker.add(onTick);
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     html.addEventListener("pointerleave", onPointerLeave);
     return () => {
+      gsap.ticker.remove(onTick);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPointerMove);
       html.removeEventListener("pointerleave", onPointerLeave);

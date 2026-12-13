@@ -253,6 +253,11 @@ export type AtmosphereInput = {
   probe: Vector3;
   /** The glow fades out around the probe (wide screens with the text at the side). */
   maskGlow: boolean;
+  /**
+   * Unmasked, the share of the glow toward the probe that need not be solved away: 1 where the horizon stands clear
+   * of every text column on screen, 0 where it lies behind one.
+   */
+  glowFree: number;
   fogDensity: number;
   fogHeight: number;
   /** Share of the sun-side glow that survives the fog (direction.ts). */
@@ -383,8 +388,9 @@ export function updateAtmosphere(input: AtmosphereInput): void {
   const luminance = 0.2126 * target[0] + 0.7152 * target[1] + 0.0722 * target[2];
 
   tintAt(glowTint, degrees, glow).multiplyScalar(luminance * input.glow);
-  // Masked, the glow is gone behind the text; otherwise it is solved away at the probe.
-  const lobe = input.maskGlow ? 0 : glowLobe(probe.dot(sunDirection));
+  // Masked, the glow is gone behind the text; otherwise it is solved away at the probe as far as text is near the
+  // horizon, and stays whole where none is.
+  const lobe = input.maskGlow ? 0 : glowLobe(probe.dot(sunDirection)) * (1 - input.glowFree);
   // Near sunset the glow toward the probe can outshine the horizon solved there; it is dimmed until the horizon
   // keeps a tenth of the target in every channel, so the solve still holds instead of clipping at zero.
   const room = Math.min(

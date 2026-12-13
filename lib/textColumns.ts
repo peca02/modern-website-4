@@ -1,5 +1,7 @@
 /** Keeps the labels that stand on the scene clear of the chapters' text (docs/ART_DIRECTION.md, Layout and framing). */
 
+import { store } from "@/lib/store";
+
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 /** Room a label keeps from any text column, CSS pixels. */
@@ -24,4 +26,23 @@ export function clearOfText(box: Box, boxes: readonly Box[]): boolean {
       box.top >= column.bottom + columnRoom ||
       box.bottom <= column.top - columnRoom,
   );
+}
+
+/**
+ * Writes the vertical extent of the columns that stand on screen into store.text, for the scene, which must not
+ * read layout in its own frame. Run once a frame on gsap.ticker; it reuses the store's spans.
+ */
+export function writeTextSpans(columns: readonly HTMLElement[]): void {
+  const { spans } = store.text;
+  const height = store.viewport.height;
+  let count = 0;
+  for (const column of columns) {
+    const { top, bottom } = column.getBoundingClientRect();
+    const span = spans[count];
+    if (bottom <= 0 || top >= height || bottom <= top || !span) continue;
+    span.top = top;
+    span.bottom = bottom;
+    count += 1;
+  }
+  store.text.count = count;
 }
