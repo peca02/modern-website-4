@@ -175,6 +175,17 @@ export function seaState(position: number): number {
 }
 
 /**
+ * The climb's three stills for reduced motion (docs/ART_DIRECTION.md, Signature moments 3; phase 12): at the door,
+ * where the orbit comes to rest on its axis and the rail takes over (scene/direction.ts); on the stair, the chapter's
+ * key state; and inside the lens, half round the lamp with the bullseyes beyond it.
+ */
+export const climbStills = {
+  door: at("climb", 0.11),
+  stair: at("climb", 0.678),
+  lens: at("climb", 0.95),
+} as const;
+
+/**
  * Each chapter's key state: the story position whose frame stands for the chapter as a still (reduced motion and
  * short screens, docs/ART_DIRECTION.md, Variants). Each scene phase adds the chapters it builds.
  */
@@ -191,6 +202,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   rooms: roomsAt(0.99),
   /** Lantern and lens: the top finished, the lens's frame, the clockwork and the lamp in place, seen at the afterglow from the lantern shot. */
   lantern: at("lantern", 0.95),
+  /** The climb: on the stair coming up into the sitting room, the look turned toward its armchairs and table round the weight tube, the stair climbing the wall beside them (climbStills.stair). */
+  climb: climbStills.stair,
 };
 
 /**

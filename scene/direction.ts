@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, layout, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
+import { at, build, climbStills, layout, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lensPassage } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -164,7 +164,7 @@ const doorApproach = 3.2;
 const doorLookDown = 1.1;
 const climbSwing = at("climb", 0.05);
 /** The orbit rests at the door here, where the rail starts; the rail stops at the bullseye's side. */
-const atDoor = at("climb", 0.11);
+const atDoor = climbStills.door;
 const railStop = at("climb", 0.98);
 /** The rail takes over on the set curve while the orbit comes to rest and the rail starts (positions and targets, never angles). */
 const railBlend = [atDoor - 0.004, atDoor + 0.004] as const;
