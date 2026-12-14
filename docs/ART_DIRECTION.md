@@ -104,7 +104,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - Not: superlatives or sales language; exclamation marks; second person in running text (only on controls and in the Landfall question); the two registers mixed in one block.
 
 ## Chapters
-Total scroll: about 30 screen heights on wide screens; exact lengths live in lib/beats.ts.
+Total scroll: about 33 screen heights on wide screens; exact lengths live in lib/beats.ts.
 
 | # | Name | Scene | DOM | Scroll | Framing wide / portrait | Time |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -114,7 +114,7 @@ Total scroll: about 30 screen heights on wide screens; exact lengths live in lib
 | 4 | The shaft | Above the solid base the tower turns hollow: spiral stair, weight tube, windows | title, paragraph, labels | pin, medium | text left / text below | noon |
 | 5 | Rooms | Floors are laid and five rooms furnished item by item: store, kitchen, bedroom with curved bunks, sitting room, watch room | title, log lines, room labels | pin, long | text left / text below | afternoon |
 | 6 | Lantern and lens | Gallery and railing, lantern frame and glazing, dome; the Fresnel lens ring by ring; the clockwork | title, paragraph, lens labels | pin, long | text left / text below | sunset |
-| 7 | The climb | First person: through the door, up the spiral stair past the rooms, into the lens | log lines from depth | pin, long | centred / centred | dusk |
+| 7 | The climb | First person: through the door, up the spiral stair past the rooms, into the lens | log lines from depth | pin, twice long | centred / centred | dusk |
 | 8 | Night | Out through the central bullseye, pulling back: night; the tower complete and dark | title, one line | pin, medium | text left / text below | night |
 | 9 | First light | The crank winds the clockwork; the lamp lights, the lens turns, the beams sweep | title with the live axis, the crank; the notation completes | pin, medium | text left, tower right / text below | night |
 | 10 | Landfall | A ship's rail at sea; three lights on the horizon | the question and three options | pin, medium | text bottom left / text at the bottom | night |

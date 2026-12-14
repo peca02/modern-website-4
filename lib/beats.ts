@@ -24,7 +24,8 @@ export function isChapterId(value: string | undefined): value is ChapterId {
 }
 
 /** Chapter lengths in screen heights of scroll (docs/ART_DIRECTION.md, Chapters). */
-const lengthOf = { short: 1.5, medium: 2.25, long: 3.25 } as const;
+const long = 3.25;
+const lengthOf = { short: 1.5, medium: 2.25, long, twiceLong: 2 * long } as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
   "low-water": lengthOf.short,
@@ -33,7 +34,7 @@ export const chapterLength: Readonly<Record<ChapterId, number>> = {
   shaft: lengthOf.medium,
   rooms: lengthOf.long,
   lantern: lengthOf.long,
-  climb: lengthOf.long,
+  climb: lengthOf.twiceLong,
   night: lengthOf.medium,
   "first-light": lengthOf.medium,
   landfall: lengthOf.medium,
