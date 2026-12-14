@@ -148,10 +148,9 @@ const lanternAll = at("lantern", 0.95);
 /**
  * The climb (chapter 7): from Lantern and lens' key state the orbit comes round through the east, over the cut's east
  * edge to the kept side, and spirals down to rest before the door (lib/lighthouse/openings.ts door), close enough that
- * the door fills the frame. There the rail (railAt) takes over from rest: it walks in through the door's passage, where
- * the section switches off unseen (sectionOff), round the entrance floor and up every flight past the rooms to the deck,
- * then up into the lantern past the clockwork, in through the back's glass to the lamp and half round it to the central
- * bullseye's side, where Night takes over.
+ * the door fills the frame. There the rail (railAt) takes over from rest: it walks in through the door's passage, round
+ * the entrance floor and up every flight past the rooms to the deck, then up into the lantern past the clockwork, in
+ * through the back's glass to the lamp and half round it to the central bullseye's side, where Night takes over.
  */
 const doorStep = walkAt(0, { x: 0, y: 0, z: 0 });
 const doorFace = Math.hypot(doorStep.x, doorStep.z);
@@ -323,31 +322,10 @@ const lampFocus: Point = { x: lamp.focus[0], y: lamp.focus[1], z: lamp.focus[2] 
 const lampTurn = [walkLength - 0.3, passageAt(1)] as const;
 
 /**
- * In the door's passage the look turns left onto the passage's wall, ahead of the walking line's own turn toward the
- * stair's foot, and holds there while the section switches off (sectionOff): looking along the passage, its inner
- * opening frames the entrance storey's far wall, which lies in the cut-away half, so the switch is unseen only while the
- * frame holds the kept half's stone (docs/ART_DIRECTION.md, Chapters). The look turns `turn` left of the passage's
- * axis, `peak` of the way (less on portrait, whose view is narrower), on a plateau from `from` to `to` metres along the
- * rail (from the door's face at its sill), easing in and out over `ease`; meanwhile the eye goes `slow` times slower.
- */
-const jambGlance = { turn: (85 * Math.PI) / 180, from: 1.25, to: 1.6, ease: 1.5, peak: { wide: 1, portrait: 0.55 }, slow: 2 } as const;
-const jambToward: Point = (() => {
-  const heading = door.angle + Math.PI - jambGlance.turn;
-  const far = 60;
-  return { x: Math.cos(door.angle) * bore + Math.cos(heading) * far, y: doorEye, z: Math.sin(door.angle) * bore + Math.sin(heading) * far };
-})();
-
-function jambWeight(distance: number): number {
-  const { from, to, ease } = jambGlance;
-  return smoothstep(from - ease, from, distance) * (1 - smoothstep(to, to + ease, distance));
-}
-
-/**
  * The pace: how long the eye takes over each metre of the rail, relative to a flight's. It starts from rest at the door
  * at an even acceleration over `start` metres (the time to cover s grows as √s), and goes slower through the passage
- * while the field of view widens, more while the look holds on the passage's wall, at each glance, by the clockwork
- * and inside the lens (extra time per metre); story positions follow from it over the rail's span, so the eye passes
- * every key without stopping.
+ * while the field of view widens, at each glance, by the clockwork and inside the lens (extra time per metre); story
+ * positions follow from it over the rail's span, so the eye passes every key without stopping.
  */
 const pace = { start: 2, passage: 1.5, clockwork: 2, lens: 3 } as const;
 
@@ -359,7 +337,6 @@ function slowness(distance: number): number {
     const past = distance - glance.at;
     value += (glance.slow - 1) * (1 - smoothstep(1, 2, past < 0 ? -past : past - glance.after + 1));
   }
-  value += (jambGlance.slow - 1) * jambWeight(distance);
   value += pace.clockwork * smoothstep(deckLevel - 1, deckLevel, distance);
   return value + pace.lens * smoothstep(walkLength, passageAt(1), distance);
 }
@@ -390,11 +367,6 @@ function railStory(distance: number): number {
 /** The field of view widens while the eye passes through the door's passage. */
 const railEntering = railStory(0);
 const railInside = railStory(passageEnd);
-/**
- * The section switches off where the look has come to rest on the passage's wall (jambGlance): from about 0.012 of the
- * story before it to as much after it, the frame holds no point on the cut-away side of the plane.
- */
-const sectionOff = railStory(jambGlance.from);
 
 const railScratch = { ahead: { x: 0, y: 0, z: 0 } };
 /** The look as a heading (plan angle, atan2(z, x)) and an elevation, so it turns like a head, without roll. */
@@ -423,7 +395,6 @@ function railAt(distance: number, shape: Shape, eye: Point, target: Point): void
     const past = distance - glance.at;
     turnToward(eye, glance.toward, glance.peak[shape] * (1 - smoothstep(0, past < 0 ? glance.before : glance.after, Math.abs(past))));
   }
-  turnToward(eye, jambToward, jambGlance.peak[shape] * jambWeight(distance));
   const toLamp = smoothstep(lampTurn[0], lampTurn[1], distance);
   turnToward(eye, clockworkMiddle, smoothstep(deckLevel - 0.6, deckLevel + 0.6, distance) * (1 - toLamp));
   turnToward(eye, lampFocus, toLamp);
@@ -872,39 +843,13 @@ export function wetLine(position: number, since = -Infinity): number {
  * the axis toward the camera's side, in metres: from beyond the reef to 0.
  */
 export const sectionOpen = at("foundation", 0.22);
-/** Beyond the reef: the plane cuts nothing there. */
-const sectionAway = 34;
 const sectionOffsetKeys: readonly Key[] = [
-  [at("foundation", 0.06), sectionAway],
+  [at("foundation", 0.06), 34],
   [sectionOpen, 0],
-];
-/**
- * Then it switches at once, never seen (docs/ART_DIRECTION.md, Chapters): off in the door's passage (sectionOff), so
- * the climb is inside a whole tower. It moves away rather than going, since the clipping planes' count is part of every
- * program. Night (phase 5b) switches it back on while the central bullseye's rings fill the frame.
- */
-const sectionSwitchKeys: readonly Key[] = [
-  [sectionOpen, 0],
-  [sectionOff, sectionAway],
 ];
 
 export function sectionOffset(position: number): number {
-  return position <= sectionOpen ? sample(sectionOffsetKeys, position) : sample(sectionSwitchKeys, position, "step");
-}
-
-/**
- * The share of the light that enters the shaft through the cut (scene/tower/shaftLight.ts): with the section switched
- * off the tower is whole and its inside dark but for the keeper's hand lamp, and the light inside must not depend on
- * where the plane stands, or the switch would show. It fades out while the orbit comes down the kept side and the
- * inside is out of view, from crossing the cut's east edge until the door comes into view.
- */
-const cutLightKeys: readonly Key[] = [
-  [at("climb", 0.025), 1],
-  [at("climb", 0.06), 0],
-];
-
-export function cutLight(position: number): number {
-  return sample(cutLightKeys, position);
+  return sample(sectionOffsetKeys, position);
 }
 
 /**
