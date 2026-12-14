@@ -25,14 +25,25 @@ export function isChapterId(value: string | undefined): value is ChapterId {
 
 /** Chapter lengths in screen heights of scroll (docs/ART_DIRECTION.md, Chapters). */
 const long = 3.25;
-const lengthOf = { short: 1.5, medium: 2.25, long, twiceLong: 2 * long } as const;
+/**
+ * Rooms is long plus two screen heights: the rooms are furnished and the camera pulls back over the first `long`, the
+ * tower closes over the next screen height, and the text changes over the last (docs/ART_DIRECTION.md, Chapters).
+ */
+const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
+const lengthOf = {
+  short: 1.5,
+  medium: 2.25,
+  long,
+  twiceLong: 2 * long,
+  longClosing: roomsScreens.furnished + roomsScreens.closing + roomsScreens.change,
+} as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
   "low-water": lengthOf.short,
   foundation: lengthOf.long,
   courses: lengthOf.long,
   shaft: lengthOf.medium,
-  rooms: lengthOf.long,
+  rooms: lengthOf.longClosing,
   lantern: lengthOf.long,
   climb: lengthOf.twiceLong,
   night: lengthOf.medium,
@@ -49,6 +60,18 @@ export const storyEnd = chapterCount;
 export function at(chapter: ChapterId, fraction: number): number {
   return chapterIds.indexOf(chapter) + fraction;
 }
+
+/**
+ * The story position of a fraction of Rooms' furnished part, its first `long` screen heights: every event of the
+ * furnishing and the pull-back keeps its scroll offset from the chapter's start (build.storeys, anchorSpans and
+ * keyState.rooms below; scene/direction.ts).
+ */
+export function roomsAt(fraction: number): number {
+  return at("rooms", (fraction * roomsScreens.furnished) / lengthOf.longClosing);
+}
+
+/** The tower closes over this span, after Rooms' pull-back and before its text leaves (scene/direction.ts). */
+export const towerClosing = [roomsAt(1), at("rooms", (roomsScreens.furnished + roomsScreens.closing) / lengthOf.longClosing)] as const;
 
 export function chapterIndexAt(position: number): number {
   return Math.min(Math.max(Math.floor(position), 0), chapterCount - 1);
@@ -89,6 +112,8 @@ const timeKeys: readonly Key[] = [
   [at("courses", 0), 8.75],
   [at("shaft", 0), 10.75],
   [at("rooms", 0), 14],
+  // Every room keeps its hour; the light holds through the closing and the text's change.
+  [roomsAt(1), 17.6],
   [at("lantern", 0), 17.6],
   [at("climb", 0), 19.3],
   [at("night", 0), 20.6],
@@ -124,6 +149,7 @@ const tideKeys: readonly Key[] = [
   [at("foundation", 0.93), 0.06],
   [at("courses", 1), 0.45],
   [at("shaft", 1), 0.6],
+  [roomsAt(1), 0.55],
   [at("rooms", 1), 0.55],
   [at("lantern", 1), 0.5],
   [at("climb", 1), 0.6],
@@ -162,7 +188,7 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   /** The shaft: complete to the deck, its stair, beams and tube set, seen from above into the cut. */
   shaft: at("shaft", 0.95),
   /** Rooms: all five rooms furnished, the camera pulled back from the watch room to see them in section. */
-  rooms: at("rooms", 0.99),
+  rooms: roomsAt(0.99),
   /** Lantern and lens: the top finished, the lens's frame, the clockwork and the lamp in place, seen at the afterglow from the lantern shot. */
   lantern: at("lantern", 0.95),
 };
@@ -212,14 +238,14 @@ export const build: {
   closingLift: 0.05,
   shaft: { span: [at("shaft", 0.04), at("shaft", 0.86)], stoneShare: 0.22 },
   storeys: [
-    { furnish: [at("rooms", 0), at("rooms", 0.04)] },
-    { floor: [at("rooms", 0), at("rooms", 0.03)], furnish: [at("rooms", 0.03), at("rooms", 0.07)] },
-    { floor: [at("rooms", 0.04), at("rooms", 0.07)], furnish: [at("rooms", 0.07), at("rooms", 0.11)] },
-    { floor: [at("rooms", 0.1), at("rooms", 0.13)], furnish: [at("rooms", 0.13), at("rooms", 0.27)] },
-    { floor: [at("rooms", 0.27), at("rooms", 0.3)], furnish: [at("rooms", 0.3), at("rooms", 0.45)] },
-    { floor: [at("rooms", 0.45), at("rooms", 0.48)], furnish: [at("rooms", 0.48), at("rooms", 0.62)] },
-    { floor: [at("rooms", 0.62), at("rooms", 0.65)], furnish: [at("rooms", 0.65), at("rooms", 0.79)] },
-    { floor: [at("rooms", 0.79), at("rooms", 0.82)], furnish: [at("rooms", 0.82), at("rooms", 0.95)] },
+    { furnish: [roomsAt(0), roomsAt(0.04)] },
+    { floor: [roomsAt(0), roomsAt(0.03)], furnish: [roomsAt(0.03), roomsAt(0.07)] },
+    { floor: [roomsAt(0.04), roomsAt(0.07)], furnish: [roomsAt(0.07), roomsAt(0.11)] },
+    { floor: [roomsAt(0.1), roomsAt(0.13)], furnish: [roomsAt(0.13), roomsAt(0.27)] },
+    { floor: [roomsAt(0.27), roomsAt(0.3)], furnish: [roomsAt(0.3), roomsAt(0.45)] },
+    { floor: [roomsAt(0.45), roomsAt(0.48)], furnish: [roomsAt(0.48), roomsAt(0.62)] },
+    { floor: [roomsAt(0.62), roomsAt(0.65)], furnish: [roomsAt(0.65), roomsAt(0.79)] },
+    { floor: [roomsAt(0.79), roomsAt(0.82)], furnish: [roomsAt(0.82), roomsAt(0.95)] },
   ],
   boardShare: 0.3,
   itemShares: 1.25,
@@ -278,16 +304,16 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   "weight-tube": [at("shaft", 0.47), at("shaft", 0.72)],
   /** The windows, on the bedroom's in the kept half, once the shaft is complete, to the chapter's end. */
   windows: [at("shaft", 0.87), at("shaft", 1)],
-  /** In Rooms one label a room, on an item of the kept half once it is set (lib/build.ts itemArrival). The casks, on the store's second (set by rooms 0.175), until the camera has risen to the kitchen. */
-  casks: [at("rooms", 0.18), at("rooms", 0.28)],
-  /** The range (set by rooms 0.331), until its room's furnishing ends. */
-  range: [at("rooms", 0.335), at("rooms", 0.45)],
-  /** The bunks, on the lower one (set by rooms 0.524), until its room's furnishing ends. */
-  bunks: [at("rooms", 0.53), at("rooms", 0.62)],
-  /** The armchairs, on the first (set by rooms 0.685), until its room's furnishing ends. */
-  armchairs: [at("rooms", 0.69), at("rooms", 0.79)],
-  /** The desk (set by rooms 0.847), into the pull-back, ending before the chapter's key state. */
-  desk: [at("rooms", 0.85), at("rooms", 0.97)],
+  /** In Rooms one label a room, on an item of the kept half once it is set (lib/build.ts itemArrival). The casks, on the store's second (set by roomsAt(0.175)), until the camera has risen to the kitchen. */
+  casks: [roomsAt(0.18), roomsAt(0.28)],
+  /** The range (set by roomsAt(0.331)), until its room's furnishing ends. */
+  range: [roomsAt(0.335), roomsAt(0.45)],
+  /** The bunks, on the lower one (set by roomsAt(0.524)), until its room's furnishing ends. */
+  bunks: [roomsAt(0.53), roomsAt(0.62)],
+  /** The armchairs, on the first (set by roomsAt(0.685)), until its room's furnishing ends. */
+  armchairs: [roomsAt(0.69), roomsAt(0.79)],
+  /** The desk (set by roomsAt(0.847)), into the pull-back, ending before the chapter's key state. */
+  desk: [roomsAt(0.85), roomsAt(0.97)],
   /** In Lantern and lens one at a time, each once its ring is set (lib/build.ts lensRingArrival). The bullseye of the panel facing the lantern shot (set by lantern 0.578), until the prism ring's label takes over. */
   bullseye: [at("lantern", 0.58), at("lantern", 0.69)],
   /** The third catadioptric ring above that bullseye (set by lantern 0.683), until the crown ring closes the lens and the camera pulls back. */

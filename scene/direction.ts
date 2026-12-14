@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, layout, storyEnd, tide } from "@/lib/beats";
+import { at, build, layout, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lensPassage } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -107,23 +107,25 @@ const shaftOut = at("shaft", 0.95);
  * and shelves, the kitchen's range, dresser and table, the bedroom's bunks, the sitting room's armchairs round their
  * table, the watch room's desk, clock and barometer), the mast stays hidden, and the afternoon sun, low in the west,
  * lights the tower's outer face beside the cut; from about 15:30 the cut face and the rooms stand in the sky's shade.
- * After the watch room it pulls back to see all five rooms furnished in section with the top in frame (keyState.rooms);
- * then the temporary orbit turns toward the lantern shot until phase 4 frames it. On wide screens the room stands right
+ * After the watch room it pulls back to see all five rooms furnished in section with the top in frame (keyState.rooms)
+ * and holds that frame while the tower closes (lib/beats.ts towerClosing); it starts toward the top after the closing,
+ * while Rooms' text leaves. On wide screens the room stands right
  * of the text, the tower's far side running out of frame; on portrait the room stands in the upper part and the
  * tower's lower storeys run on behind the text.
  */
-const roomsDescent = at("rooms", 0.04);
-const storeIn = at("rooms", 0.15);
-const storeOut = at("rooms", 0.23);
-const kitchenIn = at("rooms", 0.31);
-const kitchenOut = at("rooms", 0.43);
-const bedroomIn = at("rooms", 0.49);
-const bedroomOut = at("rooms", 0.59);
-const sittingIn = at("rooms", 0.66);
-const sittingOut = at("rooms", 0.74);
-const watchIn = at("rooms", 0.83);
-const watchOut = at("rooms", 0.92);
-const roomsAll = at("rooms", 0.99);
+const roomsDescent = roomsAt(0.04);
+const storeIn = roomsAt(0.15);
+const storeOut = roomsAt(0.23);
+const kitchenIn = roomsAt(0.31);
+const kitchenOut = roomsAt(0.43);
+const bedroomIn = roomsAt(0.49);
+const bedroomOut = roomsAt(0.59);
+const sittingIn = roomsAt(0.66);
+const sittingOut = roomsAt(0.74);
+const watchIn = roomsAt(0.83);
+const watchOut = roomsAt(0.92);
+const roomsAll = roomsAt(0.99);
+const towerClosed = towerClosing[1];
 /**
  * Lantern and lens (chapter 6): from Rooms' pull-back the camera rises to the top and comes in close enough to name each
  * part as it arrives (lib/beats.ts build.lantern), looking down on the deck as its slabs are laid and on the cornice and
@@ -425,7 +427,7 @@ const roomVisits: readonly (readonly [room: StoreyId, from: number, to: number])
   ["watch", watchIn, watchOut],
 ];
 
-/** A height track through Rooms: this far above each room's floor while the camera is with it, then the pull-back's value. */
+/** A height track through Rooms: this far above each room's floor while the camera is with it, then the pull-back's value, held while the tower closes. */
 function roomKeys(aboveFloor: number, pulledBack: number): Key[] {
   const keys: Key[] = roomVisits.flatMap(([room, from, to]): Key[] => {
     const floor = (storeys.find((storey) => storey.id === room)?.floor ?? 0) + aboveFloor;
@@ -434,7 +436,7 @@ function roomKeys(aboveFloor: number, pulledBack: number): Key[] {
       [to, floor],
     ];
   });
-  keys.push([roomsAll, pulledBack]);
+  keys.push([roomsAll, pulledBack], [towerClosed, pulledBack]);
   return keys;
 }
 
@@ -463,6 +465,7 @@ const azimuth: readonly Key[] = [
   [watchIn, -0.75],
   [watchOut, -0.78],
   [roomsAll, -0.9],
+  [towerClosed, -0.9],
   [deckIn, -0.7],
   [corniceIn, -0.2],
   [railingIn, 0.55],
@@ -498,6 +501,7 @@ const distance: readonly Key[] = [
   [watchIn, 10.5],
   [watchOut, 10],
   [roomsAll, 27],
+  [towerClosed, 27],
   [deckIn, 14],
   [corniceIn, 11],
   [railingIn, 11],
@@ -574,6 +578,7 @@ const fov: PerShape = {
     [coursesOut, 38],
     [shaftOut, 38],
     [roomsAll, 38],
+    [towerClosed, 38],
     [lanternAll, 38],
     [railEntering, 50],
     [railInside, 74],
@@ -594,6 +599,7 @@ const fov: PerShape = {
     [storeIn, 52],
     [watchOut, 52],
     [roomsAll, 58],
+    [towerClosed, 58],
     [deckIn, 58],
     [railingIn, 60],
     [frameIn, 62],
@@ -620,6 +626,7 @@ const shiftX: PerShape = {
     [storeIn, 0.25],
     [watchOut, 0.25],
     [roomsAll, 0.2],
+    [towerClosed, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
     [climbOut, 0],
@@ -653,6 +660,7 @@ const shiftY: PerShape = {
     [storeIn, 0.2],
     [watchOut, 0.2],
     [roomsAll, 0.17],
+    [towerClosed, 0.17],
     [deckIn, 0.1],
     [railingIn, 0.06],
     [frameIn, 0.1],
