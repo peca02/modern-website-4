@@ -49,6 +49,7 @@ import { bedCutEnd, closingSet } from "@/scene/direction";
 import { graniteGlsl, rockWater } from "@/scene/reef/rock";
 import { sectionClosedGlsl, sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { handLampUniforms } from "@/scene/handLamp";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
@@ -330,7 +331,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: sectionPatchMap(skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
@@ -556,7 +557,7 @@ class StoneCapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial>
       baseMaterial: MeshStandardMaterial,
       vertexShader: capVertexShader,
       fragmentShader: capFragmentShader,
-      uniforms: { ...atmosphere, ...stoneUniforms, ...capUniforms, ...sectionUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...stoneUniforms, ...capUniforms, ...sectionUniforms },
       patchMap: skyPatchMap("vCapWorld"),
       color: palette.granite,
       roughness: 0.7,

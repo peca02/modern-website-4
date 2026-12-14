@@ -10,7 +10,8 @@ import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
-import { airAt, crane, createAir, createPose, poseAt, shapeOf, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
+import { updateHandLamp } from "@/scene/handLamp";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -47,7 +48,7 @@ function glowFreeAt(row: number, height: number): number {
  * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, fog, clouds and
  * the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the sun's
  * shadow for the tier (scene/sunShadow.ts). Publishes the horizon's screen row on <html> as data-horizon for the
- * horizon probe in scripts/shots.mjs.
+ * horizon probe in scripts/shots.mjs. Carries the keeper's hand lamp with the camera through the climb.
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -58,6 +59,7 @@ export function Director() {
   const published = useRef("");
   const readings = useRef(createReadings());
   const shadowState = useRef(createShadowState(tiers[store.tier]));
+  const handLamp = useRef(createHandLamp());
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
@@ -74,6 +76,8 @@ export function Director() {
       camera.setViewOffset(width, height, -current.shiftX * width, current.shiftY * height, width, height);
     }
     camera.updateMatrixWorld();
+    const lamp = handLampAt(store.story.position, handLamp.current);
+    updateHandLamp(camera, lamp.intensity, lamp.reach);
 
     // The horizon straight ahead, and the direction along it behind the text column.
     const { sun: sunDir, forward, point, probe } = scratch.current;

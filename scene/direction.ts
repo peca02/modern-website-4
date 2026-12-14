@@ -692,6 +692,33 @@ function shotAt(position: number, aspect: number, out: Shot): Shot {
   return out;
 }
 
+/**
+ * The keeper's hand lamp (scene/handLamp.ts): it is lit while the eye comes in through the door's passage, so it never
+ * lights the outside, and carried up into the lens; until Night backs out through the bullseye (phase 5b) it goes out
+ * as the orbit returns. Its intensity in candela and its reach in metres.
+ */
+const handLamp = { candela: 4.5, reach: 9 } as const;
+const handLampKeys: readonly Key[] = [
+  [railStory(0), 0],
+  [railStory(1), 1],
+  [railLeave[0], 1],
+  [railLeave[1], 0],
+];
+
+export type HandLamp = { intensity: number; reach: number };
+
+export function createHandLamp(): HandLamp {
+  return { intensity: 0, reach: 0 };
+}
+
+/** Fills `out` with the hand lamp's intensity and reach at this story position; both 0 outside the climb. */
+export function handLampAt(position: number, out: HandLamp): HandLamp {
+  const lit = sample(handLampKeys, position);
+  out.intensity = handLamp.candela * lit;
+  out.reach = lit > 0 ? handLamp.reach : 0;
+  return out;
+}
+
 export type Point = { x: number; y: number; z: number };
 
 /**

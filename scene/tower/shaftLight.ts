@@ -3,6 +3,7 @@ import { boardArrival, lanternArrival } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
 import { deck, storeys } from "@/lib/lighthouse/interior";
 import { lanternParts } from "@/lib/lighthouse/lantern";
+import { masonryTop } from "@/lib/lighthouse/tower";
 import { boards } from "@/lib/lighthouse/rooms";
 import { palette } from "@/lib/palette";
 
@@ -67,6 +68,8 @@ export function updateShaftLight(position: number): void {
 
 /** A point counts as inside the shaft up to this far beyond the bore and below the solid base's top (metres). */
 const margin = 0.05;
+/** About half an opening's width at the tower's face (metres): how far into the wall its mouth still shows much sky. */
+const openingMouth = 0.5;
 
 export const shaftLightGlsl = /* glsl */ `
 const int SHAFT_RAYS = ${rayCount};
@@ -78,6 +81,20 @@ uniform float uFloorLaid[SHAFT_FLOORS];
 bool inShaft(vec3 p) {
   float reach = towerBore + ${float(margin)};
   return p.y > towerSolidTop - ${float(2 * margin)} && dot(p.xz, p.xz) < reach * reach;
+}
+
+// A face in the wall's thickness above the solid base (the door's passage, a window's reveals, sill and head): once
+// the tower is closed, only the opening's outer end shows it the sky, a share that falls with its depth into the wall
+// (the opening's mouth seen from a face along it); the tower's outer face and the faces outside the masonry keep the
+// whole sky, and so does all of it while the section is open, when the bore beyond is lit through the cut.
+float openingSkyOpen(vec3 p, vec3 n) {
+  if (uSectionClosed <= 0.0 || p.y < towerSolidTop - ${float(2 * margin)} || p.y > ${float(masonryTop - margin)}) return 1.0;
+  float r = length(p.xz);
+  float depth = towerRadius(p.y) - r;
+  if (depth <= 0.0 || dot(n.xz, p.xz) > 0.7 * r) return 1.0;
+  float mouth = ${float(openingMouth)} / (${float(openingMouth)} + depth);
+  float share = mix(1.0, 0.5 * mouth * mouth, smoothstep(0.0, ${float(margin)}, depth));
+  return mix(1.0, share, uSectionClosed);
 }
 
 // The share of light that passes the laid floors on the way from p up or down to the heights toCut and toTop,
@@ -97,13 +114,13 @@ vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) 
   return pass;
 }
 
-// The share of the open sky's light (its irradiance and reflections) that reaches p with normal n: 1 outside the
-// shaft; inside it, rays that leave through the cut (unless they meet the entrance floor or a laid floor first) or
+// The share of the open sky's light (its irradiance and reflections) that reaches p with normal n: outside the
+// shaft 1, or an opening's share in the wall's thickness (openingSkyOpen); inside it, rays that leave through the cut (unless they meet the entrance floor or a laid floor first) or
 // over the top of the complete courses (unless a laid floor lies between) see the sky and the sea, the others stone
 // (shaftBounce). As the tower closes, each ray's answer moves to the whole tower's, where only the top is open; it
 // reads the plane's offset only while the cut-away half is not wholly shown.
 float shaftSkyOpen(vec3 p, vec3 n) {
-  if (!inShaft(p)) return 1.0;
+  if (!inShaft(p)) return openingSkyOpen(p, n);
   float floorY = towerSolidTop - ${float(margin)};
   float top = max(uTowerSpan.y, towerSolidTop);
   vec3 across = abs(n.y) < 0.9 ? normalize(vec3(n.z, 0.0, -n.x)) : normalize(vec3(1.0, 0.0, 0.0) - n * n.x);

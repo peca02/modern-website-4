@@ -5,6 +5,7 @@ import { float } from "@/lib/lighthouse/glsl";
 import { reefTop, strataThickness } from "@/lib/lighthouse/reef";
 import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
 import { wetLine } from "@/scene/direction";
+import { handLampFragmentGlsl, handLampParsGlsl } from "@/scene/handLamp";
 
 /** How far above still water the swell keeps the rock wet, in metres at a sea state of 1. */
 const splash = 1.1;
@@ -158,12 +159,20 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
 /**
  * The sky and the sea around light the rock (irradiance and reflections from skyGlsl, less what the rock around
  * hides: `occlusion`, and less what the weed hides: `canopy`), the sun as far as `sunlit` lets it through (the
- * contact shading of scene/sunShadow.ts), and the height fog stands between it and the eye before tone mapping, as for
+ * contact shading of scene/sunShadow.ts), the keeper's hand lamp whatever `sunlit` says (scene/handLamp.ts; the
+ * material takes handLampUniforms), and the height fog stands between it and the eye before tone mapping, as for
  * the sea and the sky. The arguments name the fragment shader's GLSL values.
  */
 export function rockPatchMap(world: string, occlusion: string, canopy: string, sunlit = "1.0"): CSMPatchMap {
   return {
     "*": {
+      "#include <lights_pars_begin>": {
+        type: "fs",
+        value: /* glsl */ `
+          #include <lights_pars_begin>
+          ${handLampParsGlsl}
+        `,
+      },
       "#include <lights_fragment_maps>": {
         type: "fs",
         value: /* glsl */ `
@@ -172,6 +181,7 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string, s
             float sunlit = ${sunlit};
             reflectedLight.directDiffuse *= sunlit;
             reflectedLight.directSpecular *= sunlit;
+            ${handLampFragmentGlsl}
             vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
             vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
             float skyOpen = ${occlusion};

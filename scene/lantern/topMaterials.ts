@@ -26,6 +26,7 @@ import { metalGlsl } from "@/scene/lantern/metal";
 import { graniteGlsl } from "@/scene/reef/rock";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { handLampUniforms } from "@/scene/handLamp";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { ironGlsl } from "@/scene/tower/iron";
@@ -193,7 +194,7 @@ const metalFragment = /* glsl */ `
   }
 `;
 
-const litUniforms = { ...atmosphere, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
+const litUniforms = { ...atmosphere, ...handLampUniforms, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
 
 /** The deck and the cornice: granite, cut by the section. */
 class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {

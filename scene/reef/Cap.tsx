@@ -14,6 +14,7 @@ import { bedState } from "@/scene/reef/Bed";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { handLampUniforms } from "@/scene/handLamp";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
@@ -148,7 +149,7 @@ class CapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...cap, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...cap, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
       patchMap: rockPatchMap("vCapWorld", "1.0", "0.0", "towerSunlight(vCapWorld)"),
       color: palette.granite,
       roughness: 0.84,
