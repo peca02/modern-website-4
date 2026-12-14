@@ -1,7 +1,7 @@
 import type { AnchorId } from "@/lib/beats";
 import { stair, storeys, storeyOf, treads, type StoreyId, type Tread } from "@/lib/lighthouse/interior";
 import { door, windows, type Opening } from "@/lib/lighthouse/openings";
-import { lens, lensRings, lensSections, type LensRing } from "@/lib/lighthouse/lantern";
+import { lens, lensRings, lensSections, lanternParts, type LensRing } from "@/lib/lighthouse/lantern";
 import { items, type Item, type ItemKind, type Solid } from "@/lib/lighthouse/rooms";
 import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/lib/lighthouse/tower";
 
@@ -12,7 +12,8 @@ import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/li
  * window at the middle of their opening in the bore's face, a tread of the flight across the back wall at its open
  * edge, and the weight tube on the axis, inside its opened length; in the rooms a point on the top of a kept-half item
  * that neither the weight tube nor a wall hides from the Rooms camera (chosen by projection); in the lens the front of
- * the panel that faces the lantern shot, its bullseye and a catadioptric ring, just right of the mullion before them.
+ * the panel that faces the lantern shot, its bullseye and a catadioptric ring, just right of the mullion before them;
+ * in The climb the clockwork's governor, on the middle of a ball (chosen by projection).
  */
 const firstCourse = courses[0];
 if (!firstCourse) throw new Error("the model has no first course");
@@ -140,6 +141,15 @@ function lensRing(zone: LensRing["zone"], nth: number): LensRing {
   return ring;
 }
 
+/**
+ * The clockwork's governor ball that stands on the camera's right as the eye comes up through the deck's hatch, at its
+ * middle, which projects inside the ball from any side; the front plate below it takes the hand lamp's highlight.
+ */
+const governorBall = lanternParts
+  .find((part) => part.kind === "governor")
+  ?.shapes.filter((shape) => shape.kind === "sphere")[1];
+if (!governorBall) throw new Error("the clockwork has no governor ball");
+
 export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   bed: { x: sectionAlong[0] * bed.radius, y: bed.floor, z: sectionAlong[1] * bed.radius },
   "first-course": { x: 0, y: firstCourse.top, z: 0 },
@@ -150,4 +160,5 @@ export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   ...roomPoints,
   bullseye: ringFront(lensRing("bullseye", 0), Math.PI / 2, 0.55),
   "prism-ring": ringFront(lensRing("catadioptric", 2), Math.PI / 6),
+  clockwork: { x: governorBall.centre[0], y: governorBall.centre[1], z: governorBall.centre[2] },
 };

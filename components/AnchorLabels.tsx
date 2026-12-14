@@ -35,6 +35,7 @@ export function AnchorLabels() {
       <AnchorLabel id="desk" text={anchorLabels.desk(deskSize.width)} />
       <AnchorLabel id="bullseye" text={anchorLabels.bullseye(lens.panels)} />
       <AnchorLabel id="prism-ring" text={anchorLabels.prismRing(lens.refractingRings + lens.catadioptricRings)} />
+      <AnchorLabel id="clockwork" text={anchorLabels.clockwork(lens.turn)} />
     </div>
   );
 }

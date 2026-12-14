@@ -282,6 +282,7 @@ export const anchorIds = [
   "desk",
   "bullseye",
   "prism-ring",
+  "clockwork",
 ] as const;
 
 export type AnchorId = (typeof anchorIds)[number];
@@ -318,6 +319,8 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   bullseye: [at("lantern", 0.58), at("lantern", 0.69)],
   /** The third catadioptric ring above that bullseye (set by lantern 0.683), until the crown ring closes the lens and the camera pulls back. */
   "prism-ring": [at("lantern", 0.69), at("lantern", 0.8)],
+  /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until the leaving text has crossed it at every width (the label gives way to it earlier on narrower screens). */
+  clockwork: [at("climb", 0.84), at("climb", 0.866)],
 };
 
 /** Story positions of the moments both layers act on. */
