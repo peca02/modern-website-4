@@ -5,6 +5,7 @@ import { deck, storeys } from "@/lib/lighthouse/interior";
 import { lanternParts } from "@/lib/lighthouse/lantern";
 import { boards } from "@/lib/lighthouse/rooms";
 import { palette } from "@/lib/palette";
+import { cutLight } from "@/scene/direction";
 
 /**
  * The light inside the shaft (docs/ART_DIRECTION.md, Scene and rendering, Light): the open sky and sea light a point in
@@ -52,10 +53,15 @@ const floorArrivals = [
 
 export const shaftLightUniforms = {
   uFloorLaid: { value: floorLevels.map(() => 0) },
+  uCutLight: { value: 1 },
 } satisfies Record<string, IUniform>;
 
-/** Sets each floor's laid share from the story position: the mean of its parts' progress through their arrival. */
+/**
+ * Sets each floor's laid share from the story position (the mean of its parts' progress through their arrival) and the
+ * share of the light through the cut (scene/direction.ts cutLight).
+ */
 export function updateShaftLight(position: number): void {
+  shaftLightUniforms.uCutLight.value = cutLight(position);
   const laid = shaftLightUniforms.uFloorLaid.value;
   floorArrivals.forEach((arrivals, floor) => {
     let sum = 0;
@@ -73,6 +79,7 @@ ${floatArray("shaftRay", rays)}
 const int SHAFT_FLOORS = ${floorLevels.length};
 ${floatArray("shaftFloorLevel", floorLevels)}
 uniform float uFloorLaid[SHAFT_FLOORS];
+uniform float uCutLight;
 
 bool inShaft(vec3 p) {
   float reach = towerBore + ${float(margin)};
@@ -97,9 +104,9 @@ vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) 
 }
 
 // The share of the open sky's light (its irradiance and reflections) that reaches p with normal n: 1 outside the
-// shaft; inside it, rays that leave through the cut (unless they meet the entrance floor or a laid floor first) or
-// over the top of the complete courses (unless a laid floor lies between) see the sky and the sea, the others stone
-// (shaftBounce).
+// shaft; inside it, rays that leave through the cut (unless they meet the entrance floor or a laid floor first, and as
+// far as uCutLight lets the cut's light in) or over the top of the complete courses (unless a laid floor lies between)
+// see the sky and the sea, the others stone (shaftBounce).
 float shaftSkyOpen(vec3 p, vec3 n) {
   if (!inShaft(p)) return 1.0;
   float floorY = towerSolidTop - ${float(margin)};
@@ -122,7 +129,7 @@ float shaftSkyOpen(vec3 p, vec3 n) {
     float cutY = p.y + toCut * rise;
     float wallY = p.y + toWall * rise;
     vec2 floors = shaftFloorsPass(p.y, cutY, max(wallY, top), rise, soft);
-    float outCut = smoothstep(-soft, soft, cutY - floorY) * floors.x;
+    float outCut = smoothstep(-soft, soft, cutY - floorY) * floors.x * uCutLight;
     float outTop = smoothstep(-soft, soft, wallY - top) * floors.y;
     open += mix(outTop, outCut, smoothstep(-soft, soft, toWall - toCut));
   }
@@ -131,7 +138,8 @@ float shaftSkyOpen(vec3 p, vec3 n) {
 
 // The irradiance the stone of the bore gives back to a point that sees it over the share 1 - open of its hemisphere:
 // its albedo times the light on it, the sun on the share of the wall it reaches through the cut (all of the back of
-// the bore when it shines straight in, none once it stands behind the kept half) and the sky through the cut.
+// the bore when it shines straight in, none once it stands behind the kept half) and the sky through the cut, both as
+// far as uCutLight lets the cut's light in.
 vec3 shaftBounce(float open) {
   if (open >= 1.0) return vec3(0.0);
   vec3 sun = uSunDirection;
@@ -139,6 +147,6 @@ vec3 shaftBounce(float open) {
   float into = level > 1e-4 ? clamp(dot(sun.xz / level, uSection.xy), 0.0, 1.0) : 0.0;
   float reached = sun.y > 0.0 ? max(1.0 - acos(into) * ${float(2 / Math.PI)}, 0.0) : 0.0;
   vec3 onWall = uSunLight * (0.5 * reached * level) + 0.5 * skyIrradiance(vec3(uSection.x, 0.0, uSection.y));
-  return (1.0 - open) * vec3(${float(granite.r * wallAlbedo)}, ${float(granite.g * wallAlbedo)}, ${float(granite.b * wallAlbedo)}) * onWall;
+  return (1.0 - open) * uCutLight * vec3(${float(granite.r * wallAlbedo)}, ${float(granite.g * wallAlbedo)}, ${float(granite.b * wallAlbedo)}) * onWall;
 }
 `;
