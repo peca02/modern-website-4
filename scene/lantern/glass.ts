@@ -84,7 +84,7 @@ export const glassUniforms = {
  * through those to the far glazing; the copy holds all of it as the eye sees it there, so the view through a panel
  * crosses over and stands inverted, as through a real lens.
  */
-const behindRadius = Math.min(...lensRings.filter((ring) => ring.zone === "back").flatMap((ring) => ring.profile.map(([r, y]) => Math.hypot(r, y))));
+export const behindRadius = Math.min(...lensRings.filter((ring) => ring.zone === "back").flatMap((ring) => ring.profile.map(([r, y]) => Math.hypot(r, y))));
 
 const f0 = ((lens.index - 1) / (lens.index + 1)) ** 2;
 
