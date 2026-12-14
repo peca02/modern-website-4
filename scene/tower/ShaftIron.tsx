@@ -8,7 +8,7 @@ import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
@@ -90,7 +90,7 @@ class ShaftIronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...ironUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
-      patchMap: skyPatchMap("vIronWorld", "ironSunlit", "ironSkyOpen", "ironBounce"),
+      patchMap: sectionPatchMap(skyPatchMap("vIronWorld", "ironSunlit", "ironSkyOpen", "ironBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: DoubleSide,
@@ -115,7 +115,8 @@ class ShaftIronDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateri
           if (screenDoorHidden(vIronLook.x)) discard;
         }
       `,
-      uniforms: ironUniforms,
+      uniforms: { ...ironUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: DoubleSide,

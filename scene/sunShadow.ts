@@ -4,6 +4,7 @@ import { bed, bore, solidTop, towerProfileGlsl } from "@/lib/lighthouse/tower";
 import type { Tier } from "@/lib/quality";
 import { reefCorners } from "@/scene/reef/reefMesh";
 import { lanternExtent } from "@/scene/lantern/lanternGeometry";
+import { sectionClosedGlsl } from "@/scene/section";
 import { craneTop } from "@/scene/tower/crane";
 
 /**
@@ -22,13 +23,15 @@ export const sunShadowUniforms = {
 
 /**
  * towerSunlight(p): the share of the sun's direct light that reaches p past the tower: the ray toward the sun crosses
- * the solid of revolution of the complete courses where it stands behind the section plane, hollow above the solid
- * base, its edges blurred by the sun's disc with the distance. Needs skyGlsl (uSunDirection) before it, and the
+ * the solid of revolution of the complete courses, hollow above the solid base, its edges blurred by the sun's disc
+ * with the distance; only where it stands behind the section plane while the section is open, and the whole tower
+ * as the cut-away half fades in at the end of Rooms (uSectionClosed). Needs skyGlsl (uSunDirection) before it, and the
  * section's uniforms in the material. It also gives the shaft's bore and floor to the shaders that light the inside
  * (scene/tower/shaftLight.ts).
  */
 export const contactGlsl = /* glsl */ `
 ${towerProfileGlsl}
+${sectionClosedGlsl}
 const float towerBore = ${float(bore)};
 const float towerSolidTop = ${float(solidTop)};
 uniform vec3 uSection;
@@ -44,6 +47,18 @@ float towerBlock(vec3 p, vec3 sun, float a, float b, float level, float spread) 
   return under * over * through;
 }
 
+// What the tower's stone takes away along [enter, leave] of the ray: above the solid base the ray crosses the bore
+// without meeting stone, so the stone it meets comes in two stretches.
+float towerBlocked(vec3 p, vec3 sun, float enter, float leave, float closest, float miss, float level, float spread) {
+  float boreChord = sqrt(max(towerBore * towerBore - miss * miss, 0.0)) / level;
+  float boreFrom = max(closest - boreChord, (towerSolidTop - p.y) / sun.y);
+  float boreTo = closest + boreChord;
+  if (boreTo <= boreFrom) return towerBlock(p, sun, enter, leave, level, spread);
+  float before = towerBlock(p, sun, enter, min(leave, boreFrom), level, spread);
+  float after = towerBlock(p, sun, max(enter, boreTo), leave, level, spread);
+  return 1.0 - (1.0 - before) * (1.0 - after);
+}
+
 float towerSunlight(vec3 p) {
   vec3 sun = uSunDirection;
   float level2 = dot(sun.xz, sun.xz);
@@ -55,29 +70,25 @@ float towerSunlight(vec3 p) {
   float chord = sqrt(max(radius * radius - miss * miss, 0.0)) / level;
   float enter = max(closest - chord, 0.0);
   float leave = closest + chord;
-  // Only the kept half stands, where the plan position along the section's normal stays within its offset.
-  float facing = dot(uSection.xy, sun.xz);
-  float side = uSection.z - dot(uSection.xy, p.xz);
-  if (abs(facing) < 1e-5) {
-    if (side < 0.0) return 1.0;
-  } else if (facing > 0.0) {
-    leave = min(leave, side / facing);
-  } else {
-    enter = max(enter, side / facing);
-  }
   float spread = 0.03 + 0.0047 * max(closest, 0.0);
   float across = smoothstep(-spread, spread, radius - miss);
-  // Above the solid base the ray crosses the bore without meeting stone, so the stone it meets comes in two stretches.
-  float boreChord = sqrt(max(towerBore * towerBore - miss * miss, 0.0)) / level;
-  float boreFrom = max(closest - boreChord, (towerSolidTop - p.y) / sun.y);
-  float boreTo = closest + boreChord;
-  float blocked = towerBlock(p, sun, enter, leave, level, spread);
-  if (boreTo > boreFrom) {
-    float before = towerBlock(p, sun, enter, min(leave, boreFrom), level, spread);
-    float after = towerBlock(p, sun, max(enter, boreTo), leave, level, spread);
-    blocked = 1.0 - (1.0 - before) * (1.0 - after);
+  float whole = uSectionClosed > 0.0 ? towerBlocked(p, sun, enter, leave, closest, miss, level, spread) : 0.0;
+  float kept = 0.0;
+  if (uSectionClosed < 1.0) {
+    // Only the kept half stands, where the plan position along the section's normal stays within its offset.
+    float facing = dot(uSection.xy, sun.xz);
+    float side = uSection.z - dot(uSection.xy, p.xz);
+    bool missed = false;
+    if (abs(facing) < 1e-5) {
+      missed = side < 0.0;
+    } else if (facing > 0.0) {
+      leave = min(leave, side / facing);
+    } else {
+      enter = max(enter, side / facing);
+    }
+    if (!missed) kept = towerBlocked(p, sun, enter, leave, closest, miss, level, spread);
   }
-  return 1.0 - across * blocked;
+  return 1.0 - across * mix(kept, whole, uSectionClosed);
 }
 `;
 

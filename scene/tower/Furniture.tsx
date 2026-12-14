@@ -8,7 +8,7 @@ import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
@@ -93,7 +93,7 @@ class FurnitureMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...furnitureUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
-      patchMap: skyPatchMap("vItemWorld", "itemSunlit", "itemSkyOpen", "itemBounce"),
+      patchMap: sectionPatchMap(skyPatchMap("vItemWorld", "itemSunlit", "itemSkyOpen", "itemBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       color: woodColour,
@@ -117,7 +117,8 @@ class FurnitureDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateri
           if (screenDoorHidden(vItemLook.x)) discard;
         }
       `,
-      uniforms: furnitureUniforms,
+      uniforms: { ...furnitureUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
     });

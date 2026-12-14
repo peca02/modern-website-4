@@ -13,7 +13,7 @@ import { store } from "@/lib/store";
 import { bedState } from "@/scene/reef/Bed";
 import { createReefMesh } from "@/scene/reef/reefMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
@@ -74,7 +74,7 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-const patchMap = rockPatchMap("vReefWorld", "vReefOcclusion", "reefCanopy", "towerSunlight(vReefWorld)");
+const patchMap = sectionPatchMap(rockPatchMap("vReefWorld", "vReefOcclusion", "reefCanopy", "towerSunlight(vReefWorld)"));
 
 /**
  * Wet granite: palette granite with grain, darker and glossier below high water and where the tide has just left,
@@ -114,7 +114,8 @@ class ReefDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
           if (reefCutAway(vReefWorld, uBedLevel)) discard;
         }
       `,
-      uniforms: { uBedLevel: bedState.uBedLevel },
+      uniforms: { ...sectionUniforms, uBedLevel: bedState.uBedLevel },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: FrontSide,

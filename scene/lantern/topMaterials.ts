@@ -24,7 +24,7 @@ import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
 import { lanternLightGlsl, lanternLightUniforms, lanternPassGlsl } from "@/scene/lantern/lanternLight";
 import { metalGlsl } from "@/scene/lantern/metal";
 import { graniteGlsl } from "@/scene/reef/rock";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
@@ -203,7 +203,7 @@ class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMateria
       vertexShader: graniteVertex,
       fragmentShader: graniteFragment,
       uniforms: litUniforms,
-      patchMap: skyPatchMap("vTopWorld", "topSunlitShare", "topOpen", "topFill"),
+      patchMap: sectionPatchMap(skyPatchMap("vTopWorld", "topSunlitShare", "topOpen", "topFill")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       color: palette.granite,
@@ -217,7 +217,15 @@ class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMateria
 /** The granite in the sun's shadow map: three copies the section's planes and the side from its material. */
 class TopGraniteDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
   constructor() {
-    super({ baseMaterial: MeshDepthMaterial, vertexShader: plainVertex, fragmentShader: hiddenFragment, uniforms: topUniforms, clippingPlanes: sectionPlanes, clipShadows: true });
+    super({
+      baseMaterial: MeshDepthMaterial,
+      vertexShader: plainVertex,
+      fragmentShader: hiddenFragment,
+      uniforms: { ...topUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
+      clippingPlanes: sectionPlanes,
+      clipShadows: true,
+    });
   }
 }
 
@@ -228,7 +236,8 @@ class TopGraniteStencilMaterial extends CustomShaderMaterial<typeof MeshBasicMat
       baseMaterial: MeshBasicMaterial,
       vertexShader: plainVertex,
       fragmentShader: hiddenFragment,
-      uniforms: topUniforms,
+      uniforms: { ...topUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       side,
       colorWrite: false,

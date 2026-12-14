@@ -848,16 +848,29 @@ export function wetLine(position: number, since = -Infinity): number {
 /**
  * The section opens in Foundation while the camera comes round: the plane enters the reef from the camera's side and
  * slides to the axis, cutting away the near half as it goes (lib/lighthouse/tower.ts sectionAzimuth). Its offset from
- * the axis toward the camera's side, in metres: from beyond the reef to 0.
+ * the axis toward the camera's side, in metres: from beyond the reef (sectionAway: the reef's rock above −5 m reaches
+ * at most 28.2 m from the axis along the section's normal) to 0. Once the tower has closed (sectionClosed) the plane
+ * stands beyond the reef again, so nothing depends on the dissolve while the tower is whole.
  */
 export const sectionOpen = at("foundation", 0.22);
+const sectionAway = 34;
 const sectionOffsetKeys: readonly Key[] = [
-  [at("foundation", 0.06), 34],
+  [at("foundation", 0.06), sectionAway],
   [sectionOpen, 0],
 ];
 
 export function sectionOffset(position: number): number {
-  return sample(sectionOffsetKeys, position);
+  return position >= towerClosing[1] ? sectionAway : sample(sectionOffsetKeys, position);
+}
+
+/**
+ * The tower closes at the end of Rooms (docs/ART_DIRECTION.md, Chapters, the section): the share of the cut-away half
+ * (its masonry, iron, floors and furniture, the reef and the sea's hold over it) shown by the section's dissolve
+ * (scene/section.ts), rising evenly (flat) over lib/beats.ts towerClosing while the camera holds Rooms' pull-back, so
+ * scrolling back fades the half out again. It stays 1 from there on: Night (phase 5b) sets it back to 0 at once, unseen.
+ */
+export function sectionClosed(position: number): number {
+  return clamp01((position - towerClosing[0]) / (towerClosing[1] - towerClosing[0]));
 }
 
 /**

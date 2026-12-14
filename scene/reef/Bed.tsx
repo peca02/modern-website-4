@@ -15,7 +15,7 @@ import { lerp } from "@/lib/track";
 import { bedCut, bedCutEnd } from "@/scene/direction";
 import { bedRock, createBedFloor, createBedWall } from "@/scene/reef/bedMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
@@ -91,7 +91,7 @@ class BedMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...bedState, ...sectionUniforms, ...sunShadowUniforms },
-      patchMap: rockPatchMap("vBedWorld", "vBedOcclusion", "0.0", "towerSunlight(vBedWorld)"),
+      patchMap: sectionPatchMap(rockPatchMap("vBedWorld", "vBedOcclusion", "0.0", "towerSunlight(vBedWorld)")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       color: palette.granite,

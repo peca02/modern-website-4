@@ -10,7 +10,7 @@ import { boardLayout } from "@/lib/lighthouse/rooms";
 import { sectionAlong } from "@/lib/lighthouse/tower";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
@@ -99,7 +99,7 @@ class FloorMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...floorUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
-      patchMap: skyPatchMap("vBoardWorld", "boardSunlit", "boardSkyOpen", "boardBounce"),
+      patchMap: sectionPatchMap(skyPatchMap("vBoardWorld", "boardSunlit", "boardSkyOpen", "boardBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: DoubleSide,
@@ -124,7 +124,8 @@ class FloorDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> 
           if (screenDoorHidden(vBoardLook.x)) discard;
         }
       `,
-      uniforms: floorUniforms,
+      uniforms: { ...floorUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: DoubleSide,

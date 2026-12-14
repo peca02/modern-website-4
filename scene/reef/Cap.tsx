@@ -15,6 +15,7 @@ import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /**
  * The reef's face in the section. The reef is a height field without a closed volume, so instead of a stencil count
@@ -111,11 +112,15 @@ const fragmentShader = /* glsl */ `
   ${skyGlsl}
   ${contactGlsl}
   ${rockGlsl}
+  ${screenDoorGlsl}
   uniform vec3 uCapWater;
   varying vec3 vCapWorld;
   varying float vCapInside;
   void main() {
     {
+      // While the tower closes the face shows only where the cut-away reef does not (the inverse of the section's
+      // dissolve, scene/section.ts), so it vanishes behind the rock as the rock fades in.
+      if (!screenDoorHidden(uSectionClosed)) discard;
       vec3 p = vCapWorld;
       vec3 n = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float footprint = max(length(fwidth(p)), 1e-4);

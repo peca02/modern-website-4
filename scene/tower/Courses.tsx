@@ -47,7 +47,7 @@ import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { bedCutEnd, closingSet } from "@/scene/direction";
 import { graniteGlsl, rockWater } from "@/scene/reef/rock";
-import { sectionPlanes, sectionUniforms } from "@/scene/section";
+import { sectionClosedGlsl, sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
@@ -331,7 +331,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       vertexShader,
       fragmentShader,
       uniforms: { ...atmosphere, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
-      patchMap: skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce"),
+      patchMap: sectionPatchMap(skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       color: palette.granite,
@@ -359,7 +359,8 @@ class StoneDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> 
           if (stoneHidden(vStoneLook.w)) discard;
         }
       `,
-      uniforms: stoneUniforms,
+      uniforms: { ...stoneUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: BackSide,
@@ -380,7 +381,8 @@ class StoneStencilMaterial extends CustomShaderMaterial<typeof MeshBasicMaterial
           if (stoneHidden(vStoneLook.w)) discard;
         }
       `,
-      uniforms: stoneUniforms,
+      uniforms: { ...stoneUniforms, ...sectionUniforms },
+      patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       side,
       colorWrite: false,
@@ -438,6 +440,8 @@ const capFragmentShader = /* glsl */ `
   ${graniteGlsl}
   ${towerProfileGlsl}
   ${capGlsl}
+  ${sectionClosedGlsl}
+  ${screenDoorGlsl}
   uniform vec3 uSection;
   uniform vec3 uCutWater;
   varying vec3 vCapWorld;
@@ -448,6 +452,9 @@ const capFragmentShader = /* glsl */ `
 
   void main() {
     {
+      // While the tower closes the cut faces show only where the cut-away half does not (the inverse of the section's
+      // dissolve, scene/section.ts), also where a crack between two triangles leaves the stencil count unpaired.
+      if (!screenDoorHidden(uSectionClosed)) discard;
       vec3 p = vCapWorld;
       vec2 along = vec2(uSection.y, -uSection.x);
       float s = dot(p.xz, along);
