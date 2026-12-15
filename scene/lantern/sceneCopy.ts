@@ -3,6 +3,7 @@ import { lensRingArrival } from "@/lib/build";
 import { lantern, lens, lensFrame } from "@/lib/lighthouse/lantern";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { lensCopyRest } from "@/scene/direction";
 import { behindRadius, glassUniforms } from "@/scene/lantern/glass";
 
 /**
@@ -11,8 +12,9 @@ import { behindRadius, glassUniforms } from "@/scene/lantern/glass";
  * panels, the drawing buffer is copied into a texture the panels' rings sample along their exit rays. The copy is
  * started by an object that draws nothing, placed in the transparent queue by glassRenderOrder.copy
  * (scene/lantern/Lens.tsx), so it is mounted and compiled with the rest. It holds display values (tone-mapped sRGB).
- * The lower tiers, a story before the lens's first ring, a view without the lens and an eye inside the lens skip it
- * and leave uRefraction 0.
+ * The lower tiers, a story before the lens's first ring, a view without the lens, an eye inside the lens and the story
+ * from the rail's stop at the bullseye's side on (scene/direction.ts lensCopyRest: the way out through the bullseye,
+ * where the section opens again, and Night) skip it and leave uRefraction 0.
  */
 
 const lensStart = Math.min(...lensRingArrival.map(([start]) => start));
@@ -48,7 +50,8 @@ function lensInView(camera: Camera): boolean {
 
 /** An object's onBeforeRender: copies the drawing buffer for the lens's panels where the tier refracts the scene. */
 export function copyBehindGlass(renderer: WebGLRenderer, _scene: unknown, camera: Camera): void {
-  const on = tiers[store.tier].refraction === "scene" && store.story.position >= lensStart && !insideLens(camera) && lensInView(camera);
+  const { position } = store.story;
+  const on = tiers[store.tier].refraction === "scene" && position >= lensStart && position < lensCopyRest && !insideLens(camera) && lensInView(camera);
   glassUniforms.uRefraction.value = on ? 1 : 0;
   if (!on) return;
   renderer.getDrawingBufferSize(size);

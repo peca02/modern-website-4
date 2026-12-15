@@ -195,6 +195,26 @@ const exitRadius = Math.hypot(exitFrom[0], exitFrom[2]);
 /** Out of the bullseye's glass on its axis, its convex face beyond the camera's near plane (0.1 m, scene/Scene.tsx). */
 const bullseyeClear = lens.focalLength + lens.bullseye.thickness + 0.12;
 const exitGlass = at("climb", 0.995);
+/**
+ * From exitGlass to about The climb 0.9975 the frame holds nothing but the lens's rings on every screen shape (the
+ * bullseye drawn whole in front of the eye, the panels beside it), and the rings refract only the computed environment
+ * (lensCopyRest): nothing in view takes the hand lamp's light or changes with the section. The hand lamp goes out over
+ * the first part of that span (to lampOut) and the section opens again near its end (sectionReopen).
+ */
+const lampOut = at("climb", 0.996);
+/**
+ * The section opens again at once, unseen (docs/ART_DIRECTION.md, Chapters, the section): from here the plane stands at
+ * the axis and the cut-away half is hidden, the light through the cut returning with it, through Night and First light.
+ * Scrolling back above it closes the tower again at once.
+ */
+export const sectionReopen = at("climb", 0.997);
+/**
+ * The lens's refraction of the scene behind it (High, scene/lantern/sceneCopy.ts) rests from the rail's stop on: inside
+ * the lens the copy is skipped anyway, and on the way out the panels would show in it the shaft seen through the deck's
+ * hatch, whose light changes when the section opens again; so the rings refract only the environment and the bullseye's
+ * image does not jump from the environment's bands to the copy as the eye leaves the lens.
+ */
+export const lensCopyRest = railStop;
 /** The bullseye, its rings and the panels beside it fill the frame until here; the view stays centred and as wide as in the climb. */
 const ringsFilled = at("night", 0.08);
 const exitRailing = at("night", 0.13);
@@ -755,15 +775,16 @@ function shotAt(position: number, aspect: number, out: Shot): Shot {
 
 /**
  * The keeper's hand lamp (scene/handLamp.ts): it is lit while the eye comes in through the door's passage and carried up
- * into the lens, and goes out while the eye backs out through the bullseye's glass, so it never lights the outside. Its
- * intensity in candela and its reach in metres.
+ * into the lens, and goes out once the eye has backed out through the bullseye's glass, while nothing in view takes its
+ * light (lampOut), so it never lights the outside and its going out is not seen. Its intensity in candela and its reach
+ * in metres.
  */
 const handLamp = { candela: 4.5, reach: 9 } as const;
 const handLampKeys: readonly Key[] = [
   [railStory(0), 0],
   [railStory(1), 1],
-  [railStop, 1],
-  [exitGlass, 0],
+  [exitGlass, 1],
+  [lampOut, 0],
 ];
 
 export type HandLamp = { intensity: number; reach: number };
@@ -938,7 +959,8 @@ export function wetLine(position: number, since = -Infinity): number {
  * slides to the axis, cutting away the near half as it goes (lib/lighthouse/tower.ts sectionAzimuth). Its offset from
  * the axis toward the camera's side, in metres: from beyond the reef (sectionAway: the reef's rock above −5 m reaches
  * at most 28.2 m from the axis along the section's normal) to 0. Once the tower has closed (sectionClosed) the plane
- * stands beyond the reef again, so nothing depends on the dissolve while the tower is whole.
+ * stands beyond the reef again, so nothing depends on the dissolve while the tower is whole; it is back at the axis from
+ * sectionReopen on.
  */
 export const sectionOpen = at("foundation", 0.22);
 const sectionAway = 34;
@@ -948,6 +970,7 @@ const sectionOffsetKeys: readonly Key[] = [
 ];
 
 export function sectionOffset(position: number): number {
+  if (position >= sectionReopen) return 0;
   return position >= towerClosing[1] ? sectionAway : sample(sectionOffsetKeys, position);
 }
 
@@ -955,9 +978,11 @@ export function sectionOffset(position: number): number {
  * The tower closes at the end of Rooms (docs/ART_DIRECTION.md, Chapters, the section): the share of the cut-away half
  * (its masonry, iron, floors and furniture, the reef and the sea's hold over it) shown by the section's dissolve
  * (scene/section.ts), rising evenly (flat) over lib/beats.ts towerClosing while the camera holds Rooms' pull-back, so
- * scrolling back fades the half out again. It stays 1 from there on: Night (phase 5b) sets it back to 0 at once, unseen.
+ * scrolling back fades the half out again. It stays 1 through the climb and is 0 again from sectionReopen on, set at once
+ * while nothing in view depends on it.
  */
 export function sectionClosed(position: number): number {
+  if (position >= sectionReopen) return 0;
   return clamp01((position - towerClosing[0]) / (towerClosing[1] - towerClosing[0]));
 }
 
