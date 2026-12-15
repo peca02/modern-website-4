@@ -2,7 +2,7 @@ import { AnchorLabel } from "@/components/AnchorLabel";
 import { anchorLabels } from "@/lib/content";
 import { storeys, treads, weightTube, type StoreyId } from "@/lib/lighthouse/interior";
 import { door, windows } from "@/lib/lighthouse/openings";
-import { lens } from "@/lib/lighthouse/lantern";
+import { lens, weightMass } from "@/lib/lighthouse/lantern";
 import { reefTop } from "@/lib/lighthouse/reef";
 import { bunk, deskSize, items, rangeSize, type ItemKind } from "@/lib/lighthouse/rooms";
 import { bed, courses, stones } from "@/lib/lighthouse/tower";
@@ -36,6 +36,7 @@ export function AnchorLabels() {
       <AnchorLabel id="bullseye" text={anchorLabels.bullseye(lens.panels)} />
       <AnchorLabel id="prism-ring" text={anchorLabels.prismRing(lens.refractingRings + lens.catadioptricRings)} />
       <AnchorLabel id="clockwork" text={anchorLabels.clockwork(lens.turn)} />
+      <AnchorLabel id="weight" text={anchorLabels.weight(weightMass)} />
     </div>
   );
 }

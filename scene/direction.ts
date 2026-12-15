@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, tide, timeOfDay, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -223,6 +223,19 @@ const nightDescent = at("night", 0.2);
 const nightEnd = at("night", 1);
 /** The key state: far enough out that the tower from the sea to the finial fits the frame, at about its middle's height. */
 const nightShot = { distance: 90, height: 28 } as const;
+
+/**
+ * First light (chapter 9): Night's key state holds to Night's end; then, at the same distance and bearing, the eye rises
+ * to the focal plane's height, still looking level so the tower's verticals stay upright, while the lens shift moves the
+ * frame down over the tower: on wide screens the tower stays where Night left it, right of the text; on portrait the view
+ * widens and lifts it whole above the text. It has arrived when "Wind the clockwork" answers (lib/beats.ts
+ * thresholds.crankEnabled) and holds to the chapter's end. From the focal plane's height the opened tube shows from the
+ * entrance floor to the deck, so the weight reads rising (its label, lib/beats.ts anchorSpans), and the beams, which
+ * leave the lens level with a spread of about the flame's height over the focal length, sweep across the camera.
+ */
+const firstLightFramed = thresholds.crankEnabled;
+const firstLightOut = at("first-light", 1);
+const firstLightShot = { height: lamp.focus[1], wideShiftY: 0.3, portraitFov: 58.5, portraitShiftY: 0.386 } as const;
 
 /** Screen heights of scroll from story position `from` to `to`, chapter by chapter (lib/beats.ts chapterLength). */
 function screensBetween(from: number, to: number): number {
@@ -548,6 +561,7 @@ const azimuth: readonly Key[] = [
   [railBlend[1], doorAzimuth],
   [railStop, sectionAzimuth],
   [nightEnd, sectionAzimuth],
+  [firstLightOut, sectionAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
@@ -617,6 +631,10 @@ const height: readonly Key[] = [
   [railStop, lamp.focus[1]],
   [nightDescent, lamp.focus[1]],
   [nightStill, nightShot.height],
+  [nightEnd, nightShot.height],
+  [firstLightFramed, firstLightShot.height],
+  [firstLightOut, firstLightShot.height],
+  [closingIn, nightShot.height],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -645,6 +663,10 @@ const targetY: readonly Key[] = [
   [railStop, lamp.focus[1]],
   [nightDescent, lamp.focus[1]],
   [nightStill, nightShot.height],
+  [nightEnd, nightShot.height],
+  [firstLightFramed, firstLightShot.height],
+  [firstLightOut, firstLightShot.height],
+  [closingIn, nightShot.height],
 ];
 
 const fov: PerShape = {
@@ -663,6 +685,7 @@ const fov: PerShape = {
     [ringsFilled, 74],
     [nightStill, 40],
     [nightEnd, 40],
+    [firstLightOut, 40],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -692,6 +715,8 @@ const fov: PerShape = {
     [ringsFilled, 90],
     [nightStill, 47],
     [nightEnd, 47],
+    [firstLightFramed, firstLightShot.portraitFov],
+    [firstLightOut, firstLightShot.portraitFov],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -725,6 +750,9 @@ const shiftY: PerShape = {
     [coursesFramed, -0.15],
     [coursesOut, -0.15],
     [shaftRising, 0],
+    [nightEnd, 0],
+    [firstLightFramed, firstLightShot.wideShiftY],
+    [firstLightOut, firstLightShot.wideShiftY],
     [closingIn, 0],
     [closingFramed, 0.14],
   ],
@@ -754,6 +782,8 @@ const shiftY: PerShape = {
     [ringsFilled, 0],
     [nightStill, 0.12],
     [nightEnd, 0.12],
+    [firstLightFramed, firstLightShot.portraitShiftY],
+    [firstLightOut, firstLightShot.portraitShiftY],
     [closingIn, 0.18],
     [closingFramed, 0.22],
   ],

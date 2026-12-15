@@ -1,7 +1,7 @@
 import type { AnchorId } from "@/lib/beats";
 import { stair, storeys, storeyOf, treads, type StoreyId, type Tread } from "@/lib/lighthouse/interior";
 import { door, windows, type Opening } from "@/lib/lighthouse/openings";
-import { lens, lensRings, lensSections, lanternParts, type LensRing } from "@/lib/lighthouse/lantern";
+import { lens, lensRings, lensSections, lanternParts, weight, weightHeight, type LensRing } from "@/lib/lighthouse/lantern";
 import { items, type Item, type ItemKind, type Solid } from "@/lib/lighthouse/rooms";
 import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/lib/lighthouse/tower";
 
@@ -13,7 +13,8 @@ import { bed, bore, courses, sectionAlong, sectionNormal, type Vec3 } from "@/li
  * edge, and the weight tube on the axis, inside its opened length; in the rooms a point on the top of a kept-half item
  * that neither the weight tube nor a wall hides from the Rooms camera (chosen by projection); in the lens the front of
  * the panel that faces the lantern shot, its bullseye and a catadioptric ring, just right of the mullion before them;
- * in The climb the clockwork's governor, on the middle of a ball (chosen by projection).
+ * in The climb the clockwork's governor, on the middle of a ball (chosen by projection); in First light the clockwork's
+ * weight on its middle at rest, which scene/Anchors.tsx raises with the winding as the weight rises.
  */
 const firstCourse = courses[0];
 if (!firstCourse) throw new Error("the model has no first course");
@@ -161,4 +162,5 @@ export const anchorPoints: Readonly<Record<AnchorId, Readonly<Vec3>>> = {
   bullseye: ringFront(lensRing("bullseye", 0), Math.PI / 2, 0.55),
   "prism-ring": ringFront(lensRing("catadioptric", 2), Math.PI / 6),
   clockwork: { x: governorBall.centre[0], y: governorBall.centre[1], z: governorBall.centre[2] },
+  weight: { x: 0, y: weight.rest + weightHeight / 2, z: 0 },
 };

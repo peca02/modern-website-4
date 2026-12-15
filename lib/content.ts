@@ -75,6 +75,7 @@ export const anchorLabels = {
   bullseye: (count: number) => `Bullseye panels, ${count}`,
   prismRing: (count: number) => `Prism rings, ${count} a panel`,
   clockwork: (seconds: number) => `Clockwork, ${seconds} s a turn`,
+  weight: (kilograms: number) => `Weight, ${(kilograms / 1000).toFixed(1)} t`,
 } as const;
 
 /** Temporary copy for phase 0; the final copy is written in phase 8. */
