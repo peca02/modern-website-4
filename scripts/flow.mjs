@@ -224,9 +224,9 @@ async function stoneChecks(browser) {
 
 // Mirrors lib/beats.ts thresholds (crankEnabled, crankAutoStart, crankAutoWound), lib/build.ts crankPerTurn and
 // crankWound, and lib/content.ts crankControl.
-const crankEnabled = 8.12;
-const crankAutoStart = 8.34;
-const crankAutoWound = 8.52;
+const crankEnabled = 8.15;
+const crankAutoStart = 8.46;
+const crankAutoWound = 8.64;
 const crankPerTurn = 25;
 const keeper = (position) => 100 * Math.min(Math.max((position - crankAutoStart) / (crankAutoWound - crankAutoStart), 0), 1);
 const crankText = (percent) =>
@@ -285,7 +285,7 @@ async function crankChecks(browser) {
   let state = await crankState(page);
   check("crank waits until the camera has arrived", state.disabled && state.value === 0 && state.text === "Clockwork run down", JSON.stringify(state));
 
-  await scrollToStory(page, 8.43);
+  await scrollToStory(page, 8.55);
   state = await crankState(page);
   const wound = Math.floor(keeper(state.story) + 1e-6);
   check(
@@ -342,7 +342,7 @@ async function crankChecks(browser) {
   );
 
   // Never below the keeper's winding: Home there leaves the keeper's share, and a turn back stops at it.
-  await scrollToStory(page, 8.43);
+  await scrollToStory(page, 8.55);
   await box.locator('input[type="range"]').focus();
   const floor = (await crankState(page)).value;
   await page.keyboard.press("PageUp");
@@ -391,9 +391,9 @@ async function crankChecks(browser) {
   );
 
   await scrollToStory(page, 7.9);
-  await scrollToStory(page, 8.6);
+  await scrollToStory(page, 8.7);
   const keeperFull = await crankState(page);
-  await scrollToStory(page, 8.43);
+  await scrollToStory(page, 8.55);
   state = await crankState(page);
   check(
     "crank is wound full by the keeper and stays full",
@@ -429,13 +429,13 @@ async function crankChecks(browser) {
   {
     const { context: stillContext, page: stillPage } = await open(browser, { reducedMotion: "reduce" });
     const motion = await stillPage.getAttribute("html", "data-motion");
-    await scrollToStory(stillPage, 8.43);
+    await scrollToStory(stillPage, 8.55);
     const runDown = await crankState(stillPage);
     await stillPage.locator('[data-crank-control] input[type="range"]').focus();
     await stillPage.keyboard.press("PageUp");
     await stillPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const jumped = await crankState(stillPage);
-    await scrollToStory(stillPage, 8.6);
+    await scrollToStory(stillPage, 8.7);
     const still = await crankState(stillPage);
     check(
       "crank with reduced motion changes without travel",
