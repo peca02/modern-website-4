@@ -19,6 +19,7 @@ import { Furniture } from "@/scene/tower/Furniture";
 import { Lantern } from "@/scene/lantern/Lantern";
 import { Lens } from "@/scene/lantern/Lens";
 import { ShaftIron } from "@/scene/tower/ShaftIron";
+import { Weight } from "@/scene/tower/Weight";
 import { Reef } from "@/scene/reef/Reef";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
@@ -104,6 +105,7 @@ export function Scene() {
       <Furniture />
       <Lantern />
       <Lens />
+      <Weight />
       <Crane />
       <Dust />
       <Readiness />

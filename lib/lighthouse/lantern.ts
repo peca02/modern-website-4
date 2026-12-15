@@ -1,4 +1,4 @@
-import { deck, hatches, inStairSpace, pitchLine, stair, storeys, walkAt, walkingEye, walkLength, within, wrapHalf } from "./interior.ts";
+import { deck, hatches, inStairSpace, pitchLine, stair, storeys, walkAt, walkingEye, walkLength, weightTube, within, wrapHalf } from "./interior.ts";
 import { swellBearing } from "./sea.ts";
 import {
   boundsOf,
@@ -879,6 +879,71 @@ const plateBottom = deck.top + gap + pedestal.plateThickness + gap;
 /** Where the weight's cable leaves the drum, over the axis: from here it hangs through the deck's hole into the tube. */
 export const cableTop = plateBottom + clockwork.drum.height;
 
+/**
+ * The clockwork's weight: a cast-iron cylinder with chamfered ends and an eye boss on top, hanging on the drum's cable
+ * on the axis inside the weight tube, a few centimetres clear of its bore. Run down it rests on the entrance floor at
+ * the tube's foot; wound full it hangs just under the deck. Its 0.5 t over the drum drives the train for the hours
+ * between windings.
+ */
+export const weight = {
+  radius: 0.15,
+  length: 1.0,
+  chamfer: 0.02,
+  eye: { radius: 0.035, height: 0.06 },
+  /** Cast iron, kg per cubic metre. */
+  density: 7200,
+  /** Its bottom run down, and its top wound full. */
+  rest: weightTube.bottom + gap,
+  highest: deck.underside - 0.12,
+} as const;
+
+/** The weight's height from its bottom to the top of its eye, where the cable is made fast. */
+export const weightHeight = weight.length + weight.eye.height;
+
+/** Its mass in kilograms: the cylinder less its chamfers, and the eye. */
+export const weightMass = (() => {
+  const { radius: r, length, chamfer: c, eye, density } = weight;
+  const cone = (Math.PI * c * (r * r + r * (r - c) + (r - c) * (r - c))) / 3;
+  return density * (Math.PI * r * r * (length - 2 * c) + 2 * cone + Math.PI * eye.radius * eye.radius * eye.height);
+})();
+
+/** The weight's outline turned round the axis, (radius, height above its bottom), closed along the axis. */
+export const weightProfile: readonly ProfilePoint[] = [
+  [0, 0],
+  [weight.radius - weight.chamfer, 0],
+  [weight.radius, weight.chamfer],
+  [weight.radius, weight.length - weight.chamfer],
+  [weight.radius - weight.chamfer, weight.length],
+  [weight.eye.radius, weight.length],
+  [weight.eye.radius, weightHeight],
+  [0, weightHeight],
+];
+
+/** The cable's radius: it hangs from cableTop through the deck's hole to the weight's eye. */
+export const cableRadius = clockwork.cable / 2;
+
+/**
+ * The weight's bottom at a winding (0 run down to 100 full): the drum takes up the cable evenly, so it rises in
+ * proportion. The scene and anything that follows it read this one function.
+ */
+export function weightAt(wound: number): number {
+  const share = clamp(wound / 100, 0, 1);
+  return weight.rest + (weight.highest - weightHeight - weight.rest) * share;
+}
+
+/** The weight hangs clear inside the tube at every winding, and its cable passes through the deck's hole. */
+function checkWeight(): void {
+  if (weight.radius + 0.02 > weightTube.inner) throw new Error("the weight stands within 2 cm of the weight tube's bore");
+  if (weight.eye.radius >= weight.radius - weight.chamfer) throw new Error("the weight's eye is wider than its top");
+  if (weight.rest < weightTube.bottom) throw new Error("the weight rests below the weight tube's foot");
+  if (weight.highest > weightTube.top) throw new Error("the wound weight rises out of the weight tube");
+  if (weightAt(100) <= weight.rest + 1) throw new Error("the weight has no travel");
+  if (cableRadius + gap > deckBuild.hole) throw new Error("the weight's cable does not pass through the deck's hole");
+  if (cableTop <= deck.top) throw new Error("the cable leaves the drum below the deck");
+}
+
+checkWeight();
+
 function machineDrafts(): Draft[] {
   const drafts: Draft[] = [];
   const all = [facing, facing + 2 * Math.PI] as const;
@@ -1167,6 +1232,12 @@ export function checkLantern(spacing: number): void {
       if (touches(a, b) || touches(b, a)) throw new Error(`${a.name} and ${b.name} touch`);
     }
   });
+  // The weight's cable hangs clear of everything from the drum it leaves down through the deck's hole.
+  for (let y = deck.underside - 0.05; y < cableTop; y += 0.01) {
+    const p: Point3 = [0, y, 0];
+    const hit = list.find((body) => !body.name.startsWith("the drum ") && meet(pointBounds(p), body.bounds, cableRadius + gap) && body.inside(p, cableRadius + gap));
+    if (hit) throw new Error(`${hit.name} stands in the way of the weight's cable`);
+  }
   const opaque = list.filter((body) => !body.glass);
   for (let k = 1; k < lensPassage.length; k += 1) {
     const a = lensPassage[k - 1];
