@@ -332,6 +332,8 @@ function domeAt(t: number, shrink: number): ProfilePoint {
 }
 
 const domeBase = () => lantern.head + lantern.cornice + gap + lantern.dome.eaves - 0.01;
+/** Where the dome springs: its inside is the half ellipse of its radius and height above this (scene/lantern/lampLight.ts). */
+export const domeSpring = domeBase();
 /** The dome's crown: where its sheathing meets the ventilator's neck. */
 const domeTop = Math.acos((lantern.ventilator.neck - 0.02) / lantern.dome.radius);
 
@@ -850,6 +852,16 @@ function lensDrafts(): Draft[] {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
+ * The lamp at the focus: its flame, where the light comes from, and under it the top of its brass burner, which shades
+ * what lies below the flame (scene/lantern/lampLight.ts).
+ */
+export const lamp = {
+  focus: [0, focalPlane, 0] as const,
+  flame: { radius: 0.045, height: 0.09 },
+  burner: { top: focalPlane - 0.055, radius: 0.065 },
+} as const;
+
+/**
  * Under the lens: a cast-iron pedestal (a base plate on the deck, six columns and a table) whose table carries the
  * lens on bronze rollers under its base ring, with a stand for the lamp across the table's middle; inside it the brass
  * clockwork, whose drum holds the weight's cable over the axis, its train ending in a flyball governor on top and a
@@ -1024,7 +1036,7 @@ function machineDrafts(): Draft[] {
     axle(drumW, drumY + 0.2, plates + 0.07, plates + 0.18, 0.016),
   ]);
   // The lamp, fixed on its stand at the focus.
-  const burnerTop = lens.focus - 0.055;
+  const burnerTop = lamp.burner.top;
   drafts.push({
     group: "lamp",
     kind: "lamp",
@@ -1033,16 +1045,13 @@ function machineDrafts(): Draft[] {
     rank: 0,
     shapes: [
       { kind: "cylinder", from: [0, tableTop + 0.01 + gap, 0], to: [0, burnerTop - 0.14, 0], radius: 0.03 },
-      { kind: "cylinder", from: [0, burnerTop - 0.145, 0], to: [0, burnerTop, 0], radius: 0.065 },
+      { kind: "cylinder", from: [0, burnerTop - 0.145, 0], to: [0, burnerTop, 0], radius: lamp.burner.radius },
     ],
   });
   // The chimney stands on the burner round the flame.
   drafts.push({ group: "lamp", kind: "chimney", material: "glass", assembly: "chimney", rank: 1, shapes: [{ kind: "cylinder", from: [0, burnerTop + gap, 0], to: [0, lens.focus + 0.45, 0], radius: 0.05 }] });
   return drafts;
 }
-
-/** The lamp's flame, at the focus: where the light comes from (phase 6). */
-export const lamp = { focus: [0, focalPlane, 0] as const, flame: { radius: 0.045, height: 0.09 } } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The parts and their laying order

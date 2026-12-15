@@ -6,6 +6,7 @@ import { reefTop, strataThickness } from "@/lib/lighthouse/reef";
 import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
 import { wetLine } from "@/scene/direction";
 import { handLampFragmentGlsl, handLampParsGlsl } from "@/scene/handLamp";
+import { lampFragmentGlsl, lampParsGlsl } from "@/scene/lantern/lampLight";
 
 /** How far above still water the swell keeps the rock wet, in metres at a sea state of 1. */
 const splash = 1.1;
@@ -160,7 +161,8 @@ void rockSurface(vec3 p, vec3 n, float footprint, float occlusion, vec3 water, f
  * The sky and the sea around light the rock (irradiance and reflections from skyGlsl, less what the rock around
  * hides: `occlusion`, and less what the weed hides: `canopy`), the sun as far as `sunlit` lets it through (the
  * contact shading of scene/sunShadow.ts), the keeper's hand lamp whatever `sunlit` says (scene/handLamp.ts; the
- * material takes handLampUniforms), and the height fog stands between it and the eye before tone mapping, as for
+ * material takes handLampUniforms), the lamp inside the lantern's room (scene/lantern/lampLight.ts; the material takes
+ * lampUniforms), and the height fog stands between it and the eye before tone mapping, as for
  * the sea and the sky. The arguments name the fragment shader's GLSL values.
  */
 export function rockPatchMap(world: string, occlusion: string, canopy: string, sunlit = "1.0"): CSMPatchMap {
@@ -171,6 +173,7 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string, s
         value: /* glsl */ `
           #include <lights_pars_begin>
           ${handLampParsGlsl}
+          ${lampParsGlsl}
         `,
       },
       "#include <lights_fragment_maps>": {
@@ -181,7 +184,16 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string, s
             float sunlit = ${sunlit};
             reflectedLight.directDiffuse *= sunlit;
             reflectedLight.directSpecular *= sunlit;
+            // No reflection of the moon outshines its disc: its light is set far above its disc's share so the tower
+            // reads at night, so a highlight on polished metal (the copper dome's) is held, hue kept, to the disc's
+            // radiance in every channel.
+            if (uMoon.w > 0.5) {
+              vec3 over = reflectedLight.directSpecular / max(uSunDisc, vec3(1e-6));
+              float most = max(over.r, max(over.g, over.b));
+              if (most > 1.0) reflectedLight.directSpecular /= most;
+            }
             ${handLampFragmentGlsl}
+            ${lampFragmentGlsl(world)}
             vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
             vec3 skyMirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
             float skyOpen = ${occlusion};

@@ -21,7 +21,7 @@ const progressOf = (ids: readonly number[]) => (position: number) => {
 };
 
 /** Between the base plates' inner and outer faces (lib/lighthouse/lantern.ts lantern.base). */
-const baseMiddle = lantern.glazing - lantern.base.inset - lantern.base.thickness / 2;
+export const baseMiddle = lantern.glazing - lantern.base.inset - lantern.base.thickness / 2;
 
 const baseShare = progressOf(lanternParts.filter((part) => part.kind === "base plate" || part.kind === "door").map((part) => part.id));
 const domeShare = progressOf(lanternParts.filter((part) => part.kind === "sheathing").map((part) => part.id));

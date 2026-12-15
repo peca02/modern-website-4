@@ -21,6 +21,7 @@ import { palette } from "@/lib/palette";
 import { ironArrival } from "@/scene/direction";
 import { jointBits } from "@/scene/lantern/lanternGeometry";
 import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
+import { flameGlsl, lampUniforms } from "@/scene/lantern/lampLight";
 import { lanternLightGlsl, lanternLightUniforms, lanternPassGlsl } from "@/scene/lantern/lanternLight";
 import { metalGlsl } from "@/scene/lantern/metal";
 import { graniteGlsl } from "@/scene/reef/rock";
@@ -45,9 +46,11 @@ import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
  * depth: from the lantern shot the back's rings stand behind the lamp's chimney, the panels in front of it and the
  * glazing round them all. The rings write depth (they cover what lies behind them), so a ring in front of another
  * hides it whichever draws first. Between the chimney and the panels the scene drawn so far is copied for the panels'
- * refraction on High (scene/lantern/sceneCopy.ts), so they show the lamp, the chimney and the back's rings.
+ * refraction on High (scene/lantern/sceneCopy.ts), so they show the lamp, the chimney and the back's rings. The flame
+ * (scene/lantern/Lamp.tsx) draws after the copy: the rings meet it by their own trace (scene/lantern/glass.ts), and in
+ * the copy it would show where a ring's exit ray passes beside it.
  */
-export const glassRenderOrder = { back: 5, chimney: 6, copy: 7, panel: 8, glazing: 9 } as const;
+export const glassRenderOrder = { back: 5, chimney: 6, copy: 7, flame: 8, panel: 9, glazing: 10 } as const;
 
 export const topUniforms = {
   uStory: { value: 0 },
@@ -194,7 +197,7 @@ const metalFragment = /* glsl */ `
   }
 `;
 
-const litUniforms = { ...atmosphere, ...handLampUniforms, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
+const litUniforms = { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
 
 /** The deck and the cornice: granite, cut by the section. */
 class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
@@ -296,7 +299,7 @@ class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateria
 class TopGlassMaterial extends ShaderMaterial {
   constructor() {
     super({
-      uniforms: { ...atmosphere, ...topUniforms, ...lanternLightUniforms, ...glassUniforms },
+      uniforms: { ...atmosphere, ...topUniforms, ...lanternLightUniforms, ...glassUniforms, ...lampUniforms },
       vertexShader: /* glsl */ `
         attribute vec4 aPart;
         uniform float uStory;
@@ -332,6 +335,7 @@ class TopGlassMaterial extends ShaderMaterial {
         ${noiseGlsl}
         ${skyGlsl}
         ${lanternPassGlsl}
+        ${flameGlsl}
         ${glassGlsl}
         ${screenDoorGlsl}
         varying vec3 vGlassWorld;
@@ -370,6 +374,12 @@ class TopGlassMaterial extends ShaderMaterial {
             vec2 slab = glassSlab(cosine);
             vec3 light = applyFog(slab.x * reflected + sun, p);
             float alpha = 1.0 - slab.y;
+            if (uLampFlame.x > 0.0) {
+              // The chimney's glow round the lit flame: light of its own, so it covers what lies behind as it shows.
+              vec3 glow = flameGlow(p);
+              light += glow;
+              alpha = 1.0 - (1.0 - alpha) * (1.0 - min(0.9, 4.0 * glow.y / uLampFlame.y));
+            }
             gl_FragColor = vec4(light / alpha, alpha);
           }
           #include <tonemapping_fragment>

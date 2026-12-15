@@ -11,6 +11,7 @@ import { ironArrival } from "@/scene/direction";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
+import { lampUniforms } from "@/scene/lantern/lampLight";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { createFurniture } from "@/scene/tower/furnitureGeometry";
@@ -93,7 +94,7 @@ class FurnitureMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...furnitureUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...furnitureUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: sectionPatchMap(skyPatchMap("vItemWorld", "itemSunlit", "itemSkyOpen", "itemBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,

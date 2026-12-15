@@ -209,10 +209,11 @@ const lampOut = at("climb", 0.996);
  */
 export const sectionReopen = at("climb", 0.997);
 /**
- * The lens's refraction of the scene behind it (High, scene/lantern/sceneCopy.ts) rests from the rail's stop on: inside
- * the lens the copy is skipped anyway, and on the way out the panels would show in it the shaft seen through the deck's
- * hatch, whose light changes when the section opens again; so the rings refract only the environment and the bullseye's
- * image does not jump from the environment's bands to the copy as the eye leaves the lens.
+ * The lens's refraction of the scene behind it (High, scene/lantern/sceneCopy.ts) rests from the rail's stop until the
+ * lamp lights in First light: inside the lens the copy is skipped anyway, and on the way out the panels would show in
+ * it the shaft seen through the deck's hatch, whose light changes when the section opens again; so the rings refract
+ * only the environment and the bullseye's image does not jump from the environment's bands to the copy as the eye
+ * leaves the lens. It returns in the frame the lamp lights, whose light changes the lens's image anyway.
  */
 export const lensCopyRest = railStop;
 /** The bullseye, its rings and the panels beside it fill the frame until here; the view stays centred and as wide as in the climb. */

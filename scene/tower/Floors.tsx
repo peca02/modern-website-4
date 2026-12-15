@@ -13,6 +13,7 @@ import { ironArrival } from "@/scene/direction";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
+import { lampUniforms } from "@/scene/lantern/lampLight";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { createFloors } from "@/scene/tower/floorGeometry";
@@ -99,7 +100,7 @@ class FloorMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...floorUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...floorUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: sectionPatchMap(skyPatchMap("vBoardWorld", "boardSunlit", "boardSkyOpen", "boardBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,

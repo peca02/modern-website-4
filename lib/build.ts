@@ -76,6 +76,12 @@ export function closingHeight(progress: number): number {
 export const crankPerTurn = 25;
 
 /**
+ * The windings (percent) at which the light changes (docs/ART_DIRECTION.md, Signature moments 5): the lamp lights at a
+ * third, and the lens turns from two thirds.
+ */
+export const clockworkStages = { lamp: 100 / 3, lens: 200 / 3 } as const;
+
+/**
  * How far the clockwork is wound, 0 to 100. The keeper winds it as the story runs from crankAutoStart to
  * crankAutoWound; "Wind the clockwork" (`visitor`, 0 to 100) can wind it further but never let it run below that, so
  * it is a pure function of the story and the visitor's input. With reduced motion the keeper's winding has no travel:

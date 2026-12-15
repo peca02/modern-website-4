@@ -18,6 +18,7 @@ import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
+import { lampUniforms } from "@/scene/lantern/lampLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 
 /** The cut starts this far above the highest rock found inside the circle, so no rock pokes through before it. */
@@ -91,7 +92,7 @@ class BedMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...bedState, ...sectionUniforms, ...sunShadowUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...bedState, ...sectionUniforms, ...sunShadowUniforms },
       patchMap: sectionPatchMap(rockPatchMap("vBedWorld", "vBedOcclusion", "0.0", "towerSunlight(vBedWorld)")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,

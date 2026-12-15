@@ -22,6 +22,7 @@ import { store } from "@/lib/store";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
+import { lampUniforms } from "@/scene/lantern/lampLight";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { craneAt, createCranePose, hookBlockHeight, mast } from "@/scene/tower/crane";
@@ -84,7 +85,7 @@ class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
           }
         }
       `,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...craneUniforms, ...sectionUniforms, ...sunShadowUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...craneUniforms, ...sectionUniforms, ...sunShadowUniforms },
       patchMap: skyPatchMap("vIronWorld", "towerSunlight(vIronWorld)"),
       color: colour,
       roughness,

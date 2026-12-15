@@ -12,8 +12,10 @@ import { outlineNormals, simplified } from "@/scene/tower/shapeGeometry";
  * wholly where it meets a face beyond the critical angle (the catadioptric and back prisms), and refracted out; where
  * it leaves it meets the computed environment, through the glazing, and is tinted by its path in the glass. Each
  * channel takes its own index, so the edges of the prisms fringe. On High (uRefraction 1) a ring of the panels meets
- * what lies behind instead, the scene drawn so far (scene/lantern/sceneCopy.ts), where its exit ray leads. A pane or the
- * chimney is a thin slab: it hardly bends the view, so what lies behind shows through, less what its two faces reflect.
+ * what lies behind instead, the scene drawn so far (scene/lantern/sceneCopy.ts), where its exit ray leads. Once the
+ * lamp is lit, an exit ray that passes within its flame meets the flame's light first (scene/lantern/lampLight.ts), on
+ * every tier, so a panel seen from within its beam lights up. A pane or the chimney is a thin slab: it hardly bends
+ * the view, so what lies behind shows through, less what its two faces reflect.
  */
 
 /** The spread of the index between the F and C lines, from the Abbe number: n_F − n_C = (n_d − 1) / V. */
@@ -88,7 +90,14 @@ export const behindRadius = Math.min(...lensRings.filter((ring) => ring.zone ===
 
 const f0 = ((lens.index - 1) / (lens.index + 1)) ** 2;
 
-/** Needs skyGlsl and lanternPassGlsl before it. */
+/** The share of light a pane or the chimney's wall passes straight through: what its two faces do not reflect, less what the glass takes. */
+export const slabPass = (1 - (2 * f0) / (1 + f0)) * Math.exp(-((absorption[0] + absorption[1] + absorption[2]) / 3) * lantern.pane);
+
+/** The share of light a bullseye passes along its axis, red, green and blue: what its two faces do not reflect, less what its thickness takes. */
+const bullseyeChannel = (loss: number) => (1 - f0) * (1 - f0) * Math.exp(-loss * lens.bullseye.thickness);
+export const bullseyePass = [bullseyeChannel(absorption[0]), bullseyeChannel(absorption[1]), bullseyeChannel(absorption[2])] as const;
+
+/** Needs skyGlsl, lanternPassGlsl and flameGlsl (scene/lantern/lampLight.ts) before it. */
 export const glassGlsl = /* glsl */ `
 uniform highp sampler2D uLensRings;
 uniform float uRefraction;
@@ -138,8 +147,9 @@ vec3 glassBeyond(vec3 p, vec3 d, bool inside) {
 // Follows a ray through a ring from uv, its point in the profile's coordinates, along d, in the plane the profile
 // spans with u and v (over the few centimetres it crosses the ring is taken as straight along its turn): out through
 // the first face it meets, or wholly reflected where that face lies beyond the critical angle. Returns the direction it
-// leaves in, its path in the glass and the share the face it leaves by lets through.
-vec3 glassTrace(vec2 uv, vec3 u, vec3 v, vec3 d, float index, out float path, out float through) {
+// leaves in, its path in the glass, the share the face it leaves by lets through and where it leaves, relative to the
+// focus (as uv is).
+vec3 glassTrace(vec2 uv, vec3 u, vec3 v, vec3 d, float index, out float path, out float through, out vec3 leftAt) {
   path = 0.0;
   through = 1.0;
   for (int bounce = 0; bounce < 6; bounce++) {
@@ -173,8 +183,10 @@ vec3 glassTrace(vec2 uv, vec3 u, vec3 v, vec3 d, float index, out float path, ou
       continue;
     }
     through = 1.0 - glassFresnel(dot(leaving, normal));
+    leftAt = uv.x * u + uv.y * v;
     return leaving;
   }
+  leftAt = uv.x * u + uv.y * v;
   return d;
 }
 
@@ -185,9 +197,10 @@ float lensBehindShare;
 
 // The light a ring of the lens sends toward the eye through its face at p (rest: the same point without the arrival's
 // drop), its normal n toward the eye; axis is its panel's axis (unused behind). Each channel is traced with its own
-// index. Where a panel's ring refracts the scene (uRefraction 1) and the channel's exit ray leads on away from the eye
-// to the far side of the back's shell, it samples the copy where that ray meets it, into lensBehind; otherwise it meets
-// the environment.
+// index. Where the lamp is lit and the channel's exit ray passes through the flame, it meets the flame's light, so a
+// panel seen from within its beam lights up whole. Where a panel's ring refracts the scene (uRefraction 1) and the
+// channel's exit ray leads on away from the eye to the far side of the back's shell, it samples the copy where that
+// ray meets it, into lensBehind; otherwise it meets the environment.
 vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) {
   vec4 head = texelFetch(uLensRings, ivec2(0, ring), 0);
   glassEdges = int(head.x + 0.5);
@@ -219,8 +232,17 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
     float index = glassIndex[c];
     float path;
     float through;
-    vec3 leaving = glassTrace(uv, u, v, refract(view, n, 1.0 / index), index, path, through);
+    vec3 leftAt;
+    vec3 leaving = glassTrace(uv, u, v, refract(view, n, 1.0 / index), index, path, through, leftAt);
     float passed = through * exp(-glassAbsorption[c] * path);
+    // The share of the ray the flame covers, and what passes it on to what lies beyond.
+    float onward = passed;
+    if (uLampFlame.x > 0.0) {
+      vec3 flame;
+      float cover = flameAlong(leftAt, leaving, flame);
+      light[c] += flame[c] * passed * cover;
+      onward = passed * (1.0 - cover);
+    }
     float far = -1.0;
     if (scene && dot(leaving, view) > 0.0) {
       vec3 o = p - vec3(0.0, ${float(lens.focus)}, 0.0);
@@ -233,13 +255,13 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
       if (clip.w > 1e-3) {
         vec2 screen = clamp(0.5 + 0.5 * clip.xy / clip.w, 0.0, 1.0);
         vec3 sampled = textureLod(uSceneColour, screen, 0.0).rgb;
-        lensBehind[c] = passed * sampled[c];
-        lensBehindShare += passed / 3.0;
+        lensBehind[c] = onward * sampled[c];
+        lensBehindShare += onward / 3.0;
         continue;
       }
     }
     vec3 beyond = glassBeyond(p, leaving, true);
-    light[c] = beyond[c] * passed;
+    light[c] += beyond[c] * onward;
   }
   return light;
 }

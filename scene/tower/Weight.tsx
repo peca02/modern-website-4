@@ -10,6 +10,7 @@ import { cableRadius, cableTop, lanternParts, weight, weightAt, weightHeight, we
 import { store } from "@/lib/store";
 import { clockworkWound } from "@/scene/clockwork";
 import { handLampUniforms } from "@/scene/handLamp";
+import { lampUniforms } from "@/scene/lantern/lampLight";
 import { lanternLightGlsl, lanternLightUniforms } from "@/scene/lantern/lanternLight";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -103,7 +104,7 @@ class WeightMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...weightUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...weightUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms },
       patchMap: skyPatchMap("vWeightWorld", "weightSunlit", "weightOpen", "weightFill"),
       color: ironColour,
       roughness: ironRoughness,
