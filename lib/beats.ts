@@ -350,9 +350,15 @@ export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
   stoneAutoStart: at("courses", 0.6),
   stoneAutoSet: at("courses", 0.85),
-  /** Without input the keeper winds the clockwork from here; the climax plays at crankAutoWound. */
-  crankAutoStart: at("first-light", 0.55),
-  crankAutoWound: at("first-light", 0.85),
+  /**
+   * "Wind the clockwork" answers from crankEnabled, where First light's camera has arrived (provisional until phase 6a,
+   * step 3); without input the keeper winds it from crankAutoStart and it is full at crankAutoWound, while the chapter's
+   * text is still held (it leaves from 0.556, over the last screen height), so the climax changes a title on screen.
+   * The visitor's window before the keeper starts is 0.22 of the chapter, about half a screen height of scroll.
+   */
+  crankEnabled: at("first-light", 0.12),
+  crankAutoStart: at("first-light", 0.34),
+  crankAutoWound: at("first-light", 0.52),
   /** Without an answer the ship turns here. */
   landfallTurn: at("landfall", 0.85),
 } as const;

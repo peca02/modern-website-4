@@ -12,6 +12,12 @@
 //   holds the stone higher than the story has lowered it; a pointer drag and a touch drag lower it without scrolling
 //   the page; keyboard focus shows the ring; scrolling back to where the stone does not hang resets it; with reduced
 //   motion it changes between hanging and set without travel.
+//   crank: "Wind the clockwork" is disabled with its value text until First light's camera has arrived; it follows the
+//   keeper's winding; it takes keyboard focus with a visible ring; arrow keys wind it both ways, Page Up and Down by a
+//   tenth, Home and End; it never lets the clockwork run below the keeper's winding; a pointer turning clockwise round
+//   the dial winds a quarter a turn and counter-clockwise lets it back; a touch drag round it winds without scrolling
+//   the page; scrolling back above First light resets it; at full it stays full and is disabled; with reduced motion
+//   its drawing changes without travel and the keeper's winding jumps from run down to full.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
@@ -216,6 +222,236 @@ async function stoneChecks(browser) {
   }
 }
 
+// Mirrors lib/beats.ts thresholds (crankEnabled, crankAutoStart, crankAutoWound), lib/build.ts crankPerTurn and
+// crankWound, and lib/content.ts crankControl.
+const crankEnabled = 8.12;
+const crankAutoStart = 8.34;
+const crankAutoWound = 8.52;
+const crankPerTurn = 25;
+const keeper = (position) => 100 * Math.min(Math.max((position - crankAutoStart) / (crankAutoWound - crankAutoStart), 0), 1);
+const crankText = (percent) =>
+  percent <= 0 ? "Clockwork run down" : percent >= 100 ? "Clockwork fully wound" : `Clockwork wound ${percent} percent`;
+
+/** The crank as the visitor and assistive technology meet it, and the arm's turn as drawn. */
+async function crankState(page) {
+  return page.evaluate(() => {
+    const control = document.querySelector("[data-crank-control]");
+    const input = control.querySelector('input[type="range"]');
+    return {
+      value: Number(input.value),
+      text: input.getAttribute("aria-valuetext"),
+      disabled: input.disabled,
+      arm: control.querySelector("line").getAttribute("transform") ?? "",
+      story: Number(document.documentElement.dataset.story),
+    };
+  });
+}
+
+/** Waits until the crank's value is exactly `value` and its value text has caught up with it, or 10 s have passed. */
+async function waitForCrank(page, value) {
+  await page
+    .waitForFunction(
+      ([goal, text]) => {
+        const input = document.querySelector('[data-crank-control] input[type="range"]');
+        return Number(input.value) === goal && input.getAttribute("aria-valuetext") === text;
+      },
+      [value, crankText(value)],
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined);
+}
+
+/** A pointer turning round the dial's centre from twelve o'clock, `turns` of a turn (negative counter-clockwise). */
+async function turnMouse(page, box, turns) {
+  const rect = await box.boundingBox();
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const steps = Math.round(24 * Math.abs(turns));
+  const point = (i) => {
+    const angle = -Math.PI / 2 + (2 * Math.PI * turns * i) / steps;
+    return [cx + 30 * Math.cos(angle), cy + 30 * Math.sin(angle)];
+  };
+  await page.mouse.move(...point(0));
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i += 1) await page.mouse.move(...point(i));
+  await page.mouse.up();
+}
+
+async function crankChecks(browser) {
+  const { context, page } = await open(browser);
+  const box = page.locator("[data-crank-control]");
+
+  await scrollToStory(page, crankEnabled - 0.06);
+  let state = await crankState(page);
+  check("crank waits until the camera has arrived", state.disabled && state.value === 0 && state.text === "Clockwork run down", JSON.stringify(state));
+
+  await scrollToStory(page, 8.43);
+  state = await crankState(page);
+  const wound = Math.floor(keeper(state.story) + 1e-6);
+  check(
+    "crank follows the keeper's winding",
+    !state.disabled && state.value === wound && state.text === crankText(wound) && wound > 30 && wound < 70,
+    JSON.stringify(state),
+  );
+
+  await scrollToStory(page, 8.2);
+  await page.keyboard.press("Tab");
+  const focused = await page.evaluate(() => document.activeElement?.matches('[data-crank-control] input[type="range"]') ?? false);
+  const ring = await box.evaluate((element) => getComputedStyle(element).outlineWidth);
+  state = await crankState(page);
+  check("crank takes keyboard focus with a visible ring", focused && ring === "2px" && !state.disabled && state.value === 0, `ring ${ring}, ${JSON.stringify(state)}`);
+
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowRight");
+  await waitForCrank(page, 5);
+  const up = await crankState(page);
+  await page.keyboard.press("ArrowLeft");
+  await waitForCrank(page, 4);
+  const back = await crankState(page);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowDown");
+  await waitForCrank(page, 5);
+  state = await crankState(page);
+  check("crank arrow keys wind it both ways", up.value === 5 && back.value === 4 && state.value === 5 && state.text === crankText(5), `${up.value}, ${back.value}, ${JSON.stringify(state)}`);
+
+  await page.keyboard.press("PageUp");
+  await waitForCrank(page, 15);
+  const pageUp = await crankState(page);
+  await page.keyboard.press("PageDown");
+  await waitForCrank(page, 5);
+  state = await crankState(page);
+  check("crank Page Up and Page Down wind it a tenth", pageUp.value === 15 && state.value === 5, `${pageUp.value}, ${state.value}`);
+
+  await page.keyboard.press("Home");
+  await waitForCrank(page, 0);
+  state = await crankState(page);
+  check("crank Home lets it run down", state.value === 0 && state.text === "Clockwork run down" && !state.disabled, JSON.stringify(state));
+
+  // A pointer turning round the dial: a turn clockwise winds a quarter, a turn back lets it go again.
+  await turnMouse(page, box, 1);
+  await waitForCrank(page, crankPerTurn);
+  const wound1 = await crankState(page);
+  const arm1 = Number(wound1.arm.match(/^rotate\(([\d.e-]+) /)?.[1] ?? NaN);
+  await turnMouse(page, box, -1);
+  await waitForCrank(page, 0);
+  state = await crankState(page);
+  check(
+    "crank pointer turn winds a quarter clockwise and lets it back counter-clockwise",
+    wound1.value === crankPerTurn && Math.min(arm1, 360 - arm1) < 0.01 && state.value === 0 && Math.abs(state.story - 8.2) < 0.01,
+    `turned ${wound1.value} (arm ${arm1}°), back ${state.value}, story ${state.story}`,
+  );
+
+  // Never below the keeper's winding: Home there leaves the keeper's share, and a turn back stops at it.
+  await scrollToStory(page, 8.43);
+  await box.locator('input[type="range"]').focus();
+  const floor = (await crankState(page)).value;
+  await page.keyboard.press("PageUp");
+  await waitForCrank(page, floor + 10);
+  const above = await crankState(page);
+  await page.keyboard.press("Home");
+  await waitForCrank(page, floor);
+  const home = await crankState(page);
+  await turnMouse(page, box, -0.5);
+  await waitForCrank(page, floor);
+  state = await crankState(page);
+  check(
+    "crank never runs below the keeper's winding",
+    floor > 0 && above.value === floor + 10 && home.value === floor && state.value === floor,
+    `floor ${floor}, above ${above.value}, home ${home.value}, turned back ${state.value}`,
+  );
+
+  // Scrolling back above First light resets it; forward again it follows the keeper untouched.
+  await scrollToStory(page, 8.2);
+  await box.locator('input[type="range"]').focus();
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("PageUp");
+  await waitForCrank(page, 20);
+  const before = await crankState(page);
+  await scrollToStory(page, 7.9);
+  const above9 = await crankState(page);
+  await scrollToStory(page, 8.2);
+  state = await crankState(page);
+  check(
+    "crank resets when scrolled back above First light",
+    before.value === 20 && above9.disabled && above9.value === 0 && above9.text === "Clockwork run down" && state.value === 0 && !state.disabled,
+    `before ${before.value}, above ${JSON.stringify(above9)}, again ${JSON.stringify(state)}`,
+  );
+
+  // Full: End winds it full and it stays full, disabled, until the story goes back above First light.
+  await box.locator('input[type="range"]').focus();
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => document.querySelector('[data-crank-control] input[type="range"]').disabled, undefined, { timeout: 10_000 }).catch(() => undefined);
+  const full = await crankState(page);
+  await scrollToStory(page, 8.25);
+  const held = await crankState(page);
+  check(
+    "crank at full stays full and is disabled",
+    full.value === 100 && full.disabled && full.text === "Clockwork fully wound" && held.value === 100 && held.disabled,
+    `${JSON.stringify(full)}, ${JSON.stringify(held)}`,
+  );
+
+  await scrollToStory(page, 7.9);
+  await scrollToStory(page, 8.6);
+  const keeperFull = await crankState(page);
+  await scrollToStory(page, 8.43);
+  state = await crankState(page);
+  check(
+    "crank is wound full by the keeper and stays full",
+    keeperFull.value === 100 && keeperFull.disabled && state.value === 100 && state.disabled,
+    `${JSON.stringify(keeperFull)}, back ${JSON.stringify(state)}`,
+  );
+  await context.close();
+
+  // Touch: three quarters of a turn round the dial winds without scrolling the page.
+  {
+    const { context: touchContext, page: touchPage } = await open(browser, { hasTouch: true });
+    await scrollToStory(touchPage, 8.2);
+    const rect = await touchPage.locator("[data-crank-control]").boundingBox();
+    const cdp = await touchContext.newCDPSession(touchPage);
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    const touch = (type, angle) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x: cx + 30 * Math.cos(angle), y: cy + 30 * Math.sin(angle) }],
+      });
+    await touch("touchStart", -Math.PI / 2);
+    for (let i = 1; i <= 18; i += 1) await touch("touchMove", -Math.PI / 2 + (1.5 * Math.PI * i) / 18);
+    await touch("touchEnd");
+    const expected = Math.floor(0.75 * crankPerTurn);
+    await waitForCrank(touchPage, expected);
+    const touched = await crankState(touchPage);
+    check("crank touch drag winds it without scrolling", touched.value === expected && Math.abs(touched.story - 8.2) < 0.01, JSON.stringify(touched));
+    await touchContext.close();
+  }
+
+  // Reduced motion: no pins; the dial jumps to the winding, and the keeper's winding has no travel.
+  {
+    const { context: stillContext, page: stillPage } = await open(browser, { reducedMotion: "reduce" });
+    const motion = await stillPage.getAttribute("html", "data-motion");
+    await scrollToStory(stillPage, 8.43);
+    const runDown = await crankState(stillPage);
+    await stillPage.locator('[data-crank-control] input[type="range"]').focus();
+    await stillPage.keyboard.press("PageUp");
+    await stillPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const jumped = await crankState(stillPage);
+    await scrollToStory(stillPage, 8.6);
+    const still = await crankState(stillPage);
+    check(
+      "crank with reduced motion changes without travel",
+      motion === "still" &&
+        runDown.value === 0 &&
+        !runDown.disabled &&
+        jumped.value === 10 &&
+        jumped.arm === `rotate(${(360 * 10) / crankPerTurn} 56 56)` &&
+        still.value === 100 &&
+        still.disabled,
+      `motion ${motion}, ${JSON.stringify(runDown)}, ${JSON.stringify(jumped)}, ${JSON.stringify(still)}`,
+    );
+    await stillContext.close();
+  }
+}
+
 /** The readings as the DOM shows them, and the light label's text and state once its fade has finished. */
 async function readingsState(page) {
   await page
@@ -294,7 +530,7 @@ async function readingsChecks(browser) {
   await context.close();
 }
 
-const suites = { stone: stoneChecks, readings: readingsChecks };
+const suites = { stone: stoneChecks, crank: crankChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

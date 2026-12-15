@@ -31,6 +31,12 @@ export const stoneControl = {
   set: "Set in its seat",
 } as const;
 
+/** "Wind the clockwork" (components/CrankControl.tsx): its label and its value text, which the reading repeats. Temporary wording until phase 8. */
+export const crankControl = {
+  label: "Wind the clockwork",
+  wound: (percent: number) => (percent <= 0 ? "Clockwork run down" : percent >= 100 ? "Clockwork fully wound" : `Clockwork wound ${percent} percent`),
+} as const;
+
 /** Thousands set apart by a comma: Newsreader has no narrow space for the engineering style. */
 function grouped(value: number): string {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");

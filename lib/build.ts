@@ -72,6 +72,21 @@ export function closingHeight(progress: number): number {
   return arrival.hang + (arrival.closingDrop - arrival.hang) * clamp01(progress);
 }
 
+/** The share of a full wind (percent) that one turn of the crank adds: a full wind takes four turns. */
+export const crankPerTurn = 25;
+
+/**
+ * How far the clockwork is wound, 0 to 100. The keeper winds it as the story runs from crankAutoStart to
+ * crankAutoWound; "Wind the clockwork" (`visitor`, 0 to 100) can wind it further but never let it run below that, so
+ * it is a pure function of the story and the visitor's input. With reduced motion the keeper's winding has no travel:
+ * run down until crankAutoWound, then full.
+ */
+export function crankWound(position: number, visitor: number, still: boolean): number {
+  const share = (position - thresholds.crankAutoStart) / (thresholds.crankAutoWound - thresholds.crankAutoStart);
+  const keeper = still ? (share >= 1 ? 100 : 0) : 100 * clamp01(share);
+  return Math.max(100 * clamp01(visitor / 100), keeper);
+}
+
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */
 const setOrder = stones
   .filter((stone) => stone.id !== closingStone.id)

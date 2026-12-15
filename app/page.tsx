@@ -1,6 +1,7 @@
 import { AnchorLabels } from "@/components/AnchorLabels";
 import { Blocks } from "@/components/Blocks";
 import { Chapter } from "@/components/Chapter";
+import { CrankControl } from "@/components/CrankControl";
 import { Hero } from "@/components/Hero";
 import { LightLabel } from "@/components/LightLabel";
 import { Readings } from "@/components/Readings";
@@ -35,6 +36,7 @@ export default function Home() {
                   <StoneControl />
                 </>
               )}
+              {id === "first-light" && <CrankControl />}
             </Chapter>
           ))}
         </main>
