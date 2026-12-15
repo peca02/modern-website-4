@@ -186,6 +186,13 @@ export const climbStills = {
 } as const;
 
 /**
+ * Night's still (docs/ART_DIRECTION.md, Signature moments 4): the pull-back out through the central bullseye ends here,
+ * on the finished, dark tower in section, before the chapter's text leaves over its last screen height; the camera holds
+ * it to the chapter's end (scene/direction.ts).
+ */
+export const nightStill = at("night", 0.52);
+
+/**
  * Each chapter's key state: the story position whose frame stands for the chapter as a still (reduced motion and
  * short screens, docs/ART_DIRECTION.md, Variants). Each scene phase adds the chapters it builds.
  */
@@ -204,6 +211,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   lantern: at("lantern", 0.95),
   /** The climb: on the stair coming up into the sitting room, the look turned toward its armchairs and table round the weight tube, the stair climbing the wall beside them (climbStills.stair). */
   climb: climbStills.stair,
+  /** Night: the finished, dark tower in section, seen straight into the cut after the pull-back out of the lens (nightStill). */
+  night: nightStill,
 };
 
 /**

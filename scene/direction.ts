@@ -1,10 +1,10 @@
 import type { Vector3 } from "three";
-import { at, build, climbStills, layout, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
-import { cableTop, clockwork, lamp, lensPassage } from "@/lib/lighthouse/lantern";
+import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
 import { tideHeight } from "@/lib/lighthouse/tide";
-import { bore, courses } from "@/lib/lighthouse/tower";
+import { bore, courses, sectionAzimuth } from "@/lib/lighthouse/tower";
 import { clamp01, sample, smoothstep, type Key } from "@/lib/track";
 
 /**
@@ -42,11 +42,9 @@ type Shot = {
 
 type PerShape = Readonly<Record<Shape, readonly Key[]>>;
 
-/** The climb is first person and centred; the subject returns right of centre (wide) or up (portrait) for Night. */
+/** The climb is first person and centred; Night's pull-back brings the subject right of centre (wide) or up (portrait). */
 const climbIn = at("climb", 0);
 const climbCentred = at("climb", 0.12);
-const climbOut = at("climb", 0.92);
-const nightFramed = at("night", 0.05);
 /** Holdfast closes centred: the subject on the vertical axis above the text, a little wider. */
 const closingIn = at("landfall", 0.9);
 const closingFramed = at("holdfast", 0.1);
@@ -168,9 +166,6 @@ const atDoor = climbStills.door;
 const railStop = at("climb", 0.98);
 /** The rail takes over on the set curve while the orbit comes to rest and the rail starts (positions and targets, never angles). */
 const railBlend = [atDoor - 0.004, atDoor + 0.004] as const;
-/** Until Night (phase 5b) backs out through the central bullseye, the orbit returns after the climb. */
-const climbEnd = at("climb", 1);
-const railLeave = [climbEnd, at("night", 0.08)] as const;
 
 /** Lengths along lensPassage from its first point, the end of the walking line at the climber's eye. */
 const passageLengths: readonly number[] = lensPassage.reduce<number[]>((lengths, point, k) => {
@@ -183,6 +178,62 @@ const passageAt = (k: number) => walkLength + (passageLengths[k] ?? 0);
 const railEnd = passageAt(lensPassage.length - 2);
 /** Where the walking line leaves the door's passage at the walking radius. */
 const passageEnd = doorFace - stair.walking;
+
+/**
+ * Night (chapter 8): the rail stops at rest at the central bullseye's side, looking at the lamp (railEnd), and the eye
+ * backs out along the bullseye's axis, still looking at the lamp, so the bullseye stays centred: quickly out through its
+ * glass, then slowly while the bullseye, its rings and the panels beside it fill the frame, out through the glazing's
+ * pane and over the railing; the field of view narrows as it pulls back, so the rings shrink into the lantern seen from
+ * afar, and the lens shift moves the view to Night's framing. Once the lantern is small it comes down to the key state
+ * (lib/beats.ts nightStill), the finished tower in section seen straight into the cut, looking level so its verticals
+ * stand upright as in a sectional drawing, and holds it to the chapter's end. The bullseye faces the cut, so the rail's
+ * last pose is the orbit's at the section's azimuth, railEnd's radius and the focal plane's height looking at the lamp:
+ * the orbit takes over there without a blend.
+ */
+const exitFrom = lensPassage[lensPassage.length - 2] ?? [0, 0, 0];
+const exitRadius = Math.hypot(exitFrom[0], exitFrom[2]);
+/** Out of the bullseye's glass on its axis, its convex face beyond the camera's near plane (0.1 m, scene/Scene.tsx). */
+const bullseyeClear = lens.focalLength + lens.bullseye.thickness + 0.12;
+const exitGlass = at("climb", 0.995);
+/** The bullseye, its rings and the panels beside it fill the frame until here; the view stays centred and as wide as in the climb. */
+const ringsFilled = at("night", 0.08);
+const exitRailing = at("night", 0.13);
+/** The eye comes down from the focal plane to the key state's height from here, once the lantern is small. */
+const nightDescent = at("night", 0.2);
+const nightEnd = at("night", 1);
+/** The key state: far enough out that the tower from the sea to the finial fits the frame, at about its middle's height. */
+const nightShot = { distance: 90, height: 28 } as const;
+
+/** Screen heights of scroll from story position `from` to `to`, chapter by chapter (lib/beats.ts chapterLength). */
+function screensBetween(from: number, to: number): number {
+  let screens = 0;
+  for (let index = Math.floor(from); index < to; index += 1) {
+    const span = Math.min(to, index + 1) - Math.max(from, index);
+    const id = chapterIds[index];
+    if (span > 0 && id) screens += span * chapterLength[id];
+  }
+  return screens;
+}
+
+/**
+ * The eye's distance from the axis while it backs out: its logarithm (so the frame shrinks at an even rate) over the
+ * screens scrolled since railStop (so the pace does not change where The climb's long chapter gives way to Night's),
+ * sampled monotone: from rest at railEnd's radius, quickly out through the bullseye's glass, slowly while the rings fill
+ * the frame, through the pane and over the railing, and on to the key state, where it comes to rest.
+ */
+const exitKeys: readonly Key[] = (
+  [
+    [railStop, exitRadius],
+    [exitGlass, bullseyeClear],
+    [ringsFilled, 2],
+    [exitRailing, railing.radius + 0.4],
+    [nightStill, nightShot.distance],
+  ] as const
+).map(([position, radius]): Key => [screensBetween(railStop, position), Math.log(radius)]);
+
+function exitDistance(position: number): number {
+  return Math.exp(sample(exitKeys, screensBetween(railStop, position), "monotone"));
+}
 
 /**
  * The rail before smoothing, at a distance along it: outside the door along its axis (negative distances), the walking
@@ -412,11 +463,11 @@ function setCurve(t: number): number {
   return 1 - rest * rest * rest;
 }
 
-/** How much of the pose the rail gives: none outside the climb. */
+/** How much of the pose the rail gives: none outside the climb; at railStop the orbit takes over at the same pose (Night). */
 function railWeight(position: number): number {
-  if (position <= railBlend[0] || position >= railLeave[1]) return 0;
+  if (position <= railBlend[0] || position >= railStop) return 0;
   if (position < railBlend[1]) return setCurve((position - railBlend[0]) / (railBlend[1] - railBlend[0]));
-  return 1 - smoothstep(railLeave[0], railLeave[1], position);
+  return 1;
 }
 
 const roomVisits: readonly (readonly [room: StoreyId, from: number, to: number])[] = [
@@ -474,8 +525,9 @@ const azimuth: readonly Key[] = [
   [lanternShot, lanternAzimuth],
   [lanternAll, lanternAzimuth],
   [atDoor, doorAzimuth],
-  [climbEnd, doorAzimuth],
-  [nightFramed, lanternAzimuth + 0.15],
+  [railBlend[1], doorAzimuth],
+  [railStop, sectionAzimuth],
+  [nightEnd, sectionAzimuth],
   [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
@@ -513,8 +565,10 @@ const distance: readonly Key[] = [
   [lanternAll, 21],
   [climbSwing, 24],
   [atDoor, doorFace + doorApproach],
-  [climbEnd, doorFace + doorApproach],
-  [nightFramed, 21],
+  [railBlend[1], doorFace + doorApproach],
+  // From railStop to nightStill the distance follows exitKeys (shotAt).
+  [railStop, exitRadius],
+  [nightStill, nightShot.distance],
 ];
 const height: readonly Key[] = [
   [lowWaterIn, 9],
@@ -539,8 +593,10 @@ const height: readonly Key[] = [
   [lensFrameOut, 48.5],
   [lanternAll, 48.8],
   [atDoor, doorEye],
-  [climbEnd, doorEye],
-  [nightFramed, 48.8],
+  [railBlend[1], doorEye],
+  [railStop, lamp.focus[1]],
+  [nightDescent, lamp.focus[1]],
+  [nightStill, nightShot.height],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -565,8 +621,10 @@ const targetY: readonly Key[] = [
   [lensFrameOut, 47.3],
   [lanternAll, 47.5],
   [atDoor, doorEye - doorLookDown],
-  [climbEnd, doorEye - doorLookDown],
-  [nightFramed, 47.5],
+  [railBlend[1], doorEye - doorLookDown],
+  [railStop, lamp.focus[1]],
+  [nightDescent, lamp.focus[1]],
+  [nightStill, nightShot.height],
 ];
 
 const fov: PerShape = {
@@ -582,8 +640,9 @@ const fov: PerShape = {
     [lanternAll, 38],
     [railEntering, 50],
     [railInside, 74],
-    [climbEnd, 74],
-    [nightFramed, 38],
+    [ringsFilled, 74],
+    [nightStill, 40],
+    [nightEnd, 40],
     [closingIn, 32],
     [closingFramed, 38],
   ],
@@ -610,8 +669,9 @@ const fov: PerShape = {
     [lanternAll, 50],
     [railEntering, 62],
     [railInside, 90],
-    [climbEnd, 90],
-    [nightFramed, 50],
+    [ringsFilled, 90],
+    [nightStill, 47],
+    [nightEnd, 47],
     [closingIn, 44],
     [closingFramed, 52],
   ],
@@ -629,8 +689,8 @@ const shiftX: PerShape = {
     [towerClosed, 0.2],
     [climbIn, 0.2],
     [climbCentred, 0],
-    [climbOut, 0],
-    [nightFramed, 0.2],
+    [ringsFilled, 0],
+    [nightStill, 0.2],
     [closingIn, 0.2],
     [closingFramed, 0],
   ],
@@ -671,8 +731,9 @@ const shiftY: PerShape = {
     [lanternAll, 0.14],
     [climbIn, 0.18],
     [climbCentred, 0],
-    [climbOut, 0],
-    [nightFramed, 0.18],
+    [ringsFilled, 0],
+    [nightStill, 0.12],
+    [nightEnd, 0.12],
     [closingIn, 0.18],
     [closingFramed, 0.22],
   ],
@@ -682,7 +743,7 @@ const shiftY: PerShape = {
 function shotAt(position: number, aspect: number, out: Shot): Shot {
   const shape = shapeOf(aspect);
   out.azimuth = sample(azimuth, position);
-  out.distance = sample(distance, position);
+  out.distance = position >= railStop && position <= nightStill ? exitDistance(position) : sample(distance, position);
   out.height = sample(height, position);
   out.targetY = sample(targetY, position);
   const hold = Math.max(1, referenceAspect[shape] / aspect);
@@ -693,16 +754,16 @@ function shotAt(position: number, aspect: number, out: Shot): Shot {
 }
 
 /**
- * The keeper's hand lamp (scene/handLamp.ts): it is lit while the eye comes in through the door's passage, so it never
- * lights the outside, and carried up into the lens; until Night backs out through the bullseye (phase 5b) it goes out
- * as the orbit returns. Its intensity in candela and its reach in metres.
+ * The keeper's hand lamp (scene/handLamp.ts): it is lit while the eye comes in through the door's passage and carried up
+ * into the lens, and goes out while the eye backs out through the bullseye's glass, so it never lights the outside. Its
+ * intensity in candela and its reach in metres.
  */
 const handLamp = { candela: 4.5, reach: 9 } as const;
 const handLampKeys: readonly Key[] = [
   [railStory(0), 0],
   [railStory(1), 1],
-  [railLeave[0], 1],
-  [railLeave[1], 0],
+  [railStop, 1],
+  [exitGlass, 0],
 ];
 
 export type HandLamp = { intensity: number; reach: number };
