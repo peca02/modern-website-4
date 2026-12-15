@@ -10,7 +10,7 @@ import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
-import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
@@ -45,10 +45,11 @@ function glowFreeAt(row: number, height: number): number {
 }
 
 /**
- * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, fog, clouds and
- * the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the sun's
- * shadow for the tier (scene/sunShadow.ts). Publishes the horizon's screen row on <html> as data-horizon for the
- * horizon probe in scripts/shots.mjs. Carries the keeper's hand lamp with the camera through the climb.
+ * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, moon, stars, fog, clouds
+ * and the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the one
+ * light, the sun's and from the climb's end the moon's, with its shadow for the tier (scene/sunShadow.ts). Publishes the
+ * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
+ * lamp with the camera through the climb.
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -56,6 +57,7 @@ export function Director() {
   const pose = useRef(createPose());
   const air = useRef(createAir());
   const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
+  const moon = useRef({ direction: new Vector3(), light: 0, stars: 0 });
   const published = useRef("");
   const readings = useRef(createReadings());
   const shadowState = useRef(createShadowState(tiers[store.tier]));
@@ -101,6 +103,7 @@ export function Director() {
     const conditions = airAt(store.story.position, air.current);
     updateAtmosphere({
       sunDirection: sunDirection(store.timeOfDay, sunDir),
+      moon: moonAt(store.story.position, moon.current),
       page: store.page.colour,
       exposure: toneMapping.exposure,
       probe,

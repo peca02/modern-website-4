@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, tide, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, tide, timeOfDay, towerClosing } from "@/lib/beats";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -856,26 +856,80 @@ const declination = (8 * Math.PI) / 180;
 const solarNoon = 12;
 const sunsetRightOfTower = 0.15;
 
-/** Local east, north and up components of the sun at an hour angle in radians (afternoon positive). */
-function sunLocal(hourAngle: number): readonly [east: number, north: number, up: number] {
+/**
+ * Local east, north and up components of a body in the sky at an hour angle in radians (west of the meridian
+ * positive) and a declination.
+ */
+function skyLocal(hourAngle: number, bodyDeclination: number): readonly [east: number, north: number, up: number] {
   return [
-    -Math.cos(declination) * Math.sin(hourAngle),
-    Math.sin(declination) * Math.cos(latitude) - Math.cos(declination) * Math.cos(hourAngle) * Math.sin(latitude),
-    Math.sin(declination) * Math.sin(latitude) + Math.cos(declination) * Math.cos(hourAngle) * Math.cos(latitude),
+    -Math.cos(bodyDeclination) * Math.sin(hourAngle),
+    Math.sin(bodyDeclination) * Math.cos(latitude) - Math.cos(bodyDeclination) * Math.cos(hourAngle) * Math.sin(latitude),
+    Math.sin(bodyDeclination) * Math.sin(latitude) + Math.cos(bodyDeclination) * Math.cos(hourAngle) * Math.cos(latitude),
   ];
 }
 
 /** Compass bearings are clockwise from north (−z); the camera at orbit azimuth a looks along bearing −a. */
 const sunsetHourAngle = Math.acos(-Math.tan(latitude) * Math.tan(declination));
-const [sunsetEast, sunsetNorth] = sunLocal(sunsetHourAngle);
+const [sunsetEast, sunsetNorth] = skyLocal(sunsetHourAngle, declination);
 const compassTurn = -lanternAzimuth + sunsetRightOfTower - Math.atan2(sunsetEast, sunsetNorth);
 
-/** Unit vector toward the sun at this time of day in hours (lib/beats.ts timeOfDay). */
-export function sunDirection(hours: number, out: Vector3): Vector3 {
-  const [east, north, up] = sunLocal(((hours - solarNoon) * Math.PI) / 12);
+/** The sun's hour angle in radians at this time of day in hours. */
+const sunHourAngle = (hours: number) => ((hours - solarNoon) * Math.PI) / 12;
+
+/** A body's local components as a unit vector in the scene, the compass turned. */
+function skyVector([east, north, up]: readonly [number, number, number], out: Vector3): Vector3 {
   const bearing = Math.atan2(east, north) + compassTurn;
   const horizontal = Math.hypot(east, north);
   return out.set(Math.sin(bearing) * horizontal, up, -Math.cos(bearing) * horizontal).normalize();
+}
+
+/** Unit vector toward the sun at this time of day in hours (lib/beats.ts timeOfDay). */
+export function sunDirection(hours: number, out: Vector3): Vector3 {
+  return skyVector(skyLocal(sunHourAngle(hours), declination), out);
+}
+
+/**
+ * The moon over the same site (docs/ART_DIRECTION.md, Sky, Light): a waxing gibbous moon, its declination and the
+ * hours its hour angle trails the sun's chosen so that at Night's key state it stands behind the camera's right, about
+ * 30° up and 115° from the view (lighting the cut face obliquely, out of frame with its glitter; the owner's choice),
+ * rising and moving south as the night goes on.
+ */
+const moonDeclination = (24 * Math.PI) / 180;
+const moonLag = (13.8 * Math.PI) / 12;
+
+/**
+ * The one light turns from the sun to the moon at railStop, while the eye stands inside the lens at the climb's end,
+ * long after the sun's own light has gone (scene/sky/atmosphere.ts), so the switch is unseen; the moon's share of the
+ * light rises from nothing there while the eye backs out through the central bullseye and is whole once it is over the
+ * railing, so the climb keeps the dusk and the hand lamp and the tower comes into view moonlit.
+ */
+const moonlightKeys: readonly Key[] = [
+  [railStop, 0],
+  [exitRailing, 1],
+];
+/** The sun's elevation in degrees where the light turns to the moon. */
+export const moonlightFrom = (Math.asin(skyLocal(sunHourAngle(timeOfDay(railStop)), declination)[2]) * 180) / Math.PI;
+
+/** The stars come out as the sun goes down from `from` to `full` degrees of elevation. */
+const stars = { from: -7, full: -15 } as const;
+
+export type Moon = {
+  /** Unit vector toward the moon. */
+  direction: Vector3;
+  /** Its share of the light, 0 until the switch from the sun. */
+  light: number;
+  /** How far the stars have come out, 0 to 1. */
+  stars: number;
+};
+
+/** Fills `out` with the moon and the stars at this story position. */
+export function moonAt(position: number, out: Moon): Moon {
+  const hourAngle = sunHourAngle(timeOfDay(position));
+  const sunElevation = (Math.asin(skyLocal(hourAngle, declination)[2]) * 180) / Math.PI;
+  skyVector(skyLocal(hourAngle - moonLag, moonDeclination), out.direction);
+  out.light = position <= railStop ? 0 : sample(moonlightKeys, position);
+  out.stars = smoothstep(stars.from, stars.full, sunElevation);
+  return out;
 }
 
 /** Height fog: density at the sea (per metre) and height scale (metres). Dense at dawn, thinning as the tide falls. */

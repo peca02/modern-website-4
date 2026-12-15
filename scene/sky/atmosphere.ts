@@ -2,6 +2,7 @@ import { Vector3, Vector4, type IUniform } from "three";
 import { float } from "@/lib/lighthouse/glsl";
 import { srgbToLinear, type Rgb } from "@/lib/palette";
 import { sample, smoothstep, type Key } from "@/lib/track";
+import { moonlightFrom, type Moon } from "@/scene/direction";
 import { inverseToneMap } from "@/scene/sky/toneMapping";
 
 /**
@@ -11,12 +12,21 @@ import { inverseToneMap } from "@/scene/sky/toneMapping";
  * displays as the page colour (docs/ART_DIRECTION.md, Scene and rendering).
  */
 export const atmosphere = {
-  /** Unit vector toward the sun. */
+  /**
+   * Unit vector toward the one light: the sun, and from the climb's end the moon (scene/direction.ts moonAt). The light
+   * turns from one to the other while both are dark, so every material lit by it follows the moon at night.
+   */
   uSunDirection: { value: new Vector3(0, 1, 0) },
-  /** Direct sunlight reaching the scene: illuminance colour, after the air mass and the fog. */
+  /** Direct light reaching the scene from it: illuminance colour, after the air mass and the fog. */
   uSunLight: { value: new Vector3() },
-  /** Radiance of the sun's disc, for the sky and reflections. */
+  /** Radiance of its disc, for the sky and reflections. */
   uSunDisc: { value: new Vector3() },
+  /** Unit vector toward the sun itself, whose glow lights the twilight sky and whose light gives the moon its phase. */
+  uTrueSun: { value: new Vector3(0, 1, 0) },
+  /** The moon's halo: radiance at its core (rgb); w is 1 while the light and its disc are the moon's. */
+  uMoon: { value: new Vector4() },
+  /** Radiance of the brightest stars (scene/sky/stars.ts), 0 until they come out. */
+  uStars: { value: 0 },
   /** Base horizon radiance (solved), the zenith, and the sun-side glow added near the horizon. */
   uHorizon: { value: new Vector3(1, 1, 1) },
   /**
@@ -51,7 +61,10 @@ export function glowLobe(mu: number): number {
 const maskInner = Math.cos((16 * Math.PI) / 180);
 const maskOuter = Math.cos((36 * Math.PI) / 180);
 
-/** Angular radius of the sun's disc in radians, and the elevation scale of the blend from horizon to zenith. */
+/**
+ * Angular radius of the sun's and the moon's discs in radians, and the elevation scale of the blend from horizon to
+ * zenith.
+ */
 const discRadius = 0.0047;
 const zenithScale = 0.26;
 
@@ -71,6 +84,8 @@ uniform vec3 uZenith;
 uniform vec3 uGlow;
 uniform vec3 uFog;
 uniform vec4 uCloud;
+uniform vec3 uTrueSun;
+uniform vec4 uMoon;
 
 float skyGlowLobe(float mu) {
   float m = max(mu, 0.0);
@@ -85,7 +100,7 @@ float skyGlowMask(vec3 direction) {
 
 // The sky at the horizon in this direction; fog takes the same colour, so sea and sky meet without a seam.
 vec3 skyHorizon(vec3 direction) {
-  return uHorizon + uGlow * skyGlowLobe(dot(direction, uSunDirection)) * skyGlowMask(direction);
+  return uHorizon + uGlow * skyGlowLobe(dot(direction, uTrueSun)) * skyGlowMask(direction);
 }
 
 // From horizon to zenith: flat at the horizon, so the band behind the text column holds the horizon colour.
@@ -135,20 +150,48 @@ vec4 skyClouds(vec3 direction, int octaves) {
   return vec4(colour * density + cirrus * streak, density + streak);
 }
 
-// The sun's disc in a direction, its edge softened, cut by the horizon: times uSunDisc, its radiance.
-float skyDisc(vec3 direction) {
-  float disc = smoothstep(cos(${float(discRadius * 1.25)}), cos(${float(discRadius * 0.75)}), dot(direction, uSunDirection));
-  return disc * smoothstep(-0.004, 0.004, direction.y);
+// The moon's face at a direction on its disc: the sphere lit from the sun's side, its phase, with darker seas.
+float skyMoonFace(vec3 direction) {
+  vec3 moon = uSunDirection;
+  vec3 across = normalize(vec3(-moon.z, 0.0, moon.x) + vec3(1e-5, 0.0, 0.0));
+  vec3 up = cross(across, moon);
+  vec2 q = vec2(dot(direction, across), dot(direction, up)) / ${float(discRadius)};
+  vec3 normal = q.x * across + q.y * up - sqrt(max(1.0 - dot(q, q), 0.0)) * moon;
+  float lit = smoothstep(-0.06, 0.1, dot(normal, uTrueSun));
+  float seas = smoothstep(-0.05, 0.3, gradientNoise(q * 1.4 + vec2(3.7, 1.9)).x + 0.5 * gradientNoise(q * 3.1 - vec2(5.2, 0.6)).x);
+  return lit * (1.0 - 0.3 * seas);
 }
 
-vec3 skyRadiance(vec3 direction, int octaves) {
-  float mu = dot(direction, uSunDirection);
+// The light's disc in a direction, its edge softened, cut by the horizon: times uSunDisc, its radiance. The moon's
+// disc shows its face.
+float skyDisc(vec3 direction) {
+  float disc = smoothstep(cos(${float(discRadius * 1.25)}), cos(${float(discRadius * 0.75)}), dot(direction, uSunDirection));
+  disc *= smoothstep(-0.004, 0.004, direction.y);
+  if (disc > 0.0 && uMoon.w > 0.0) disc *= skyMoonFace(direction);
+  return disc;
+}
+
+// The moon's halo, light scattered round its disc in the air: a tight core and a broad glow, fading toward the horizon.
+vec3 skyMoonHalo(vec3 direction) {
+  if (uMoon.w <= 0.0) return vec3(0.0);
+  float angle = sqrt(max(2.0 - 2.0 * dot(direction, uSunDirection), 0.0));
+  float halo = 0.65 * exp(-angle / 0.03) + 0.35 * exp(-angle / 0.16);
+  return uMoon.rgb * halo * smoothstep(0.0, 0.12, direction.y);
+}
+
+// The sky with what lies beyond the air (the stars, scene/sky/stars.ts) added behind the clouds.
+vec3 skyRadianceWith(vec3 direction, int octaves, vec3 beyond) {
+  float mu = dot(direction, uTrueSun);
   vec3 horizon = skyHorizon(direction);
   vec3 zenith = uZenith + uGlow * 0.25 * skyGlowLobe(mu);
-  vec3 sky = mix(horizon, zenith, skyZenithBlend(direction.y));
+  vec3 sky = mix(horizon, zenith, skyZenithBlend(direction.y)) + beyond + skyMoonHalo(direction);
   sky += uSunDisc * skyDisc(direction);
   vec4 clouds = skyClouds(direction, octaves);
   return sky * (1.0 - clouds.a) + clouds.rgb;
+}
+
+vec3 skyRadiance(vec3 direction, int octaves) {
+  return skyRadianceWith(direction, octaves, vec3(0.0));
 }
 
 // Optical depth of the height fog from the camera along a unit direction over a distance (infinite when < 0).
@@ -173,7 +216,7 @@ vec3 applyFog(vec3 colour, vec3 worldPosition) {
 vec3 skyClear(vec3 direction) {
   float up = max(direction.y, 0.0);
   vec3 horizon = skyHorizon(direction);
-  vec3 sky = mix(horizon, uZenith + uGlow * 0.25 * skyGlowLobe(dot(direction, uSunDirection)), skyZenithBlend(up));
+  vec3 sky = mix(horizon, uZenith + uGlow * 0.25 * skyGlowLobe(dot(direction, uTrueSun)), skyZenithBlend(up));
   return mix(horizon, sky, exp(-uFog.x * uFog.y / max(up, 1e-3)));
 }
 
@@ -248,9 +291,29 @@ const extinction = [0.16, 0.22, 0.38] as const;
 /** Sunlight on a surface facing the overhead sun in clear air, in the units of the horizon radiance. */
 const sunIlluminance = 16;
 const discRadiance = 2400;
+/** The sun's light is gone below this elevation in degrees (the `above` share in updateAtmosphere). */
+const sunGone = -0.6;
+if (moonlightFrom >= sunGone) throw new Error("the light may turn to the moon only once the sun's is gone");
+
+/**
+ * The moon, in multiples of the luminance the horizon is solved to (the night page's, night-water), so its levels are
+ * display values under the tone mapping (docs/ART_DIRECTION.md, Sky, Light): its light on a surface facing it, the
+ * radiance of its disc (below the lamp's display brightness) and of its halo's core, and the brightest stars'. Its light
+ * is a cool silver; its disc a pale, faintly warm white.
+ */
+const moonLevels = {
+  illuminance: 100,
+  colour: [0.88, 0.96, 1.12],
+  disc: 30,
+  discColour: [1, 0.96, 0.88],
+  halo: 1.2,
+  stars: 22,
+} as const;
 
 export type AtmosphereInput = {
   sunDirection: Vector3;
+  /** The moon and the stars (scene/direction.ts moonAt). */
+  moon: Moon;
   /** The page colour (sRGB 0–1) the horizon must display as behind the text column. */
   page: Rgb;
   exposure: number;
@@ -319,8 +382,8 @@ const channel = (v: Vector3, c: number) => (c === 0 ? v.x : c === 1 ? v.y : v.z)
 
 /** skyHorizon: the horizon radiance plus the glow, faded around the text column. */
 function horizonAt(x: number, y: number, z: number, out: Rgb3): void {
-  const { uHorizon, uGlow, uGlowMask, uSunDirection } = atmosphere;
-  const sun = uSunDirection.value;
+  const { uHorizon, uGlow, uGlowMask, uTrueSun } = atmosphere;
+  const sun = uTrueSun.value;
   const mask = uGlowMask.value;
   const level = Math.hypot(x, z);
   const toText = level > 1e-4 ? (x * mask.x + z * mask.y) / level : 0;
@@ -330,8 +393,8 @@ function horizonAt(x: number, y: number, z: number, out: Rgb3): void {
 
 /** skyClear. */
 function clearAt(x: number, y: number, z: number, out: Rgb3): void {
-  const { uZenith, uGlow, uFog, uSunDirection } = atmosphere;
-  const sun = uSunDirection.value;
+  const { uZenith, uGlow, uFog, uTrueSun } = atmosphere;
+  const sun = uTrueSun.value;
   const up = Math.max(y, 0);
   horizonAt(x, y, z, horizonScratch);
   const zenithGlow = 0.25 * glowLobe(x * sun.x + y * sun.y + z * sun.z);
@@ -412,24 +475,45 @@ export function updateAtmosphere(input: AtmosphereInput): void {
     Math.max(target[2] - glow.z * lobe, 1e-5),
   );
   atmosphere.uZenith.value.copy(tintAt(zenithTint, degrees, zenith).multiplyScalar(luminance));
-  atmosphere.uSunDirection.value.copy(sunDirection);
+  atmosphere.uTrueSun.value.copy(sunDirection);
 
-  const mass = airMass(elevation);
-  const above = Math.min(Math.max((degrees + 0.6) / 1.2, 0), 1);
-  // Direct sun through the fog layer: the path through the height fog toward the sun.
-  const fogPath = (input.fogDensity * input.fogHeight) / Math.max(Math.sin(elevation), 0.02);
+  // The one light: the sun, or the moon once nightfall has turned it to the moon, long after the sun's has gone.
+  const night = input.moon;
+  const byMoon = night.light > 0;
+  const light = byMoon ? night.direction : sunDirection;
+  atmosphere.uSunDirection.value.copy(light);
+  const lightElevation = Math.asin(Math.min(Math.max(light.y, -1), 1));
+  // Direct light through the fog layer: the path through the height fog toward the light.
+  const fogPath = (input.fogDensity * input.fogHeight) / Math.max(Math.sin(lightElevation), 0.02);
   const fogTransmittance = Math.exp(-fogPath);
-  const transmittance = extinction.map((beta) => Math.exp(-beta * mass) * above);
-  atmosphere.uSunLight.value.set(
-    sunIlluminance * (transmittance[0] ?? 0) * fogTransmittance,
-    sunIlluminance * (transmittance[1] ?? 0) * fogTransmittance,
-    sunIlluminance * (transmittance[2] ?? 0) * fogTransmittance,
-  );
-  atmosphere.uSunDisc.value.set(
-    discRadiance * (transmittance[0] ?? 0),
-    discRadiance * (transmittance[1] ?? 0),
-    discRadiance * (transmittance[2] ?? 0),
-  );
+  if (byMoon) {
+    const level = luminance * night.light;
+    const above = smoothstep(-0.01, 0.01, light.y);
+    const [r, g, b] = moonLevels.colour;
+    const illuminance = moonLevels.illuminance * level * above * fogTransmittance;
+    atmosphere.uSunLight.value.set(r * illuminance, g * illuminance, b * illuminance);
+    const [dr, dg, db] = moonLevels.discColour;
+    const disc = moonLevels.disc * level;
+    atmosphere.uSunDisc.value.set(dr * disc, dg * disc, db * disc);
+    const halo = moonLevels.halo * level;
+    atmosphere.uMoon.value.set(r * halo, g * halo, b * halo, 1);
+  } else {
+    const mass = airMass(elevation);
+    const above = Math.min(Math.max((degrees - sunGone) / 1.2, 0), 1);
+    const transmittance = extinction.map((beta) => Math.exp(-beta * mass) * above);
+    atmosphere.uSunLight.value.set(
+      sunIlluminance * (transmittance[0] ?? 0) * fogTransmittance,
+      sunIlluminance * (transmittance[1] ?? 0) * fogTransmittance,
+      sunIlluminance * (transmittance[2] ?? 0) * fogTransmittance,
+    );
+    atmosphere.uSunDisc.value.set(
+      discRadiance * (transmittance[0] ?? 0),
+      discRadiance * (transmittance[1] ?? 0),
+      discRadiance * (transmittance[2] ?? 0),
+    );
+    atmosphere.uMoon.value.set(0, 0, 0, 0);
+  }
+  atmosphere.uStars.value = moonLevels.stars * luminance * night.stars;
 
   atmosphere.uFog.value.set(input.fogDensity, input.fogHeight, 0);
   const day = Math.min(Math.max((degrees + 4) / 14, 0), 1);

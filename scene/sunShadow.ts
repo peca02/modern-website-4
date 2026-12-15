@@ -8,8 +8,9 @@ import { sectionClosedGlsl } from "@/scene/section";
 import { craneTop } from "@/scene/tower/crane";
 
 /**
- * The sun's shadow (docs/ART_DIRECTION.md, Light): one shadow map on the two highest tiers, fitted every frame to the
- * part of the scene the camera can see. On the lower tiers the map is never drawn and the materials shade instead:
+ * The shadow of the one light, the sun's and from the climb's end the moon's (docs/ART_DIRECTION.md, Light; uSunDirection
+ * in scene/sky/atmosphere.ts): one shadow map on the two highest tiers, fitted every frame to the part of the scene the
+ * camera can see. On the lower tiers the map is never drawn and the materials shade instead:
  * the tower's own shadow from the model's profile (contactGlsl). The programs are the same on every tier, so a tier
  * lowered while the page runs compiles nothing.
  */
@@ -94,7 +95,7 @@ float towerSunlight(vec3 p) {
 
 /** The light stands this far from the origin toward the sun; only its direction lights the scene. */
 const lightDistance = 200;
-/** The sun casts shadows while it stands this high (the sine of its elevation). */
+/** The light casts shadows while it stands this high (the sine of its elevation) and shines. */
 const sunUpFrom = 0.02;
 /** No receiver shows below this height: the sea covers everything under low water (0.4 m above datum). */
 const receiverFloor = -1;
@@ -209,7 +210,7 @@ function fitShadowCamera(light: DirectionalLight, camera: Camera, position: numb
 /** What the shadow map shows depends on these alone; it is drawn again only when one of them changes. */
 export type ShadowState = {
   tier: Tier;
-  /** Unit vector toward the sun. */
+  /** Unit vector toward the light (the sun, or the moon at night). */
   sun: Vector3;
   position: number;
   /** The closing stone's shown progress (lib/build.ts closingShown). */
@@ -227,15 +228,17 @@ export function createShadowState(tier: Tier): ShadowState {
 const drawn = { size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, width: Number.NaN, height: Number.NaN };
 
 /**
- * Points the light along the sun and keeps its shadow for the tier: the map at its size, drawn again whenever what it
- * shows has changed (the story position, the closing stone and its hook, the screen), and only while the sun is up;
- * on tiers without one no map at all, its memory freed and its term off, and the materials' contact shading instead.
+ * Points the light along the sun or the moon and keeps its shadow for the tier: the map at its size, drawn again
+ * whenever what it shows has changed (the story position, the closing stone and its hook, the screen), and only while
+ * the light is up and shines; on tiers without one no map at all, its memory freed and its term off, and the materials'
+ * contact shading instead.
  */
 export function updateSunShadow(light: DirectionalLight, camera: Camera, state: ShadowState): void {
   light.position.copy(state.sun).multiplyScalar(lightDistance);
   const shadow = light.shadow;
   const size = state.tier.shadowMapSize;
-  const on = size > 0 && state.sun.y > sunUpFrom;
+  const { r, g, b } = light.color;
+  const on = size > 0 && state.sun.y > sunUpFrom && r + g + b > 0;
   sunShadowUniforms.uContactShade.value = size > 0 ? 0 : 1;
   shadow.autoUpdate = false;
   shadow.intensity = on ? 1 : 0;
