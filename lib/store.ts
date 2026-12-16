@@ -92,6 +92,12 @@ export type Store = {
    * rest in radians, clockwise seen from above, within one turn, and the clock time it was advanced to.
    */
   lens: { angle: number; time: number };
+  /**
+   * The lamp's flame on the scene clock (scene/lantern/lampLight.ts advanceLamp, called by the Director every frame):
+   * its level, 0 dark to 1 lit full; whether the winding stands at or above a third; the clock time the flame started
+   * catching or dying (NaN before the first frame, which takes the end state at once); and its level then.
+   */
+  lamp: { level: number; lit: boolean; since: number; from: number };
   /** Climax flash intensity, 0 to 1. */
   flash: number;
   sound: {
@@ -119,6 +125,7 @@ export const store: Store = {
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
   lens: { angle: 0, time: 0 },
+  lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: 0,
   sound: { enabled: false },
   motion: "full",

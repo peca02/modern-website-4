@@ -11,8 +11,8 @@ import { clamp01 } from "@/lib/track";
  * the rhythm is Fl(3) 15s: the three panels' beams pass a bearing 2.5 s apart, then leave it 10 s dark. Its angle is
  * the clockwork's work over time, so it is integrated on the scene clock (store.clock.time, frozen with ?clock=), not a
  * function of the story position: the story only resets it to 0, the central panel facing the cut, whenever it goes
- * back above First light, where the clockwork is run down (PROMPT.md §13.4 keeps scroll-bound values free of history;
- * this one is bound to the clock).
+ * back above First light, where the clockwork is run down, once the lamp has died away there, so no lit panel jumps
+ * (PROMPT.md §13.4 keeps scroll-bound values free of history; this one is bound to the clock).
  */
 
 const firstLight = at("first-light", 0);
@@ -34,13 +34,14 @@ export type LensTurn = Store["lens"];
 
 /**
  * Advances the turn to the scene clock's time at the clockwork's winding: by the speed at that winding over the time
- * since the last call (none if the clock stood or went back). Above First light it is 0.
+ * since the last call (none if the clock stood or went back). Above First light, where the clockwork is run down, it
+ * stands while the lamp's flame (its level, 0 to 1) still shows and is 0 once it is dark.
  */
-export function advanceLens(turn: LensTurn, time: number, position: number, wound: number): LensTurn {
+export function advanceLens(turn: LensTurn, time: number, position: number, wound: number, flame: number): LensTurn {
   const elapsed = Math.max(0, time - turn.time);
   turn.time = time;
   if (position < firstLight) {
-    turn.angle = 0;
+    if (flame <= 0) turn.angle = 0;
     return turn;
   }
   const angle = turn.angle + lensSpeed(wound) * elapsed;

@@ -5,7 +5,7 @@ import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { lensCopyRest } from "@/scene/direction";
 import { behindRadius, glassUniforms } from "@/scene/lantern/glass";
-import { lampLit } from "@/scene/lantern/lampLight";
+import { lampCopyShare } from "@/scene/lantern/lampLight";
 
 /**
  * What lies behind the lens, for its refraction on High (docs/ART_DIRECTION.md, Glass; lib/quality.ts refraction
@@ -16,7 +16,8 @@ import { lampLit } from "@/scene/lantern/lampLight";
  * The lower tiers, a story before the lens's first ring, a view without the lens, an eye inside the lens and the story
  * from the rail's stop at the bullseye's side on (scene/direction.ts lensCopyRest: the way out through the bullseye,
  * where the section opens again, and Night) until the lamp lights in First light, whose light changes the lens's image
- * anyway (scene/lantern/lampLight.ts), skip it and leave uRefraction 0.
+ * anyway (scene/lantern/lampLight.ts), skip it and leave uRefraction 0. While the lamp's flame catches or dies away the
+ * copy takes the share lampCopyShare gives, so the lens's image moves evenly between the two.
  */
 
 const lensStart = Math.min(...lensRingArrival.map(([start]) => start));
@@ -53,8 +54,9 @@ function lensInView(camera: Camera): boolean {
 /** An object's onBeforeRender: copies the drawing buffer for the lens's panels where the tier refracts the scene. */
 export function copyBehindGlass(renderer: WebGLRenderer, _scene: unknown, camera: Camera): void {
   const { position } = store.story;
-  const on = tiers[store.tier].refraction === "scene" && position >= lensStart && (position < lensCopyRest || lampLit()) && !insideLens(camera) && lensInView(camera);
-  glassUniforms.uRefraction.value = on ? 1 : 0;
+  const share = position < lensCopyRest ? 1 : lampCopyShare(store.lamp.level);
+  const on = tiers[store.tier].refraction === "scene" && position >= lensStart && share > 0 && !insideLens(camera) && lensInView(camera);
+  glassUniforms.uRefraction.value = on ? share : 0;
   if (!on) return;
   renderer.getDrawingBufferSize(size);
   if (!copy || copyWidth !== size.x || copyHeight !== size.y) {

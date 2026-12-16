@@ -1123,6 +1123,40 @@ export const crane = {
 export const closingSet = { glintSeconds: 0.45, dustSeconds: 2.6 } as const;
 
 /**
+ * The lamp's flame on the scene clock (docs/ART_DIRECTION.md, Light and Motion language), in seconds from the moment
+ * the winding crosses a third: it catches as a wick does, rising to full over catchSeconds on a decelerating curve
+ * with two short flickers that settle (each a dip of its depth at its time, its width the dip's Gaussian width), then
+ * holds; below a third it dies away over dieSeconds, exponentially with the time constant dieDecay, the curve moved
+ * down so it reaches 0 at its end without a step.
+ */
+export const lampFlame = {
+  catchSeconds: 1.5,
+  flickers: [
+    { at: 0.3, width: 0.07, depth: 0.7 },
+    { at: 0.8, width: 0.06, depth: 0.4 },
+  ],
+  dieSeconds: 1,
+  dieDecay: 0.22,
+} as const;
+
+/** The flame's level while it catches, 0 to 1, seconds after it caught. */
+export function lampCatch(seconds: number): number {
+  if (seconds >= lampFlame.catchSeconds) return 1;
+  const u = clamp01(seconds / lampFlame.catchSeconds);
+  const rise = 1 - (1 - u) ** 3;
+  let dips = 0;
+  for (const flicker of lampFlame.flickers) dips += flicker.depth * Math.exp(-(((seconds - flicker.at) / flicker.width) ** 2));
+  return rise * Math.max(0, 1 - dips);
+}
+
+/** The share of its level the flame keeps while it dies away, 1 to 0, seconds after the winding fell below a third. */
+export function lampDying(seconds: number): number {
+  if (seconds >= lampFlame.dieSeconds) return 0;
+  const end = Math.exp(-lampFlame.dieSeconds / lampFlame.dieDecay);
+  return (Math.exp(-Math.max(0, seconds) / lampFlame.dieDecay) - end) / (1 - end);
+}
+
+/**
  * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows
  * by the screen-door over the first share of the window while it drops the last few decimetres into place, stopping
  * on the set curve, and glints once as it is set (story units over which the glint dies away).

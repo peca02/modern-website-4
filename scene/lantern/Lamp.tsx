@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, type Mesh } from "three";
 import { lamp } from "@/lib/lighthouse/lantern";
-import { clockworkWound } from "@/scene/clockwork";
+import { store } from "@/lib/store";
 import { flameGlsl, lampLit, lampUniforms, updateLamp } from "@/scene/lantern/lampLight";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { addSphere, ShapeWriter } from "@/scene/tower/shapeGeometry";
@@ -72,17 +72,18 @@ declare module "@react-three/fiber" {
 }
 
 /**
- * The lamp's flame at the focus, lit once the clockwork is wound a third (scene/lantern/lampLight.ts, which this sets every
- * frame for every material that takes its light, the glass included). Mounted from the start, so its program is
- * compiled with the rest, and hidden while the lamp is unlit. It draws after the copy behind the lens (High), before
- * the panels, which cover it from every side but meet it by their own trace.
+ * The lamp's flame at the focus, catching once the clockwork is wound a third and dying away below it (store.lamp, which
+ * the Director advances on the scene clock; scene/lantern/lampLight.ts, whose uniforms this sets every frame for every
+ * material that takes its light, the glass included). Mounted from the start, so its program is compiled with the rest,
+ * and hidden while the lamp is dark. It draws after the copy behind the lens (High), before the panels, which cover it
+ * from every side but meet it by their own trace.
  */
 export function Lamp() {
   const [geometry] = useState(createFlame);
   const mesh = useRef<Mesh>(null);
 
   useFrame(() => {
-    updateLamp(clockworkWound());
+    updateLamp(store.lamp.level);
     if (mesh.current) mesh.current.visible = lampLit();
   });
 

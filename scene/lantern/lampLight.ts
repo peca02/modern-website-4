@@ -4,20 +4,24 @@ import { float } from "@/lib/lighthouse/glsl";
 import { deck } from "@/lib/lighthouse/interior";
 import { domeSpring, lamp, lantern, lensFrame } from "@/lib/lighthouse/lantern";
 import { hexToRgb, palette, srgbToLinear } from "@/lib/palette";
+import type { Store } from "@/lib/store";
+import { smoothstep } from "@/lib/track";
+import { lampCatch, lampDying } from "@/scene/direction";
 import { bullseyePass, slabPass } from "@/scene/lantern/glass";
 import { baseMiddle } from "@/scene/lantern/lanternLight";
 import { inverseToneMap, toneMapping } from "@/scene/sky/toneMapping";
 
 /**
  * The lamp (docs/ART_DIRECTION.md, Light and Glass): lit once the clockwork is wound a third (lib/build.ts
- * clockworkStages), at once, and dark again below it. Its flame at the focus (lib/lighthouse/lantern.ts lamp.flame)
- * has the radiance that the tone mapping turns into the lamp colour where a bullseye it fills shows it, so the lit
+ * clockworkStages), its flame catching over about 1.5 s on the scene clock, and dying away over about 1 s below it
+ * (advanceLamp, with the timing in scene/direction.ts lampFlame). Its flame at the focus (lib/lighthouse/lantern.ts
+ * lamp.flame) has the radiance that the tone mapping turns into the lamp colour where a bullseye it fills shows it, so the lit
  * lens displays as lamp and stands brightest. Its light is computed in the lit materials' light patches like the keeper's
  * hand lamp (scene/handLamp.ts), from uniforms, after the sun's `sunlit` share: directly only where the lens leaves
  * the flame open (up through the crown ring's opening to the dome, and the burner's top beside the flame), since
  * the lens sends the rest into the beams, and as a spill round the lantern's room, the share of the light the lens's
- * glass reflects and scatters back into it. Nothing outside the room takes it. Its uniforms are 0 while it is unlit,
- * so every frame before First light is as it was.
+ * glass reflects and scatters back into it. Nothing outside the room takes it. Its uniforms scale with the flame's level
+ * and are 0 while it is dark, so every frame before First light is as it was.
  */
 
 const [lampRed, lampGreen, lampBlue] = hexToRgb(palette.lamp);
@@ -61,15 +65,55 @@ export const lampUniforms = {
   uLampLight: { value: new Vector4() },
 } satisfies Record<string, IUniform>;
 
-export function updateLamp(wound: number): void {
-  const lit = wound >= clockworkStages.lamp ? 1 : 0;
-  const [fr, fg, fb] = flameRadiance;
-  const [lr, lg, lb] = lampColour;
-  lampUniforms.uLampFlame.value.set(fr * lit, fg * lit, fb * lit);
-  lampUniforms.uLampLight.value.set(lr * light.candela * lit, lg * light.candela * lit, lb * light.candela * lit, light.spill);
+/** Whether the clockwork is wound far enough for the lamp to burn (a third, lib/build.ts clockworkStages). */
+export function lampWound(wound: number): boolean {
+  return wound >= clockworkStages.lamp;
 }
 
-/** Whether the lamp is lit this frame (scene/lantern/sceneCopy.ts: the lens's copy returns with it). */
+/** The lamp's flame on the scene clock (store.lamp). */
+export type LampFlame = Store["lamp"];
+
+/**
+ * Advances the flame to the scene clock's time: it catches when lit turns true and dies away when it turns false,
+ * each from the level it had then (scene/direction.ts lampCatch, lampDying). With instant (a frozen clock, reduced
+ * motion) and on the first call (a page that opens with the winding past a third) it takes its end state at once.
+ */
+export function advanceLamp(flame: LampFlame, time: number, lit: boolean, instant: boolean): LampFlame {
+  if (instant || Number.isNaN(flame.since)) {
+    flame.lit = lit;
+    flame.since = time;
+    flame.level = lit ? 1 : 0;
+    flame.from = flame.level;
+    return flame;
+  }
+  if (lit !== flame.lit) {
+    flame.lit = lit;
+    flame.since = time;
+    flame.from = flame.level;
+  }
+  const seconds = Math.max(0, time - flame.since);
+  flame.level = lit ? flame.from + (1 - flame.from) * lampCatch(seconds) : flame.from * lampDying(seconds);
+  return flame;
+}
+
+/** Sets the lamp's uniforms for the flame's level (0 dark to 1 lit full). */
+export function updateLamp(level: number): void {
+  const [fr, fg, fb] = flameRadiance;
+  const [lr, lg, lb] = lampColour;
+  lampUniforms.uLampFlame.value.set(fr * level, fg * level, fb * level);
+  lampUniforms.uLampLight.value.set(lr * light.candela * level, lg * light.candela * level, lb * light.candela * level, light.spill);
+}
+
+/**
+ * The share of the lens's image on High taken from the copy of what lies behind it (scene/lantern/sceneCopy.ts) at the
+ * flame's level, the rest from the environment: whole from a tenth of the level, so the flickers never touch it and the
+ * image moves evenly between the two over the first instant of the catch and the last half second of the dying.
+ */
+export function lampCopyShare(level: number): number {
+  return smoothstep(0, 0.1, level);
+}
+
+/** Whether any of the lamp's light shows this frame. */
 export function lampLit(): boolean {
   return lampUniforms.uLampLight.value.x > 0;
 }
@@ -141,16 +185,19 @@ export function lampFragmentGlsl(world: string): string {
  * The flame for the glass (scene/lantern/glass.ts) and the flame's own shape (scene/lantern/Lamp.tsx): what a line of
  * sight that passes a distance from its centre meets of it, seen through the chimney's wall, and the share of that
  * line it covers, whole in its core and fading at its edge (the flame hides what lies behind it); and the chimney's
- * glow round it. Needs nothing before it.
+ * glow round it. While the flame catches or dies away it covers that share times its level, at its full radiance, so
+ * what it shows and what it hides of what lies behind both follow the level. Needs nothing before it.
  */
 export const flameGlsl = /* glsl */ `
 ${focusGlsl}
 uniform vec3 uLampFlame;
+const vec3 lampFlameFull = vec3(${flameRadiance.map(float).join(", ")});
 
 float flameSeen(float passing, out vec3 radiance) {
   float x = passing / ${float(lamp.flame.radius)};
-  radiance = uLampFlame * (${float(slabPass)} * (1.0 - 0.22 * x * x));
-  return 1.0 - smoothstep(0.82, 1.0, x);
+  float level = min(1.0, uLampFlame.y / lampFlameFull.y);
+  radiance = lampFlameFull * (${float(slabPass)} * (1.0 - 0.22 * x * x));
+  return (1.0 - smoothstep(0.82, 1.0, x)) * level;
 }
 
 // What a ray from o (relative to the focus) along d (a unit vector) meets of the flame: nothing where it leads away.

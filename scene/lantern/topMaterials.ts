@@ -383,7 +383,7 @@ class TopGlassMaterial extends ShaderMaterial {
               // The chimney's glow round the lit flame: light of its own, so it covers what lies behind as it shows.
               vec3 glow = flameGlow(p);
               light += glow;
-              alpha = 1.0 - (1.0 - alpha) * (1.0 - min(0.9, 4.0 * glow.y / uLampFlame.y));
+              alpha = 1.0 - (1.0 - alpha) * (1.0 - min(0.9, 4.0 * glow.y / lampFlameFull.y));
             }
             gl_FragColor = vec4(light / alpha, alpha);
           }

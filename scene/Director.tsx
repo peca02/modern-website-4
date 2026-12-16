@@ -15,6 +15,7 @@ import { smoothstep } from "@/lib/track";
 import { clockworkWound } from "@/scene/clockwork";
 import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
+import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -52,7 +53,8 @@ function glowFreeAt(row: number, height: number): number {
  * and the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the one
  * light, the sun's and from the climb's end the moon's, with its shadow for the tier (scene/sunShadow.ts). Publishes the
  * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
- * lamp with the camera through the climb, and turns the lens on the scene clock (lib/light.ts).
+ * lamp with the camera through the climb, and on the scene clock lights the lamp's flame (scene/lantern/lampLight.ts)
+ * and turns the lens (lib/light.ts).
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -68,7 +70,9 @@ export function Director() {
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
-    advanceLens(store.lens, store.clock.time, store.story.position, clockworkWound());
+    const wound = clockworkWound();
+    advanceLamp(store.lamp, store.clock.time, lampWound(wound), store.clock.frozen || store.motion === "still");
+    advanceLens(store.lens, store.clock.time, store.story.position, wound, store.lamp.level);
 
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
@@ -136,7 +140,7 @@ export function Director() {
       shadow.position = position;
       shadow.closing = closing;
       shadow.release = Number.isNaN(setAt) ? -1 : Math.min(store.clock.time - setAt, crane.releaseSeconds);
-      shadow.weight = weightAt(clockworkWound());
+      shadow.weight = weightAt(wound);
       shadow.lens = store.lens.angle;
       shadow.width = width;
       shadow.height = height;

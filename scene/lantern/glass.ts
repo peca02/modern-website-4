@@ -11,8 +11,9 @@ import { outlineNormals, simplified } from "@/scene/tower/shapeGeometry";
  * ring's profile (the same simplified polygon its geometry is turned from, scene/lantern/lensGeometry.ts), reflected
  * wholly where it meets a face beyond the critical angle (the catadioptric and back prisms), and refracted out; where
  * it leaves it meets the computed environment, through the glazing, and is tinted by its path in the glass. Each
- * channel takes its own index, so the edges of the prisms fringe. On High (uRefraction 1) a ring of the panels meets
- * what lies behind instead, the scene drawn so far (scene/lantern/sceneCopy.ts), where its exit ray leads. Once the
+ * channel takes its own index, so the edges of the prisms fringe. On High (uRefraction above 0) a ring of the panels meets
+ * what lies behind instead, the scene drawn so far (scene/lantern/sceneCopy.ts), where its exit ray leads, in the share
+ * uRefraction gives (below 1 only while the lamp's flame catches or dies away; the rest meets the environment). Once the
  * lamp is lit, an exit ray that passes within its flame meets the flame's light first (scene/lantern/lampLight.ts), on
  * every tier, so a panel seen from within its beam lights up. A pane or the chimney is a thin slab: it hardly bends
  * the view, so what lies behind shows through, less what its two faces reflect.
@@ -200,7 +201,8 @@ float lensBehindShare;
 // index. Where the lamp is lit and the channel's exit ray passes through the flame, it meets the flame's light, so a
 // panel seen from within its beam lights up whole. Where a panel's ring refracts the scene (uRefraction 1) and the
 // channel's exit ray leads on away from the eye to the far side of the back's shell, it samples the copy where that
-// ray meets it, into lensBehind; otherwise it meets the environment.
+// ray meets it, into lensBehind, in uRefraction's share (below 1 only while the lamp catches or dies, the rest meeting
+// the environment, so the image moves evenly between the two); otherwise it meets the environment.
 vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) {
   vec4 head = texelFetch(uLensRings, ivec2(0, ring), 0);
   glassEdges = int(head.x + 0.5);
@@ -224,7 +226,7 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
     v = rho > 1e-5 ? radial / rho : vec3(0.0, 1.0, 0.0);
     uv = vec2(along, rho);
   }
-  bool scene = uRefraction > 0.5 && head.y < 0.5;
+  bool scene = uRefraction > 0.0 && head.y < 0.5;
   lensBehind = vec3(0.0);
   lensBehindShare = 0.0;
   vec3 light = vec3(0.0);
@@ -255,9 +257,10 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
       if (clip.w > 1e-3) {
         vec2 screen = clamp(0.5 + 0.5 * clip.xy / clip.w, 0.0, 1.0);
         vec3 sampled = textureLod(uSceneColour, screen, 0.0).rgb;
-        lensBehind[c] = onward * sampled[c];
-        lensBehindShare += onward / 3.0;
-        continue;
+        lensBehind[c] = onward * uRefraction * sampled[c];
+        lensBehindShare += onward * uRefraction / 3.0;
+        if (uRefraction >= 1.0) continue;
+        onward *= 1.0 - uRefraction;
       }
     }
     vec3 beyond = glassBeyond(p, leaving, true);
