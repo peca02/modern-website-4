@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
 import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
+import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -233,6 +234,7 @@ const nightShot = { distance: 90, height: 28 } as const;
  * thresholds.crankEnabled) and holds to the chapter's end. From the focal plane's height the opened tube shows from the
  * entrance floor to the deck, so the weight reads rising (its label, lib/beats.ts anchorSpans), and the beams, which
  * leave the lens level with a spread of about the flame's height over the focal length, sweep across the camera.
+ * These tracks give the whole tower's frame; the clockwork's winding zooms it on the weight (zoomOnWeight).
  */
 const firstLightFramed = thresholds.crankEnabled;
 const firstLightOut = at("first-light", 1);
@@ -790,6 +792,91 @@ const shiftY: PerShape = {
   ],
 };
 
+/**
+ * The zoom on the weight in First light (docs/ART_DIRECTION.md, Scene and rendering, First light; PROMPT.md §3.5): the
+ * eye stays where First light's tracks put it, looking level, and the clockwork's winding sets the field of view and the
+ * lens shift. A frame is the span of heights it shows on the tower's axis on the shape's reference screen, placed in
+ * zoomBand: the whole height on wide screens, on portrait the band above the text. Run down it holds the entrance
+ * storey with the weight at the tube's foot; to a third it follows the weight up and widens until the lantern is in
+ * frame as the lamp lights (monotone, stopping there); it holds that middle frame to zoomHeld and from there widens
+ * smoothly back to the whole tower, the frame the tracks give, by full. Chosen by the owner after phase 6a, step 7a.
+ */
+type Band = readonly [low: number, high: number];
+const zoomBand: Readonly<Record<Shape, Band>> = { wide: [-1, 1], portrait: [-0.1, 0.86] };
+const zoomFrames: Readonly<Record<Shape, readonly (readonly [winding: number, low: number, high: number])[]>> = {
+  wide: [
+    [0, 8.46, 20.96],
+    [15, 10.1, 28.1],
+    [30, 14.8, 49.8],
+    [clockworkStages.lamp, 15.6, 54.6],
+  ],
+  portrait: [
+    [0, 9.3, 17.8],
+    [15, 12.5, 25],
+    [30, 17.5, 48.5],
+    [clockworkStages.lamp, 19.5, 54],
+  ],
+};
+const zoomLow: PerShape = {
+  wide: zoomFrames.wide.map(([w, low]): Key => [w, low]),
+  portrait: zoomFrames.portrait.map(([w, low]): Key => [w, low]),
+};
+const zoomHigh: PerShape = {
+  wide: zoomFrames.wide.map(([w, , high]): Key => [w, high]),
+  portrait: zoomFrames.portrait.map(([w, , high]): Key => [w, high]),
+};
+/** The winding (percent) up to which the middle frame holds; from here to full it widens back to the whole tower. */
+const zoomHeld = 85;
+
+/** A frame as the height on the axis at the view's centre and the half-height it shows there, metres. */
+type Frame = { centre: number; half: number };
+const trackFrame: Frame = { centre: 0, half: 0 };
+const zoomedFrame: Frame = { centre: 0, half: 0 };
+
+/** The zoomed frame at this winding on the shape's reference screen, held from a third (it widens from zoomHeld, zoomShare). */
+function zoomedAt(shape: Shape, wound: number, out: Frame): Frame {
+  const low = sample(zoomLow[shape], wound, "monotone");
+  const high = sample(zoomHigh[shape], wound, "monotone");
+  const [bandLow, bandHigh] = zoomBand[shape];
+  out.half = (high - low) / (bandHigh - bandLow);
+  out.centre = low - bandLow * out.half;
+  return out;
+}
+
+/** How much of the zoomed frame shows at this winding: whole to zoomHeld, then smoothly none by full. */
+function zoomShare(wound: number): number {
+  return 1 - smoothstep(zoomHeld, 100, wound);
+}
+
+/**
+ * Sets the shot's field of view and vertical lens shift to the zoom at this story position and winding. Over the eye's
+ * rise (Night's end to crankEnabled) the frame comes in from the tracks' frame to the zoomed one, its scale changing
+ * evenly (the half-height blended geometrically on smoothstep), so the crank answers with the weight large; from there
+ * the winding alone moves it. Narrower screens than the shape's reference keep the frame's heights and gain width:
+ * the half-height widens by the hold about the frame's centre, where the tracks keep the shift (about the eye's
+ * height), and the anchor moves between them with the zoom's share, so the whole tower's frame stays the tracks'.
+ */
+function zoomOnWeight(shot: Shot, position: number, aspect: number, wound: number): void {
+  const shape = shapeOf(aspect);
+  const eye = shot.height;
+  const distance = shot.distance;
+  trackFrame.half = distance * Math.tan((sample(fov[shape], position) * Math.PI) / 360);
+  trackFrame.centre = eye - 2 * shot.shiftY * trackFrame.half;
+  const zoomed = zoomedAt(shape, wound, zoomedFrame);
+  const rise = smoothstep(nightEnd, firstLightFramed, position);
+  const ratio = zoomed.half / trackFrame.half;
+  const comeIn = Math.abs(1 - ratio) < 1e-9 ? rise : (1 - ratio ** rise) / (1 - ratio);
+  const share = comeIn * zoomShare(wound);
+  const half = trackFrame.half + (zoomed.half - trackFrame.half) * share;
+  const centre = trackFrame.centre + (zoomed.centre - trackFrame.centre) * share;
+  const hold = Math.max(1, referenceAspect[shape] / aspect);
+  const anchor = eye + (centre - eye) * share;
+  const heldHalf = half * hold;
+  const heldCentre = anchor - ((anchor - centre) / half) * heldHalf;
+  shot.fov = (Math.atan(heldHalf / distance) * 360) / Math.PI;
+  shot.shiftY = (eye - heldCentre) / (2 * heldHalf);
+}
+
 /** Fills `out` with the orbit's shot at this story position on a screen of this width / height. */
 function shotAt(position: number, aspect: number, out: Shot): Shot {
   const shape = shapeOf(aspect);
@@ -851,11 +938,13 @@ const railTarget: Point = { x: 0, y: 0, z: 0 };
 
 /**
  * Fills `out` with the camera at this story position on a screen of this width / height: the orbit, and through the
- * climb the rail, their positions and look targets blended (never their angles). The Director and every script that
- * poses the camera use this, so the blend exists once; it allocates nothing.
+ * climb the rail, their positions and look targets blended (never their angles); in First light the clockwork's
+ * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight). The Director and every
+ * script that poses the camera use this, so the blend and the zoom exist once; it allocates nothing.
  */
-export function poseAt(position: number, aspect: number, out: Pose): Pose {
+export function poseAt(position: number, aspect: number, out: Pose, wound: number): Pose {
   const shot = shotAt(position, aspect, orbitShot);
+  if (position > nightEnd && position < firstLightOut) zoomOnWeight(shot, position, aspect, wound);
   out.fov = shot.fov;
   out.shiftX = shot.shiftX;
   out.shiftY = shot.shiftY;

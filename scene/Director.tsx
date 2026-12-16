@@ -76,7 +76,7 @@ export function Director() {
 
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
-    const current = poseAt(store.story.position, width / height, pose.current);
+    const current = poseAt(store.story.position, width / height, pose.current, wound);
 
     const camera = state.camera;
     camera.position.set(current.eye.x, current.eye.y, current.eye.z);

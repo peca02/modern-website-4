@@ -365,6 +365,6 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   "prism-ring": [at("lantern", 0.69), at("lantern", 0.8)],
   /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until the leaving text has crossed it at every width (the label gives way to it earlier on narrower screens). */
   clockwork: [at("climb", 0.84), at("climb", 0.866)],
-  /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the chapter's text starts to leave. */
+  /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile), at the latest when the chapter's text starts to leave. */
   weight: [thresholds.crankEnabled, at("first-light", 0.69)],
 };

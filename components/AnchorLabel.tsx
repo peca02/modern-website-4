@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { anchorSpans, type AnchorId } from "@/lib/beats";
+import { clockworkStages, crankWound } from "@/lib/build";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { subscribeLoad } from "@/lib/loadClock";
 import { store } from "@/lib/store";
@@ -13,10 +14,19 @@ type Side = "right" | "left";
 const edgeRoom = 8;
 
 /**
+ * Labels that show only while their part is in a state, inside their span: the weight's until the lamp lights at a
+ * third of the winding, and again whenever it falls back below (docs/ART_DIRECTION.md, Visual signature), so its
+ * upright leader line never reaches the lit lens.
+ */
+const shownWhile: Partial<Record<AnchorId, () => boolean>> = {
+  weight: () => crankWound(store.story.position, store.interaction.crank, store.motion === "still") < clockworkStages.lamp,
+};
+
+/**
  * A chart callout that follows a point of the scene (docs/ART_DIRECTION.md, Visual signature): a small dot on the
  * point and a 1 px leader line rising from it to the label. It follows store.anchors on gsap.ticker by transform, and
- * shows while the story is inside its span (lib/beats.ts anchorSpans), the scene is live, the point is in the frame,
- * and the whole label fits the viewport clear of every text column. The label reads to the right of its line, or to
+ * shows while the story is inside its span (lib/beats.ts anchorSpans) and its part is in the state it names (shownWhile),
+ * the scene is live, the point is in the frame, and the whole label fits the viewport clear of every text column. The label reads to the right of its line, or to
  * the left where the right has no room; it keeps its side while that still fits.
  */
 export function AnchorLabel({ id, text }: Readonly<{ id: AnchorId; text: string }>) {
@@ -30,6 +40,7 @@ export function AnchorLabel({ id, text }: Readonly<{ id: AnchorId; text: string 
     const captionElement = caption.current;
     if (!element || !dotElement || !captionElement) return;
     const [from, to] = anchorSpans[id];
+    const inState = shownWhile[id];
     const columns = textColumns();
     const shown = { visible: false, side: "right" as Side, transform: "" };
     let live = false;
@@ -54,7 +65,7 @@ export function AnchorLabel({ id, text }: Readonly<{ id: AnchorId; text: string 
       const anchor = store.anchors.get(id);
       let visible = false;
       let side = shown.side;
-      if (live && anchor?.visible && position >= from && position < to) {
+      if (live && anchor?.visible && position >= from && position < to && (!inState || inState())) {
         const width = captionElement.offsetWidth;
         const height = captionElement.offsetHeight;
         const columnsNow = columnBoxes(columns);
