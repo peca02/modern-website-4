@@ -31,13 +31,13 @@ const long = 3.25;
  */
 const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
 /**
- * First light is long with its winding three times as long (the owner's choice after phase 6a, step 7b): the camera
- * rises and zooms on the weight (as in a long chapter, 0.15 of it), then the winding, from the crank's answer and the
- * weight's label to the weight under the deck, wound full by the keeper (three times its 0.49 of a long chapter: the
- * visitor's window first, then the keeper's winding), then the text held a little and leaving over the last screen
- * height (as in a long chapter, its last 0.36). Nothing else in the site changes length.
+ * First light is long with the keeper's winding three times as long (the owner's choice after phase 6a, step 7b): the
+ * camera rises and zooms on the weight (as in a long chapter, 0.15 of it), the visitor's window to wind first (0.31,
+ * one screen height), then the keeper's winding, from where the weight starts to rise to where it stands under the
+ * deck (three times its 0.18 of a long chapter), then the text held a little and leaving over the last screen height
+ * (as in a long chapter, its last 0.36). Nothing else in the site changes length.
  */
-const firstLightScreens = { rise: 0.15 * long, visitor: 3 * 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
+const firstLightScreens = { rise: 0.15 * long, visitor: 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
@@ -315,7 +315,7 @@ export const thresholds = {
    * and zoomed on the weight (about half a screen height of scroll into the chapter; scene/direction.ts); without input
    * the keeper winds it from crankAutoStart and it is full at crankAutoWound (about 1.75 screen heights later), while
    * the chapter's text is still held (it leaves over the last screen height), so the climax changes a title on screen.
-   * The visitor's window before the keeper starts is about three screen heights of scroll (firstLightScreens).
+   * The visitor's window before the keeper starts is about one screen height of scroll (firstLightScreens).
    */
   crankEnabled: firstLightAt(firstLightScreens.rise),
   crankAutoStart: firstLightAt(firstLightScreens.rise + firstLightScreens.visitor),
