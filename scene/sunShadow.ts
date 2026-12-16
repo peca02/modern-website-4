@@ -219,19 +219,21 @@ export type ShadowState = {
   release: number;
   /** The clockwork's weight's height (lib/lighthouse/lantern.ts weightAt), which the winding moves at a fixed story position. */
   weight: number;
+  /** The lens's turn (lib/light.ts), on the scene clock: its bronze frame casts. */
+  lens: number;
   width: number;
   height: number;
 };
 
 export function createShadowState(tier: Tier): ShadowState {
-  return { tier, sun: new Vector3(0, 1, 0), position: 0, closing: 0, release: -1, weight: 0, width: 1, height: 1 };
+  return { tier, sun: new Vector3(0, 1, 0), position: 0, closing: 0, release: -1, weight: 0, lens: 0, width: 1, height: 1 };
 }
 
-const drawn = { size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, width: Number.NaN, height: Number.NaN };
+const drawn = { size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, lens: Number.NaN, width: Number.NaN, height: Number.NaN };
 
 /**
  * Points the light along the sun or the moon and keeps its shadow for the tier: the map at its size, drawn again
- * whenever what it shows has changed (the story position, the closing stone and its hook, the weight, the screen), and only while
+ * whenever what it shows has changed (the story position, the closing stone and its hook, the weight, the lens's turn, the screen), and only while
  * the light is up and shines; on tiers without one no map at all, its memory freed and its term off, and the materials'
  * contact shading instead.
  */
@@ -259,6 +261,7 @@ export function updateSunShadow(light: DirectionalLight, camera: Camera, state: 
     drawn.closing === state.closing &&
     drawn.release === state.release &&
     drawn.weight === state.weight &&
+    drawn.lens === state.lens &&
     drawn.width === state.width &&
     drawn.height === state.height;
   if (same) return;
@@ -267,6 +270,7 @@ export function updateSunShadow(light: DirectionalLight, camera: Camera, state: 
   drawn.closing = state.closing;
   drawn.release = state.release;
   drawn.weight = state.weight;
+  drawn.lens = state.lens;
   drawn.width = state.width;
   drawn.height = state.height;
   fitShadowCamera(light, camera, state.position);

@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight } from "three";
 import { chapterIds, chapterPlacement } from "@/lib/beats";
 import { closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
+import { advanceLens } from "@/lib/light";
 import { weightAt } from "@/lib/lighthouse/lantern";
 import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
@@ -51,7 +52,7 @@ function glowFreeAt(row: number, height: number): number {
  * and the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the one
  * light, the sun's and from the climb's end the moon's, with its shadow for the tier (scene/sunShadow.ts). Publishes the
  * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
- * lamp with the camera through the climb.
+ * lamp with the camera through the climb, and turns the lens on the scene clock (lib/light.ts).
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -67,6 +68,7 @@ export function Director() {
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
+    advanceLens(store.lens, store.clock.time, store.story.position, clockworkWound());
 
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
@@ -135,6 +137,7 @@ export function Director() {
       shadow.closing = closing;
       shadow.release = Number.isNaN(setAt) ? -1 : Math.min(store.clock.time - setAt, crane.releaseSeconds);
       shadow.weight = weightAt(clockworkWound());
+      shadow.lens = store.lens.angle;
       shadow.width = width;
       shadow.height = height;
       updateSunShadow(light, camera, shadow);

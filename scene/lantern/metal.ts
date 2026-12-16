@@ -16,7 +16,7 @@ const brass = colourOf([0.86, 0.74, 0.45]);
 const vec3Of = (c: { r: number; g: number; b: number }) => `vec3(${float(c.r)}, ${float(c.g)}, ${float(c.b)})`;
 
 /**
- * metalSurface(index, p, seed): the albedo (for a metal its reflectance), metalness and roughness at a world point of
+ * metalSurface(index, p, seed): the albedo (for a metal its reflectance), metalness and roughness at a point of
  * a part with its own seed in [0, 1). Bronze is weathered in a broad mottle, darker and rougher in patches; copper and
  * brass carry a faint polish mottle; the iron is painted. Needs noiseGlsl and ironGlsl before it.
  */

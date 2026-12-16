@@ -1,8 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { Matrix4, type InstancedMesh } from "three";
+import { useFrame } from "@react-three/fiber";
+import { Matrix4, type Group, type InstancedMesh } from "three";
 import { lensSections } from "@/lib/lighthouse/lantern";
+import { store } from "@/lib/store";
 import { createLensFrame } from "@/scene/lantern/lanternGeometry";
 import { createLensGlass, type LensKind } from "@/scene/lantern/lensGeometry";
 import { copyBehindGlass, createCopyTrigger } from "@/scene/lantern/sceneCopy";
@@ -24,7 +26,9 @@ function placeSections(mesh: InstancedMesh | null, kind: LensKind): void {
 /**
  * The lens (lib/lighthouse/lantern.ts) in one group on the tower's axis, so that it turns as one (phase 6): its bronze
  * frame (the base ring, the astragals and the crown ring) and its glass, the three bullseye panels and the back's three
- * sixths each an instance of one geometry (scene/lantern/lensGeometry.ts), arriving ring by ring. The section never
+ * sixths each an instance of one geometry (scene/lantern/lensGeometry.ts), arriving ring by ring. It turns on the scene
+ * clock from First light (lib/light.ts, store.lens); the glass takes each panel's axis from the group's turn, and the
+ * flame and the chimney, round on the axis, stay (scene/lantern/Lamp.tsx, Lantern.tsx). The section never
  * cuts it, and its glass casts no shadow; the glass is drawn in glassRenderOrder, the rings writing depth, and before
  * the panels an object that draws nothing copies the scene behind them on High (scene/lantern/sceneCopy.ts).
  */
@@ -34,14 +38,20 @@ export function Lens() {
   const [trigger] = useState(createCopyTrigger);
   const panels = useRef<InstancedMesh>(null);
   const back = useRef<InstancedMesh>(null);
+  const lens = useRef<Group>(null);
 
   useLayoutEffect(() => {
     placeSections(panels.current, "panel");
     placeSections(back.current, "back");
   }, []);
 
+  useFrame(() => {
+    // three's turn about y by θ carries plan angle a to a − θ; the lens turns clockwise seen from above.
+    if (lens.current) lens.current.rotation.y = -store.lens.angle;
+  });
+
   return (
-    <group>
+    <group ref={lens}>
       <mesh geometry={frame} frustumCulled={false} castShadow receiveShadow>
         <topMetalMaterial />
         <topMetalDepthMaterial attach="customDepthMaterial" />

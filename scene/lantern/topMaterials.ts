@@ -61,6 +61,7 @@ const arrivalVertex = /* glsl */ `
   attribute vec4 aPart;
   uniform float uStory;
   varying vec3 vTopWorld;
+  varying vec3 vTopGrain;
   varying vec4 vTopLook;
   vec3 topArrive(vec3 position) {
     float t = clamp((uStory - aPart.x) / max(aPart.y - aPart.x, 1e-5), 0.0, 1.0);
@@ -71,6 +72,9 @@ const arrivalVertex = /* glsl */ `
     float glint = uStory >= aPart.y ? exp(-(uStory - aPart.y) / ${float(ironArrival.glintDecay)}) : 0.0;
     vTopLook = vec4(smoothstep(0.0, ${float(ironArrival.showShare)}, t), glint, aPart.z, aPart.w);
     vTopWorld = (modelMatrix * vec4(world, 1.0)).xyz;
+    // The part's own point, for a pattern that turns with it (the lens's frame turns; the rest of the top stands
+    // untransformed, where it is the world point).
+    vTopGrain = world;
     return world;
   }
 `;
@@ -172,6 +176,7 @@ const metalFragment = /* glsl */ `
   ${ironGlsl}
   ${metalGlsl}
   varying vec3 vTopWorld;
+  varying vec3 vTopGrain;
   varying vec4 vTopLook;
   float topSunlitShare;
   float topOpen;
@@ -184,7 +189,7 @@ const metalFragment = /* glsl */ `
       vec3 albedo;
       float metalness;
       float roughness;
-      metalSurface(vTopLook.w, p, vTopLook.z, albedo, metalness, roughness);
+      metalSurface(vTopLook.w, vTopGrain, vTopLook.z, albedo, metalness, roughness);
       topOpen = topSkyOpen(p, n);
       topFill = topBounce(p, n, topOpen);
       topSunlitShare = topSunlit(p, n);

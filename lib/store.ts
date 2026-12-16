@@ -87,6 +87,11 @@ export type Store = {
     crankTouched: boolean;
     landfall: LandfallAnswer;
   };
+  /**
+   * The lens's turn on the scene clock (lib/light.ts advanceLens, called by the Director every frame): its angle from
+   * rest in radians, clockwise seen from above, within one turn, and the clock time it was advanced to.
+   */
+  lens: { angle: number; time: number };
   /** Climax flash intensity, 0 to 1. */
   flash: number;
   sound: {
@@ -113,6 +118,7 @@ export const store: Store = {
   anchors: new Map(),
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
+  lens: { angle: 0, time: 0 },
   flash: 0,
   sound: { enabled: false },
   motion: "full",

@@ -1,0 +1,54 @@
+import { at } from "@/lib/beats";
+import { clockworkStages } from "@/lib/build";
+import { lens, lensSections } from "@/lib/lighthouse/lantern";
+import type { Store } from "@/lib/store";
+import { clamp01 } from "@/lib/track";
+
+/**
+ * The light's rhythm (docs/ART_DIRECTION.md, Signature moments 5): the lens's turn, which the scene shows and which the
+ * beams, the climax and the header's flare read. The lens starts turning when the clockwork is wound two thirds
+ * (lib/build.ts clockworkStages) and its speed rises with the winding to one turn in lens.turn seconds at full, where
+ * the rhythm is Fl(3) 15s: the three panels' beams pass a bearing 2.5 s apart, then leave it 10 s dark. Its angle is
+ * the clockwork's work over time, so it is integrated on the scene clock (store.clock.time, frozen with ?clock=), not a
+ * function of the story position: the story only resets it to 0, the central panel facing the cut, whenever it goes
+ * back above First light, where the clockwork is run down (PROMPT.md §13.4 keeps scroll-bound values free of history;
+ * this one is bound to the clock).
+ */
+
+const firstLight = at("first-light", 0);
+const fullTurn = 2 * Math.PI;
+
+/** Radians a second at full: once round in lens.turn seconds. */
+export const lensFullSpeed = fullTurn / lens.turn;
+
+/** The panels' axes as plan angles with the lens at rest (lib/lighthouse/lantern.ts lensSections). */
+const panelCentres = lensSections.filter((section) => section.kind === "panel").map((section) => section.centre);
+
+/** The lens's speed at a winding (0 to 100): none below two thirds, then rising evenly to full speed at 100. */
+export function lensSpeed(wound: number): number {
+  return lensFullSpeed * clamp01((wound - clockworkStages.lens) / (100 - clockworkStages.lens));
+}
+
+/** The lens's turn: its angle from rest in radians, clockwise seen from above (plan angles grow), within one turn. */
+export type LensTurn = Store["lens"];
+
+/**
+ * Advances the turn to the scene clock's time at the clockwork's winding: by the speed at that winding over the time
+ * since the last call (none if the clock stood or went back). Above First light it is 0.
+ */
+export function advanceLens(turn: LensTurn, time: number, position: number, wound: number): LensTurn {
+  const elapsed = Math.max(0, time - turn.time);
+  turn.time = time;
+  if (position < firstLight) {
+    turn.angle = 0;
+    return turn;
+  }
+  const angle = turn.angle + lensSpeed(wound) * elapsed;
+  turn.angle = angle - fullTurn * Math.floor(angle / fullTurn);
+  return turn;
+}
+
+/** Plan angles of the three panels' axes with the lens turned by angle (the beams leave along them). */
+export function panelAxes(angle: number): number[] {
+  return panelCentres.map((centre) => centre + angle);
+}
