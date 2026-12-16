@@ -30,12 +30,21 @@ const long = 3.25;
  * tower closes over the next screen height, and the text changes over the last (docs/ART_DIRECTION.md, Chapters).
  */
 const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
+/**
+ * First light is long with its winding three times as long (the owner's choice after phase 6a, step 7b): the camera
+ * rises and zooms on the weight (as in a long chapter, 0.15 of it), then the winding, from the crank's answer and the
+ * weight's label to the weight under the deck, wound full by the keeper (three times its 0.49 of a long chapter: the
+ * visitor's window first, then the keeper's winding), then the text held a little and leaving over the last screen
+ * height (as in a long chapter, its last 0.36). Nothing else in the site changes length.
+ */
+const firstLightScreens = { rise: 0.15 * long, visitor: 3 * 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
   long,
   twiceLong: 2 * long,
   longClosing: roomsScreens.furnished + roomsScreens.closing + roomsScreens.change,
+  firstLight: firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper + firstLightScreens.after,
 } as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
@@ -47,7 +56,7 @@ export const chapterLength: Readonly<Record<ChapterId, number>> = {
   lantern: lengthOf.long,
   climb: lengthOf.twiceLong,
   night: lengthOf.medium,
-  "first-light": lengthOf.long,
+  "first-light": lengthOf.firstLight,
   landfall: lengthOf.medium,
   holdfast: lengthOf.long,
 };
@@ -69,6 +78,14 @@ export function at(chapter: ChapterId, fraction: number): number {
 export function roomsAt(fraction: number): number {
   return at("rooms", (fraction * roomsScreens.furnished) / lengthOf.longClosing);
 }
+
+/** The story position this many screen heights of scroll into First light. */
+function firstLightAt(screens: number): number {
+  return at("first-light", screens / lengthOf.firstLight);
+}
+
+/** Where the keeper has wound the clockwork full, in screen heights into First light. */
+const firstLightWound = firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper;
 
 /** The tower closes over this span, after Rooms' pull-back and before its text leaves (scene/direction.ts). */
 export const towerClosing = [roomsAt(1), at("rooms", (roomsScreens.furnished + roomsScreens.closing) / lengthOf.longClosing)] as const;
@@ -214,7 +231,7 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   /** Night: the finished, dark tower in section, seen straight into the cut after the pull-back out of the lens (nightStill). */
   night: nightStill,
   /** First light: the clockwork wound full by the keeper (thresholds.crankAutoWound), the weight under the deck, the text still held. */
-  "first-light": at("first-light", 0.66),
+  "first-light": firstLightAt(firstLightWound + 0.02 * long),
 };
 
 /**
@@ -295,14 +312,14 @@ export const thresholds = {
   stoneAutoSet: at("courses", 0.85),
   /**
    * "Wind the clockwork" answers from crankEnabled, where First light's camera has risen to the focal plane's height
-   * (about half a screen height of scroll into the long chapter; scene/direction.ts); without input the keeper winds it
-   * from crankAutoStart and it is full at crankAutoWound (about 0.6 of a screen height later), while the chapter's text
-   * is still held (it leaves from 0.692, over the last screen height), so the climax changes a title on screen. The
-   * visitor's window before the keeper starts is 0.31 of the chapter, one screen height of scroll.
+   * and zoomed on the weight (about half a screen height of scroll into the chapter; scene/direction.ts); without input
+   * the keeper winds it from crankAutoStart and it is full at crankAutoWound (about 1.75 screen heights later), while
+   * the chapter's text is still held (it leaves over the last screen height), so the climax changes a title on screen.
+   * The visitor's window before the keeper starts is about three screen heights of scroll (firstLightScreens).
    */
-  crankEnabled: at("first-light", 0.15),
-  crankAutoStart: at("first-light", 0.46),
-  crankAutoWound: at("first-light", 0.64),
+  crankEnabled: firstLightAt(firstLightScreens.rise),
+  crankAutoStart: firstLightAt(firstLightScreens.rise + firstLightScreens.visitor),
+  crankAutoWound: firstLightAt(firstLightWound),
   /** Without an answer the ship turns here. */
   landfallTurn: at("landfall", 0.85),
 } as const;
@@ -366,5 +383,5 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until the leaving text has crossed it at every width (the label gives way to it earlier on narrower screens). */
   clockwork: [at("climb", 0.84), at("climb", 0.866)],
   /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile), at the latest when the chapter's text starts to leave. */
-  weight: [thresholds.crankEnabled, at("first-light", 0.69)],
+  weight: [thresholds.crankEnabled, firstLightAt(firstLightWound + 0.05 * long)],
 };
