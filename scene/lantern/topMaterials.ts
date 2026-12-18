@@ -18,6 +18,7 @@ import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { joint } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
+import { chainExpandGlsl } from "@/scene/chain";
 import { ironArrival } from "@/scene/direction";
 import { jointBits } from "@/scene/lantern/lanternGeometry";
 import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
@@ -296,10 +297,12 @@ class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateria
 /**
  * The glass (scene/lantern/glass.ts): the glazing and the chimney, and the lens's rings, instanced by section
  * (scene/lantern/Lens.tsx). A ring (aPart.w its id) shows what it refracts and covers what lies behind it: the computed
- * environment, or on High for the panels the scene copied behind them, mixed in after the tone mapping as the blend
- * would (display(glass / α)·α plus what passes of the copy). A pane or the chimney (aPart.w noRing) lets what lies
- * behind show through, less what it reflects: straight alpha over the tone-mapped scene. Front faces only, so each face
- * shows once; no depth written but by the rings (Lens.tsx); it casts no shadow.
+ * environment, or on High for the panels the scene copied behind them from the HDR chain's buffer, which adds to the
+ * ring's own light as radiance before the chain's tone mapping (glass / α · α plus what passes of the copy). A pane or
+ * the chimney (aPart.w noRing) lets what lies behind show through, less what it reflects: straight alpha over the
+ * scene, which blends over display values on the canvas and over the chain buffer's compressed values much as over
+ * those (scene/chain.ts). Front faces only, so each face shows once; no depth written but by the rings (Lens.tsx); it
+ * casts no shadow.
  */
 class TopGlassMaterial extends ShaderMaterial {
   constructor() {
@@ -341,6 +344,7 @@ class TopGlassMaterial extends ShaderMaterial {
         ${skyGlsl}
         ${lanternPassGlsl}
         ${flameGlsl}
+        ${chainExpandGlsl}
         ${glassGlsl}
         ${screenDoorGlsl}
         varying vec3 vGlassWorld;
@@ -364,8 +368,8 @@ class TopGlassMaterial extends ShaderMaterial {
           vec3 sun = uSunLight * glassFresnel(dot(h, toEye)) * pow(max(dot(n, h), 0.0), 1500.0) * 60.0 * max(dot(n, uSunDirection), 0.0);
           if (inside) sun *= lanternPass(p, uSunDirection);
           int ring = int(floor(vGlassLook.y + 0.5));
-          // What the ring passes of the scene copied behind it, already in display values, and the share of the
-          // ring's own light, which the tone mapping takes first.
+          // What the ring passes of the scene copied behind it (radiance, from the chain's buffer: only where the chain
+          // runs, which tone-maps after the scene), and the share of the ring's own light; they add as radiance.
           vec3 behind = vec3(0.0);
           float own = 1.0;
           if (ring >= 0) {
@@ -373,8 +377,8 @@ class TopGlassMaterial extends ShaderMaterial {
             vec3 light = fresnel * reflected + sun + (1.0 - fresnel) * lensTransmitted(ring, p, vGlassRest, vGlassAxis, n, -toEye);
             own = 1.0 - (1.0 - fresnel) * lensBehindShare;
             behind = (1.0 - fresnel) * lensBehind;
-            // The fog in front of the glass veils its own light; the copy carries its own.
-            gl_FragColor = vec4(applyFog(light / own, p), 1.0);
+            // The fog in front of the glass veils its own light, in the share it covers; the copy carries its own.
+            gl_FragColor = vec4(applyFog(light / own, p) * own + behind, 1.0);
           } else {
             vec2 slab = glassSlab(cosine);
             vec3 light = applyFog(slab.x * reflected + sun, p);
@@ -389,7 +393,6 @@ class TopGlassMaterial extends ShaderMaterial {
           }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          gl_FragColor.rgb = gl_FragColor.rgb * own + behind;
         }
       `,
       transparent: true,

@@ -98,7 +98,7 @@ export const slabPass = (1 - (2 * f0) / (1 + f0)) * Math.exp(-((absorption[0] + 
 const bullseyeChannel = (loss: number) => (1 - f0) * (1 - f0) * Math.exp(-loss * lens.bullseye.thickness);
 export const bullseyePass = [bullseyeChannel(absorption[0]), bullseyeChannel(absorption[1]), bullseyeChannel(absorption[2])] as const;
 
-/** Needs skyGlsl, lanternPassGlsl and flameGlsl (scene/lantern/lampLight.ts) before it. */
+/** Needs skyGlsl, lanternPassGlsl, flameGlsl (scene/lantern/lampLight.ts) and chainExpandGlsl (scene/chain.ts) before it. */
 export const glassGlsl = /* glsl */ `
 uniform highp sampler2D uLensRings;
 uniform float uRefraction;
@@ -191,8 +191,8 @@ vec3 glassTrace(vec2 uv, vec3 u, vec3 v, vec3 d, float index, out float path, ou
   return d;
 }
 
-// What a ring takes from the scene copied behind it (High): the display colour per channel, weighted by the share
-// that channel's light passes, and the mean of those shares.
+// What a ring takes from the scene copied behind it (High, from the HDR chain's buffer): its radiance per channel,
+// weighted by the share that channel's light passes, and the mean of those shares.
 vec3 lensBehind;
 float lensBehindShare;
 
@@ -256,7 +256,7 @@ vec3 lensTransmitted(int ring, vec3 p, vec3 rest, vec3 axis, vec3 n, vec3 view) 
       vec4 clip = projectionMatrix * viewMatrix * vec4(p + far * leaving, 1.0);
       if (clip.w > 1e-3) {
         vec2 screen = clamp(0.5 + 0.5 * clip.xy / clip.w, 0.0, 1.0);
-        vec3 sampled = textureLod(uSceneColour, screen, 0.0).rgb;
+        vec3 sampled = chainExpand(textureLod(uSceneColour, screen, 0.0).rgb);
         lensBehind[c] = onward * uRefraction * sampled[c];
         lensBehindShare += onward * uRefraction / 3.0;
         if (uRefraction >= 1.0) continue;

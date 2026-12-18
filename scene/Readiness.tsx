@@ -7,11 +7,13 @@ import {
   DoubleSide,
   FrontSide,
   Group,
+  HalfFloatType,
   InstancedMesh,
   Mesh,
   WebGLRenderTarget,
   type Camera,
   type Material,
+  type Object3D,
   type Scene,
   type WebGLRenderer,
 } from "three";
@@ -23,10 +25,23 @@ import { store } from "@/lib/store";
 const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const;
 
 /**
+ * Compiles objects as three draws them into a render target (the shadow map, the HDR chain's buffer): a program's key
+ * includes whether it draws into one, where three turns tone mapping off and keeps the output linear. compileAsync
+ * creates the programs at once, so the target only needs to be set while it is called.
+ */
+function compileUnderTarget(gl: WebGLRenderer, objects: Object3D, camera: Camera, scene: Scene): Promise<unknown> {
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+  const previous = gl.getRenderTarget();
+  gl.setRenderTarget(target);
+  const compiled = gl.compileAsync(objects, camera, scene);
+  gl.setRenderTarget(previous);
+  return compiled.finally(() => target.dispose());
+}
+
+/**
  * Compiles the shadow casters' depth materials as the shadow map will use them: three copies the side and the
- * clipping planes from each caster's material, and draws into a render target, which turns tone mapping off and
- * keeps the output linear. Without this their programs would compile when a caster is first drawn into the map,
- * stalling that frame (the crane only appears in Foundation).
+ * clipping planes from each caster's material, and draws into a render target. Without this their programs would
+ * compile when a caster is first drawn into the map, stalling that frame (the crane only appears in Foundation).
  */
 function compileShadowCasters(gl: WebGLRenderer, scene: Scene, camera: Camera): Promise<unknown> {
   const casters = new Group();
@@ -41,20 +56,16 @@ function compileShadowCasters(gl: WebGLRenderer, scene: Scene, camera: Camera): 
     depth.clipIntersection = material.clipIntersection;
     casters.add(object instanceof InstancedMesh ? new InstancedMesh(object.geometry, depth, object.count) : new Mesh(object.geometry, depth));
   });
-  const target = new WebGLRenderTarget(1, 1);
-  const previous = gl.getRenderTarget();
-  gl.setRenderTarget(target);
-  const compiled = gl.compileAsync(casters, camera, scene);
-  gl.setRenderTarget(previous);
-  return compiled.finally(() => target.dispose());
+  return compileUnderTarget(gl, casters, camera, scene);
 }
 
 /**
  * Compiles every shader before the first frame (without blocking the main thread where the browser
- * compiles in parallel), the shadow casters' too where the tier draws a shadow map, starts the frame loop,
+ * compiles in parallel), as it will draw: into the HDR chain's buffer where the chain runs, to the canvas where it
+ * does not (scene/Post.tsx); the shadow casters' too where the tier draws a shadow map. Then it starts the frame loop
  * and reports the first frame drawn, so the preloader and the scripts know the scene is ready.
  */
-export function Readiness() {
+export function Readiness({ chain }: { chain: boolean }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
@@ -63,7 +74,7 @@ export function Readiness() {
 
   useEffect(() => {
     let cancelled = false;
-    const compiled: Promise<unknown>[] = [gl.compileAsync(scene, camera)];
+    const compiled: Promise<unknown>[] = [chain ? compileUnderTarget(gl, scene, camera, scene) : gl.compileAsync(scene, camera)];
     if (tiers[store.tier].shadowMapSize > 0) compiled.push(compileShadowCasters(gl, scene, camera));
     Promise.all(compiled).then(
       () => {
@@ -77,7 +88,7 @@ export function Readiness() {
     return () => {
       cancelled = true;
     };
-  }, [gl, scene, camera, setFrameloop]);
+  }, [chain, gl, scene, camera, setFrameloop]);
 
   useFrame(() => {
     if (framesSinceCompiled.current < 0) return;

@@ -61,6 +61,16 @@ export function isTierName(value: string | null): value is TierName {
   return value !== null && tierOrder.some((name) => name === value);
 }
 
+/**
+ * Whether the HDR chain runs (scene/Post.tsx) for a scene that starts on this tier: where the tier has post-processing,
+ * for the scene's whole life, so a lowered tier keeps the chain with its effects off and no material compiles again
+ * (a program depends on whether it draws into the chain's buffer or to the canvas).
+ */
+export function runsChain(start: TierName): boolean {
+  const { post } = tiers[start];
+  return post.bloom || post.grain || post.vignette;
+}
+
 export function lowerTier(name: TierName): TierName | null {
   return tierOrder[tierOrder.indexOf(name) + 1] ?? null;
 }

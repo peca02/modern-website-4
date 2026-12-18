@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
-import { lowerTier, tiers } from "@/lib/quality";
+import { lowerTier, runsChain, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Anchors } from "@/scene/Anchors";
 import { Director } from "@/scene/Director";
+import { Post } from "@/scene/Post";
 import { Readiness } from "@/scene/Readiness";
 import { Bed } from "@/scene/reef/Bed";
 import { Cap } from "@/scene/reef/Cap";
@@ -37,11 +38,13 @@ function hasWebGL2(): boolean {
 
 /**
  * The one canvas: opaque, full viewport, behind the DOM, mounted whole from the start. It draws nothing
- * until Readiness has compiled every shader, then runs every frame.
+ * until Readiness has compiled every shader, then runs every frame, through the HDR chain where the starting tier
+ * runs it (scene/Post.tsx).
  */
 export function Scene() {
   const [supported] = useState(hasWebGL2);
   const [tier, setTier] = useState<TierName>(store.tier);
+  const [chain] = useState(() => runsChain(store.tier));
 
   useEffect(() => {
     if (!supported) markSceneFailed();
@@ -62,7 +65,8 @@ export function Scene() {
     <Canvas
       dpr={[1, tiers[tier].maxDpr]}
       gl={{
-        antialias: true,
+        // With the chain the scene antialiases in its buffer (scene/Post.tsx), and the canvas only takes its output.
+        antialias: !chain,
         alpha: false,
         stencil: true,
         powerPreference: "high-performance",
@@ -110,7 +114,8 @@ export function Scene() {
       <Weight />
       <Crane />
       <Dust />
-      <Readiness />
+      <Post chain={chain} />
+      <Readiness chain={chain} />
     </Canvas>
   );
 }

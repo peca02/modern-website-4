@@ -1,4 +1,16 @@
-import { BufferAttribute, BufferGeometry, FramebufferTexture, Frustum, LinearFilter, Matrix4, Sphere, Vector2, Vector3, type Camera, type WebGLRenderer } from "three";
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Frustum,
+  HalfFloatType,
+  LinearFilter,
+  Matrix4,
+  Sphere,
+  Vector3,
+  WebGLRenderTarget,
+  type Camera,
+  type WebGLRenderer,
+} from "three";
 import { lensRingArrival } from "@/lib/build";
 import { lantern, lens, lensFrame } from "@/lib/lighthouse/lantern";
 import { tiers } from "@/lib/quality";
@@ -10,9 +22,11 @@ import { lampCopyShare } from "@/scene/lantern/lampLight";
 /**
  * What lies behind the lens, for its refraction on High (docs/ART_DIRECTION.md, Glass; lib/quality.ts refraction
  * "scene"): once a frame, after the opaque scene, the dust, the back's rings and the chimney are drawn and before the
- * panels, the drawing buffer is copied into a texture the panels' rings sample along their exit rays. The copy is
+ * panels, the scene drawn so far is copied into a texture the panels' rings sample along their exit rays. The copy is
  * started by an object that draws nothing, placed in the transparent queue by glassRenderOrder.copy
- * (scene/lantern/Lens.tsx), so it is mounted and compiled with the rest. It holds display values (tone-mapped sRGB).
+ * (scene/lantern/Lens.tsx), so it is mounted and compiled with the rest. High always runs the HDR chain
+ * (lib/quality.ts runsChain), so the copy is taken from the chain's buffer and holds its compressed radiance, which the
+ * panels expand (scene/chain.ts) and add to their own light before the tone mapping (scene/lantern/topMaterials.ts).
  * The lower tiers, a story before the lens's first ring, a view without the lens, an eye inside the lens and the story
  * from the rail's stop at the bullseye's side on (scene/direction.ts lensCopyRest: the way out through the bullseye,
  * where the section opens again, and Night) until the lamp lights in First light, whose light changes the lens's image
@@ -29,11 +43,8 @@ const lensBounds = new Sphere(new Vector3(0, (bottom + top) / 2, 0), Math.hypot(
 
 const frustum = new Frustum();
 const viewProjection = new Matrix4();
-const size = new Vector2();
 
-let copy: FramebufferTexture | null = null;
-let copyWidth = 0;
-let copyHeight = 0;
+let copy: WebGLRenderTarget | null = null;
 
 /**
  * Inside the shell the back's prisms make round the focus (the climb, round the lamp) a panel's exit ray leads out past
@@ -51,24 +62,53 @@ function lensInView(camera: Camera): boolean {
   return frustum.intersectsSphere(lensBounds);
 }
 
-/** An object's onBeforeRender: copies the drawing buffer for the lens's panels where the tier refracts the scene. */
+/**
+ * Copies the chain's buffer as drawn so far into the copy, resolving its multisampling: copyTexSubImage2D reads neither
+ * a multisampled framebuffer nor a half-float one into an 8-bit texture, so the copy is a half-float target of the
+ * buffer's size and format, filled by a blit. The framebuffers are found by binding: the one being drawn into, and the
+ * copy's as three binds it; three's own binding is restored after.
+ */
+function copyBuffer(renderer: WebGLRenderer, buffer: WebGLRenderTarget): WebGLRenderTarget | null {
+  const gl = renderer.getContext();
+  if (!(gl instanceof WebGL2RenderingContext)) return null;
+  const { width, height } = buffer;
+  if (!copy || copy.width !== width || copy.height !== height) {
+    copy?.dispose();
+    copy = new WebGLRenderTarget(width, height, {
+      type: HalfFloatType,
+      depthBuffer: false,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      generateMipmaps: false,
+    });
+  }
+  const drawn: unknown = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+  renderer.setRenderTarget(copy);
+  const into: unknown = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+  renderer.setRenderTarget(buffer);
+  if (!(drawn instanceof WebGLFramebuffer) || !(into instanceof WebGLFramebuffer)) return null;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+  gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
+  return copy;
+}
+
+/** An object's onBeforeRender: copies the chain's buffer for the lens's panels where the tier refracts the scene. */
 export function copyBehindGlass(renderer: WebGLRenderer, _scene: unknown, camera: Camera): void {
   const { position } = store.story;
   const share = position < lensCopyRest ? 1 : lampCopyShare(store.lamp.level);
-  const on = tiers[store.tier].refraction === "scene" && position >= lensStart && share > 0 && !insideLens(camera) && lensInView(camera);
-  glassUniforms.uRefraction.value = on ? share : 0;
-  if (!on) return;
-  renderer.getDrawingBufferSize(size);
-  if (!copy || copyWidth !== size.x || copyHeight !== size.y) {
-    copy?.dispose();
-    copy = new FramebufferTexture(size.x, size.y);
-    copy.minFilter = LinearFilter;
-    copy.magFilter = LinearFilter;
-    copyWidth = size.x;
-    copyHeight = size.y;
-  }
-  renderer.copyFramebufferToTexture(copy);
-  glassUniforms.uSceneColour.value = copy;
+  const buffer = renderer.getRenderTarget();
+  const on =
+    buffer !== null &&
+    tiers[store.tier].refraction === "scene" &&
+    position >= lensStart &&
+    share > 0 &&
+    !insideLens(camera) &&
+    lensInView(camera);
+  const copied = on ? copyBuffer(renderer, buffer) : null;
+  glassUniforms.uRefraction.value = copied ? share : 0;
+  if (copied) glassUniforms.uSceneColour.value = copied.texture;
 }
 
 /** One degenerate triangle: the trigger draws nothing. */

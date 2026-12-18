@@ -1,10 +1,12 @@
+import { ToneMappingMode } from "postprocessing";
 import { ACESFilmicToneMapping, type ToneMapping } from "three";
 
 /**
  * The tone mapping operator, ACES filmic (the choice and its reason: docs/ART_DIRECTION.md, Post-processing), and
- * its inverse in JavaScript, mirroring three's tonemapping_pars_fragment chunk (postprocessing's ToneMappingEffect
- * includes the same chunk). The inverse turns the page colour into the scene radiance that displays as exactly
- * that colour, so the horizon behind the text column equals the page.
+ * its inverse in JavaScript, mirroring three's tonemapping_pars_fragment chunk. The HDR chain's ToneMappingEffect
+ * (scene/Post.tsx) includes the same chunk at the renderer's exposure, so the inverse holds wherever the tone mapping
+ * runs. It turns the page colour into the scene radiance that displays as exactly that colour, so the horizon behind
+ * the text column equals the page.
  */
 
 type Vec = readonly [number, number, number];
@@ -73,8 +75,12 @@ export function inverseToneMap(display: Vec, exposure: number): Vec {
   return map(multiply(acesInputInverse, map(fitted, rrtAndOdtFitInverse)), (c) => (c * 0.6) / exposure);
 }
 
-/** The renderer's operator and exposure; scene/Scene.tsx sets them and the horizon's inverse reads the exposure. */
-export const toneMapping: { readonly operator: ToneMapping; readonly exposure: number } = {
+/**
+ * The renderer's operator and exposure, and the same operator as the chain's effect; scene/Scene.tsx sets them and the
+ * horizon's inverse reads the exposure.
+ */
+export const toneMapping: { readonly operator: ToneMapping; readonly chainMode: ToneMappingMode; readonly exposure: number } = {
   operator: ACESFilmicToneMapping,
+  chainMode: ToneMappingMode.ACES_FILMIC,
   exposure: 1,
 };
