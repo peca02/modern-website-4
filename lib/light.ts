@@ -1,6 +1,6 @@
 import { at } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
-import { lens, lensSections } from "@/lib/lighthouse/lantern";
+import { lamp, lantern, lens, lensSections } from "@/lib/lighthouse/lantern";
 import type { Store } from "@/lib/store";
 import { clamp01 } from "@/lib/track";
 
@@ -49,7 +49,31 @@ export function advanceLens(turn: LensTurn, time: number, position: number, woun
   return turn;
 }
 
-/** Plan angles of the three panels' axes with the lens turned by angle (the beams leave along them). */
-export function panelAxes(angle: number): number[] {
-  return panelCentres.map((centre) => centre + angle);
+/** Plan angles of the three panels' axes with the lens turned by angle (the beams leave along them), written into out. */
+export function panelAxes(angle: number, out: number[] = []): number[] {
+  panelCentres.forEach((centre, k) => {
+    out[k] = centre + angle;
+  });
+  out.length = panelCentres.length;
+  return out;
 }
+
+/**
+ * The three beams (docs/ART_DIRECTION.md, Beams), each leaving the lens level along its panel's axis from the focus.
+ * A panel images the flame at infinity, so its beam spreads by the flame seen from the focal length (about 5.6°
+ * across) and starts as wide as the panel's aperture: a cone whose apex lies behind the focus, where the panel's
+ * half-width meets that spread. Its light first meets the haze outside the lantern's glazing (at its corners, so
+ * nowhere inside it) and is drawn out to its reach, where the haze has long put it out.
+ */
+export const beam = {
+  /** Half the angle the beam spreads, radians. */
+  spread: Math.atan(lamp.flame.radius / lens.focalLength),
+  /** Its radius where it leaves the lens: half a panel's width at the focal length, metres. */
+  aperture: lens.focalLength * Math.tan(lens.panelWidth / 2),
+  /** From the focus along its axis: where the haze starts (the glazing's corners) and how far it is drawn, metres. */
+  start: lantern.glazing / Math.cos(Math.PI / lantern.sides),
+  reach: 3000,
+} as const;
+
+/** How far behind the focus the beam's cone has its apex, metres. */
+export const beamApex = beam.aperture / Math.tan(beam.spread);

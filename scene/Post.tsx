@@ -2,12 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, RenderPass, ToneMappingEffect } from "postprocessing";
 import { HalfFloatType, NoBlending, ShaderMaterial, Uniform, Vector2, type Texture, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
+import { beamsGlsl, beamsUniforms } from "@/scene/lantern/beams";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
 // Before any program is built (scene/Readiness.tsx compiles after mount).
@@ -25,6 +26,41 @@ class ExpandEffect extends Effect {
         }
       `,
       { blendFunction: BlendFunction.SRC },
+    );
+  }
+}
+
+/**
+ * The beams' light (scene/lantern/beams.ts) added to the expanded radiance, so bloom sees it: each pixel's ray rebuilt
+ * from the scene's depth through the camera's inverse projection, the part of it inside each beam clipped where it
+ * meets the scene (the sky's depth of 1 leaves it open). Nothing is added while the lamp is dark, so every frame
+ * before it lights is as it was.
+ */
+class BeamsEffect extends Effect {
+  constructor() {
+    super(
+      "BeamsEffect",
+      /* glsl */ `
+        ${beamsGlsl}
+        uniform vec3 uBeamEye;
+        uniform mat4 uBeamCameraWorld;
+        uniform mat4 uBeamProjectionInverse;
+        void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+          outputColor = inputColor;
+          if (uBeamLight.y <= 0.0) return;
+          vec4 view = uBeamProjectionInverse * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+          view.xyz /= view.w;
+          vec3 direction = normalize(mat3(uBeamCameraWorld) * view.xyz);
+          float far = depth >= 1.0 ? 1e9 : length(view.xyz);
+          outputColor.rgb += beamsAlong(uBeamEye, direction, far);
+        }
+      `,
+      {
+        blendFunction: BlendFunction.SRC,
+        attributes: EffectAttribute.DEPTH,
+        // The shared uniforms' values, which scene/lantern/beams.ts updates in place.
+        uniforms: new Map(Object.entries(beamsUniforms).map(([name, uniform]): [string, Uniform] => [name, new Uniform(uniform.value)])),
+      },
     );
   }
 }
@@ -203,7 +239,8 @@ type Chain = { composer: EffectComposer; bloom: TierBloomEffect; grain: GrainEff
  * The HDR chain (docs/ART_DIRECTION.md, Post-processing): where it runs (lib/quality.ts runsChain), the scene renders
  * into a multisampled half-float buffer, where three draws every material without tone mapping and with linear
  * output, compressed so its samples average as the canvas's did (scene/chain.ts). A first effect pass expands it back
- * to radiance into a second buffer without multisampling; the second pass blooms what is brighter than the threshold
+ * to radiance into a second buffer without multisampling and adds the beams' light, clipped by the scene's depth
+ * (scene/lantern/beams.ts); the second pass blooms what is brighter than the threshold
  * (its own passes read that radiance), grains, vignettes and ends in the tone mapping, the renderer's operator at its
  * exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their uniforms, so a lowered
  * tier changes no program. Elsewhere the renderer draws to the canvas and tone-maps in every material. The chain is
@@ -237,7 +274,8 @@ export function Post({ chain }: { chain: boolean }) {
     // the stencil), so the pass's own clear would only repeat it.
     render.clear = false;
     composer.addPass(render);
-    composer.addPass(new EffectPass(camera, new ExpandEffect()));
+    // The beams read the scene's depth, so the composer keeps a depth texture blitted from the buffer after the scene.
+    composer.addPass(new EffectPass(camera, new ExpandEffect(), new BeamsEffect()));
     const bloom = new TierBloomEffect();
     const grain = new GrainEffect();
     const vignette = new VignetteEffect();

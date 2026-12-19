@@ -25,7 +25,8 @@ import { inverseToneMap, toneMapping } from "@/scene/sky/toneMapping";
  */
 
 const [lampRed, lampGreen, lampBlue] = hexToRgb(palette.lamp);
-const lampColour = [srgbToLinear(lampRed), srgbToLinear(lampGreen), srgbToLinear(lampBlue)] as const;
+/** The lamp colour, linear: the flame's, its light's and the beams' (scene/lantern/beams.ts). */
+export const lampColour = [srgbToLinear(lampRed), srgbToLinear(lampGreen), srgbToLinear(lampBlue)] as const;
 
 /**
  * The flame's radiance at its core: the lamp colour through the inverse of the tone mapping, raised by what the
