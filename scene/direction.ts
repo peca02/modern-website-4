@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climbStills, layout, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -1110,6 +1110,20 @@ const dryingRate: readonly Key[] = [
 /** How far back the wet line looks, in story units, sampled in this many steps. */
 const dryingWindow = 2.5;
 const dryingSteps = 96;
+
+/**
+ * The bloom's threshold in radiance (scene/Post.tsx), measured in the chain's expanded buffer: by day the fog is under
+ * 0.8 and the sunlit stone about 2, the sun and its glitter on the sea from about 4 to several hundred; by night the
+ * moonlit foam is under 0.45, the dome's moon highlight about 0.65 and the lit lens's core about 1.1 (it displays as
+ * lamp). So by day only the sun and its glints bloom and by night only the light, the beams and the flash; as the page
+ * turns to night it falls geometrically, while nothing in the frame comes near either (the sunset and the dusk under
+ * 0.3).
+ */
+export const bloomLevels = { day: 4, night: 0.8 } as const;
+
+export function bloomThreshold(position: number): number {
+  return bloomLevels.day * Math.pow(bloomLevels.night / bloomLevels.day, nightMix(timeOfDay(position)));
+}
 
 /**
  * Height (metres above datum) below which the rock is still wet from the tide at this story position, counting only
