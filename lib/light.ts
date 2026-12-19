@@ -1,6 +1,8 @@
 import { at } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { lamp, lantern, lens, lensSections } from "@/lib/lighthouse/lantern";
+import { highWater } from "@/lib/lighthouse/tide";
+import { focalPlane } from "@/lib/lighthouse/tower";
 import type { Store } from "@/lib/store";
 import { clamp01 } from "@/lib/track";
 
@@ -48,6 +50,56 @@ export function advanceLens(turn: LensTurn, time: number, position: number, woun
   turn.angle = angle - fullTurn * Math.floor(angle / fullTurn);
   return turn;
 }
+
+/** An angle wrapped into (−π, π]. */
+function wrapHalfTurn(angle: number): number {
+  return angle - fullTurn * Math.ceil((angle - Math.PI) / fullTurn);
+}
+
+/**
+ * Turns the lens at once so that, of its panels, the one whose axis lies nearest to `bearing` (a plan angle) points
+ * along it: at the climax (docs/ART_DIRECTION.md, Signature moments 5), under the flash's instant attack, toward the
+ * camera, so the flash is that panel's beam crossing it and the rhythm runs on from there. The turn is at most 30°
+ * while the camera stands in front of the panels and up to 120° while their back faces it, hidden by the white.
+ */
+export function facePanel(turn: LensTurn, bearing: number): LensTurn {
+  let nearest = Number.POSITIVE_INFINITY;
+  let angle = turn.angle;
+  for (const centre of panelCentres) {
+    const delta = wrapHalfTurn(bearing - (centre + turn.angle));
+    if (Math.abs(delta) < nearest) {
+      nearest = Math.abs(delta);
+      angle = turn.angle + delta;
+    }
+  }
+  turn.angle = angle - fullTurn * Math.floor(angle / fullTurn);
+  return turn;
+}
+
+/**
+ * How far the light has come, as a chart would write it (docs/ART_DIRECTION.md, Visual signature): unlit; a fixed light
+ * once the lamp burns (a third of the winding, lib/build.ts clockworkStages); flashing once the lens turns (two
+ * thirds); and its full characteristic once the winding is full and the rhythm locks (the climax).
+ */
+export type LightStage = "unlit" | "fixed" | "flashing" | "full";
+
+export function lightStage(wound: number): LightStage {
+  if (wound >= 100) return "full";
+  if (wound >= clockworkStages.lens) return "flashing";
+  if (wound >= clockworkStages.lamp) return "fixed";
+  return "unlit";
+}
+
+/**
+ * The light's characteristic from the model, Fl(3) W 15s 42m 24M: three flashes a group (the panels), the period (a
+ * turn), the elevation of the focal plane above high water in metres and the nominal range in nautical miles.
+ */
+export const notation = {
+  group: lens.panels,
+  period: lens.turn,
+  elevation: focalPlane - highWater,
+  range: lens.nominalRange,
+} as const;
 
 /** Plan angles of the three panels' axes with the lens turned by angle (the beams leave along them), written into out. */
 export function panelAxes(angle: number, out: number[] = []): number[] {

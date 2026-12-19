@@ -9,6 +9,7 @@ import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
 import { beamsGlsl, beamsUniforms } from "@/scene/lantern/beams";
+import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
 // Before any program is built (scene/Readiness.tsx compiles after mount).
@@ -60,6 +61,31 @@ class BeamsEffect extends Effect {
         attributes: EffectAttribute.DEPTH,
         // The shared uniforms' values, which scene/lantern/beams.ts updates in place.
         uniforms: new Map(Object.entries(beamsUniforms).map(([name, uniform]): [string, Uniform] => [name, new Uniform(uniform.value)])),
+      },
+    );
+  }
+}
+
+/**
+ * The climax's flash (scene/lantern/flash.ts) added to the expanded radiance after the beams, so bloom sees it. Nothing
+ * is added while it is dark, so every other frame is as it was.
+ */
+class FlashEffect extends Effect {
+  constructor() {
+    super(
+      "FlashEffect",
+      /* glsl */ `
+        ${flashGlsl}
+        void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+          outputColor = inputColor;
+          if (uFlash.w <= 0.0) return;
+          outputColor.rgb += flashAt(uv);
+        }
+      `,
+      {
+        blendFunction: BlendFunction.SRC,
+        // The shared uniforms' values, which scene/lantern/flash.ts updates in place.
+        uniforms: new Map(Object.entries(flashUniforms).map(([name, uniform]): [string, Uniform] => [name, new Uniform(uniform.value)])),
       },
     );
   }
@@ -240,7 +266,7 @@ type Chain = { composer: EffectComposer; bloom: TierBloomEffect; grain: GrainEff
  * into a multisampled half-float buffer, where three draws every material without tone mapping and with linear
  * output, compressed so its samples average as the canvas's did (scene/chain.ts). A first effect pass expands it back
  * to radiance into a second buffer without multisampling and adds the beams' light, clipped by the scene's depth
- * (scene/lantern/beams.ts); the second pass blooms what is brighter than the threshold
+ * (scene/lantern/beams.ts), and the climax's flash (scene/lantern/flash.ts); the second pass blooms what is brighter than the threshold
  * (its own passes read that radiance), grains, vignettes and ends in the tone mapping, the renderer's operator at its
  * exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their uniforms, so a lowered
  * tier changes no program. Elsewhere the renderer draws to the canvas and tone-maps in every material. The chain is
@@ -275,7 +301,7 @@ export function Post({ chain }: { chain: boolean }) {
     render.clear = false;
     composer.addPass(render);
     // The beams read the scene's depth, so the composer keeps a depth texture blitted from the buffer after the scene.
-    composer.addPass(new EffectPass(camera, new ExpandEffect(), new BeamsEffect()));
+    composer.addPass(new EffectPass(camera, new ExpandEffect(), new BeamsEffect(), new FlashEffect()));
     const bloom = new TierBloomEffect();
     const grain = new GrainEffect();
     const vignette = new VignetteEffect();

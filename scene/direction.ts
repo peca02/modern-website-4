@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -1257,6 +1257,16 @@ export function lampDying(seconds: number): number {
   if (seconds >= lampFlame.dieSeconds) return 0;
   const end = Math.exp(-lampFlame.dieSeconds / lampFlame.dieDecay);
   return (Math.exp(-Math.max(0, seconds) / lampFlame.dieDecay) - end) / (1 - end);
+}
+
+/**
+ * The climax's flash (docs/ART_DIRECTION.md, Signature moments 5) on the scene clock, seconds from the moment the
+ * winding is full: whole at once, then dying away on the flash curve (lib/gsap.ts, given as `ease`, 0 to 1 over its
+ * progress) over climax.decay seconds (lib/beats.ts, which First light's title shares); 0 before and after.
+ */
+export function flashLevel(seconds: number, ease: (progress: number) => number): number {
+  if (!(seconds >= 0) || seconds >= climax.decay) return 0;
+  return 1 - ease(seconds / climax.decay);
 }
 
 /**

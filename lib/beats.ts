@@ -306,6 +306,13 @@ export const build: {
 };
 
 /** Story positions of the moments both layers act on. */
+/**
+ * The climax (docs/ART_DIRECTION.md, Signature moments 5), shared by the scene's flash (scene/direction.ts flashLevel)
+ * and First light's title (components/FirstLightTitle.tsx): the flash dies away on the flash curve over `decay`
+ * seconds from the moment the winding is full, and the title reaches full weight over the same.
+ */
+export const climax = { decay: 4 } as const;
+
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
   stoneAutoStart: at("courses", 0.6),

@@ -1,4 +1,4 @@
-import { build, thresholds } from "@/lib/beats";
+import { at, build, thresholds } from "@/lib/beats";
 import { beamCount, storeys, treads } from "@/lib/lighthouse/interior";
 import { lanternParts, lensRingOrder, lensRings } from "@/lib/lighthouse/lantern";
 import { boards, items } from "@/lib/lighthouse/rooms";
@@ -91,6 +91,16 @@ export function crankWound(position: number, visitor: number, still: boolean): n
   const share = (position - thresholds.crankAutoStart) / (thresholds.crankAutoWound - thresholds.crankAutoStart);
   const keeper = still ? (share >= 1 ? 100 : 0) : 100 * clamp01(share);
   return Math.max(100 * clamp01(visitor / 100), keeper);
+}
+
+const firstLight = at("first-light", 0);
+
+/**
+ * How far the clockwork is wound at this story position, as the scene shows it and the DOM reads it: run down above
+ * First light, where the tower is dark (scrolling back there resets the crank), else crankWound.
+ */
+export function clockworkAt(position: number, visitor: number, still: boolean): number {
+  return position < firstLight ? 0 : crankWound(position, visitor, still);
 }
 
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */

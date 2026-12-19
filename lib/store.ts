@@ -98,8 +98,12 @@ export type Store = {
    * catching or dying (NaN before the first frame, which takes the end state at once); and its level then.
    */
   lamp: { level: number; lit: boolean; since: number; from: number };
-  /** Climax flash intensity, 0 to 1. */
-  flash: number;
+  /**
+   * The climax's flash on the scene clock (scene/lantern/flash.ts advanceFlash, called by the Director every frame): its
+   * level, 0 to 1; whether the winding was full at the last frame (null before the first, which shows no flash); and
+   * the clock time the winding reached full in view (NaN when it has not, or reached it unseen).
+   */
+  flash: { level: number; full: boolean | null; since: number };
   sound: {
     enabled: boolean;
   };
@@ -126,7 +130,7 @@ export const store: Store = {
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
   lens: { angle: 0, time: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
-  flash: 0,
+  flash: { level: 0, full: null, since: Number.NaN },
   sound: { enabled: false },
   motion: "full",
   clock: { time: 0, frozen: false },

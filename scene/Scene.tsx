@@ -18,6 +18,7 @@ import { Dust } from "@/scene/tower/Dust";
 import { Floors } from "@/scene/tower/Floors";
 import { Furniture } from "@/scene/tower/Furniture";
 import { Beams } from "@/scene/lantern/Beams";
+import { Flash } from "@/scene/lantern/Flash";
 import { Lantern } from "@/scene/lantern/Lantern";
 import { Lamp } from "@/scene/lantern/Lamp";
 import { Lens } from "@/scene/lantern/Lens";
@@ -113,6 +114,7 @@ export function Scene() {
       <Lens />
       <Lamp />
       <Beams chain={chain} />
+      <Flash chain={chain} />
       <Weight />
       <Crane />
       <Dust />

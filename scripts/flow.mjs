@@ -18,6 +18,11 @@
 //   the dial winds a quarter a turn and counter-clockwise lets it back; a touch drag round it winds without scrolling
 //   the page; scrolling back above First light resets it; at full it stays full and is disabled; with reduced motion
 //   its drawing changes without travel and the keeper's winding jumps from run down to full.
+//   light: the climax and the light label in First light, without the scene: the label builds up with the keeper's
+//   winding ("Unlit 39.5m", "F W 42m" from a third, "Fl W 42m" from two thirds, the full notation at full) and with
+//   the crank's keys back and forth before full; End winds it full and the title goes from light to bold over the
+//   flash's decay while the label shows the full notation; the keeper's full does the same; scrolling back above First
+//   light resets both; with reduced motion the title changes at once.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
@@ -453,6 +458,165 @@ async function crankChecks(browser) {
   }
 }
 
+// Mirrors lib/content.ts lightLabel with the model's figures (lib/light.ts notation) and app/globals.css's weights.
+const unlitDeck = "Unlit 39.5m";
+const fixedLight = "F W 42m";
+const flashingLight = "Fl W 42m";
+const fullNotation = "Fl(3) W 15s 42m 24M";
+const lightWeight = 300;
+const boldWeight = 700;
+
+/** Waits until the light label's fade has finished, then reads it and First light's title as the visitor sees them. */
+async function lightState(page) {
+  await page
+    .waitForFunction(
+      () => {
+        const style = getComputedStyle(document.querySelector("[data-light-label]"));
+        return (style.visibility === "visible" && style.opacity === "1") || (style.visibility === "hidden" && style.opacity === "0");
+      },
+      undefined,
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  return page.evaluate(() => {
+    const label = document.querySelector("[data-light-label]");
+    return {
+      story: Number(document.documentElement.dataset.story),
+      label: label.textContent,
+      labelShown: getComputedStyle(label).visibility === "visible",
+      weight: Number(getComputedStyle(document.getElementById("first-light-title")).fontWeight),
+    };
+  });
+}
+
+/** Waits until First light's title has the weight, or 10 s have passed. */
+async function waitForWeight(page, weight) {
+  await page
+    .waitForFunction((goal) => Number(getComputedStyle(document.getElementById("first-light-title")).fontWeight) === goal, weight, {
+      polling: 50,
+      timeout: 10_000,
+    })
+    .catch(() => undefined);
+}
+
+/** Waits until the light label reads the text, or 10 s have passed (its text changes on the next ticker frame). */
+async function waitForLabel(page, text) {
+  await page
+    .waitForFunction((goal) => document.querySelector("[data-light-label]").textContent === goal, text, { polling: 50, timeout: 10_000 })
+    .catch(() => undefined);
+}
+
+/** First light's title weight on each of the next `frames` animation frames. */
+async function weightsOver(page, frames) {
+  return page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        const title = document.getElementById("first-light-title");
+        const weights = [];
+        const step = () => {
+          weights.push(Number(getComputedStyle(title).fontWeight));
+          if (weights.length >= count) resolve(weights);
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    frames,
+  );
+}
+
+async function lightChecks(browser) {
+  const { context, page } = await open(browser);
+  const field = page.locator('[data-crank-control] input[type="range"]');
+
+  // The keeper's winding: unlit below a third, fixed from a third, flashing from two thirds, the full notation at full.
+  const stages = [];
+  for (const position of [8.4, 8.54, 8.68, 8.75]) {
+    await scrollToStory(page, position);
+    if (position === 8.75) await waitForWeight(page, boldWeight);
+    stages.push(await lightState(page));
+  }
+  check(
+    "light label builds up with the keeper's winding",
+    stages.every((state) => state.labelShown) &&
+      stages.map((state) => state.label).join(" | ") === [unlitDeck, fixedLight, flashingLight, fullNotation].join(" | ") &&
+      stages.slice(0, 3).every((state) => state.weight === lightWeight) &&
+      stages[3].weight === boldWeight,
+    JSON.stringify(stages),
+  );
+
+  // Back above First light: the crank resets, and with it the title and the label.
+  await scrollToStory(page, 7.9);
+  await waitForWeight(page, lightWeight);
+  const above = await lightState(page);
+  await scrollToStory(page, 8.2);
+  const again = await lightState(page);
+  check(
+    "climax resets when scrolled back above First light",
+    above.weight === lightWeight && again.weight === lightWeight && again.labelShown && again.label === unlitDeck,
+    `above ${JSON.stringify(above)}, again ${JSON.stringify(again)}`,
+  );
+
+  // The crank's keys, back and forth before full.
+  await field.focus();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("PageUp");
+  await waitForCrank(page, 40);
+  await waitForLabel(page, fixedLight);
+  const fixed = await lightState(page);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("PageUp");
+  await waitForCrank(page, 70);
+  await waitForLabel(page, flashingLight);
+  const flashing = await lightState(page);
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("PageDown");
+  await waitForCrank(page, 30);
+  await waitForLabel(page, unlitDeck);
+  const back = await lightState(page);
+  check(
+    "light label follows the crank back and forth before full",
+    fixed.label === fixedLight && flashing.label === flashingLight && back.label === unlitDeck && [fixed, flashing, back].every((state) => state.labelShown && state.weight === lightWeight),
+    `${JSON.stringify(fixed)}, ${JSON.stringify(flashing)}, ${JSON.stringify(back)}`,
+  );
+
+  // End: the climax. The title goes bold over the flash's decay, not at once, and the label shows the full notation.
+  await page.keyboard.press("End");
+  const during = await weightsOver(page, 30);
+  await waitForWeight(page, boldWeight);
+  await waitForLabel(page, fullNotation);
+  const full = await lightState(page);
+  const between = during.filter((weight) => weight > lightWeight && weight < boldWeight);
+  check(
+    "End plays the climax: the title goes bold over the flash's decay and the label shows the full notation",
+    between.length > 0 && full.weight === boldWeight && full.label === fullNotation && full.labelShown,
+    `weights on the way ${between.length} of ${during.length} (${during.slice(0, 8).map((weight) => weight.toFixed(0)).join(", ")}…), ${JSON.stringify(full)}`,
+  );
+  await context.close();
+
+  // Reduced motion: the title changes at once, by the visitor's End and by the keeper's full. In flow the label gives
+  // way to the text at 8.2, so it is read at the keeper's full.
+  {
+    const { context: stillContext, page: stillPage } = await open(browser, { reducedMotion: "reduce" });
+    await scrollToStory(stillPage, 8.2);
+    const before = await lightState(stillPage);
+    await stillPage.locator('[data-crank-control] input[type="range"]').focus();
+    await stillPage.keyboard.press("End");
+    const jumped = await weightsOver(stillPage, 3);
+    await scrollToStory(stillPage, 7.9);
+    const reset = await weightsOver(stillPage, 3);
+    await scrollToStory(stillPage, 8.76);
+    const keeper = await weightsOver(stillPage, 3);
+    const keeperState = await lightState(stillPage);
+    check(
+      "climax with reduced motion changes the title at once",
+      before.weight === lightWeight &&
+        jumped[2] === boldWeight &&
+        reset.at(-1) === lightWeight &&
+        keeper.every((weight) => weight === boldWeight) &&
+        keeperState.label === fullNotation,
+      `before ${JSON.stringify(before)}, End ${jumped.join(", ")}, reset ${reset.join(", ")}, keeper ${keeper.join(", ")} ${JSON.stringify(keeperState)}`,
+    );
+    await stillContext.close();
+  }
+}
+
 /** The readings as the DOM shows them, and the light label's text and state once its fade has finished. */
 async function readingsState(page) {
   await page
@@ -531,7 +695,7 @@ async function readingsChecks(browser) {
   await context.close();
 }
 
-const suites = { stone: stoneChecks, crank: crankChecks, readings: readingsChecks };
+const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

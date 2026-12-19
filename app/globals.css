@@ -16,13 +16,6 @@
   --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
   --default-font-family: var(--font-serif);
 
-  --font-weight-*: initial;
-  --font-weight-light: 300;
-  --font-weight-title: 340;
-  --font-weight-regular: 400;
-  --font-weight-medium: 500;
-  --font-weight-bold: 700;
-
   --text-*: initial;
   --text-display: clamp(2.75rem, 2.08rem + 2.85vw, 5.5rem);
   --text-display--line-height: 1.1;
@@ -47,6 +40,16 @@
 
   --spacing-margin: clamp(1.25rem, 0.5rem + 3.2vw, 4rem);
   --spacing-gutter: clamp(1rem, 0.75rem + 1vw, 2rem);
+}
+
+/* Font weights. Static, so every weight is emitted: components/FirstLightTitle.tsx reads light and bold at runtime. */
+@theme static {
+  --font-weight-*: initial;
+  --font-weight-light: 300;
+  --font-weight-title: 340;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
 }
 
 /* Motion language. Static, so every variable is emitted: lib/gsap.ts reads them at runtime, and curves and durations live only here. */

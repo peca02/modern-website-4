@@ -462,6 +462,12 @@ export const lens = {
   panelWidth: 60 * degrees,
   /** Seconds a turn takes once lit (phase 6): the panels' beams pass 2.5 s apart, then 10 s dark. */
   turn: 15,
+  /**
+   * The light's nominal range in nautical miles, the notation's 24M: how far its flashes carry by night in air of 10
+   * nautical miles' meteorological visibility, set by the lamp's intensity through the panels. It is not the
+   * geographic range (lib/lighthouse/tower.ts geographicRange), which the earth's curve sets and the readings give.
+   */
+  nominalRange: 24,
   /** Elevations from the focus that the glass reaches, and the belt's half-angle round each panel's axis. */
   top: 62 * degrees,
   bottom: -50 * degrees,

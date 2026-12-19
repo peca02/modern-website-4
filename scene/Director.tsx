@@ -5,8 +5,9 @@ import { useFrame } from "@react-three/fiber";
 import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type DirectionalLight } from "three";
 import { chapterIds, chapterPlacement } from "@/lib/beats";
 import { closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
-import { advanceLens } from "@/lib/light";
-import { weightAt } from "@/lib/lighthouse/lantern";
+import { gsap, motion } from "@/lib/gsap";
+import { advanceLens, facePanel } from "@/lib/light";
+import { lamp as lanternLamp, weightAt } from "@/lib/lighthouse/lantern";
 import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
@@ -15,6 +16,7 @@ import { smoothstep } from "@/lib/track";
 import { clockworkWound } from "@/scene/clockwork";
 import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
+import { advanceFlash } from "@/scene/lantern/flash";
 import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
@@ -53,8 +55,9 @@ function glowFreeAt(row: number, height: number): number {
  * and the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the one
  * light, the sun's and from the climb's end the moon's, with its shadow for the tier (scene/sunShadow.ts). Publishes the
  * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
- * lamp with the camera through the climb, and on the scene clock lights the lamp's flame (scene/lantern/lampLight.ts)
- * and turns the lens (lib/light.ts).
+ * lamp with the camera through the climb, and on the scene clock lights the lamp's flame (scene/lantern/lampLight.ts),
+ * turns the lens (lib/light.ts) and, the moment the winding is full, plays the climax's flash (scene/lantern/flash.ts)
+ * with the panel nearest to facing the camera turned to face it.
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -67,6 +70,7 @@ export function Director() {
   const readings = useRef(createReadings());
   const shadowState = useRef(createShadowState(tiers[store.tier]));
   const handLamp = useRef(createHandLamp());
+  const flashEase = useRef<((progress: number) => number) | null>(null);
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
@@ -77,6 +81,12 @@ export function Director() {
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
     const current = poseAt(store.story.position, width / height, pose.current, wound);
+
+    flashEase.current ??= gsap.parseEase(motion().ease.flash);
+    const instant = store.clock.frozen || store.motion === "still";
+    if (advanceFlash(store.flash, store.clock.time, wound >= 100, instant, flashEase.current)) {
+      facePanel(store.lens, Math.atan2(current.eye.z - lanternLamp.focus[2], current.eye.x - lanternLamp.focus[0]));
+    }
 
     const camera = state.camera;
     camera.position.set(current.eye.x, current.eye.y, current.eye.z);

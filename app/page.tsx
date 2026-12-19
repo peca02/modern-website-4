@@ -2,6 +2,7 @@ import { AnchorLabels } from "@/components/AnchorLabels";
 import { Blocks } from "@/components/Blocks";
 import { Chapter } from "@/components/Chapter";
 import { CrankControl } from "@/components/CrankControl";
+import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Hero } from "@/components/Hero";
 import { LightLabel } from "@/components/LightLabel";
 import { Readings } from "@/components/Readings";
@@ -26,9 +27,13 @@ export default function Home() {
           </Chapter>
           {chapterIds.slice(1).map((id) => (
             <Chapter key={id} id={id}>
-              <h2 id={`${id}-title`} className="type-display">
-                {chapters[id].title}
-              </h2>
+              {id === "first-light" ? (
+                <FirstLightTitle id={`${id}-title`}>{chapters[id].title}</FirstLightTitle>
+              ) : (
+                <h2 id={`${id}-title`} className="type-display">
+                  {chapters[id].title}
+                </h2>
+              )}
               <Blocks blocks={chapters[id].blocks} />
               {id === "courses" && (
                 <>

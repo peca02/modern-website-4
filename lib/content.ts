@@ -54,9 +54,17 @@ export const readings = {
   range: { term: "Geographic range", value: (miles: number) => `${miles.toFixed(1)} nautical miles` },
 } as const;
 
-/** The light label (components/LightLabel.tsx) while unlit: the top's height above high water, set like the notation's 42m. */
+/**
+ * The light label (components/LightLabel.tsx), built up as a chart writes a light (lib/light.ts lightStage): while
+ * unlit the top's height above high water, set like the notation's 42m; then a fixed white light at its elevation;
+ * then flashing; then the full characteristic (lib/light.ts notation), whose range is the nominal range.
+ */
 export const lightLabel = {
   unlit: (metres: number) => `Unlit ${metres.toFixed(1)}m`,
+  fixed: (elevation: number) => `F W ${Math.round(elevation)}m`,
+  flashing: (elevation: number) => `Fl W ${Math.round(elevation)}m`,
+  full: ({ group, period, elevation, range }: { group: number; period: number; elevation: number; range: number }) =>
+    `Fl(${group}) W ${period}s ${Math.round(elevation)}m ${range}M`,
 } as const;
 
 /** Labels that point at the build (lib/beats.ts anchorSpans), with numbers from the model. Temporary wording until phase 8. */

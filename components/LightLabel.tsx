@@ -3,9 +3,10 @@
 import { useRef } from "react";
 import { FlareMark } from "@/components/FlareMark";
 import { keyState } from "@/lib/beats";
-import { closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
+import { clockworkAt, closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
 import { lightLabel } from "@/lib/content";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { lightStage, notation } from "@/lib/light";
 import { store } from "@/lib/store";
 import { clearOfText, columnBoxes, textColumns } from "@/lib/textColumns";
 
@@ -13,11 +14,29 @@ const coursesKey = keyState.courses;
 if (coursesKey === undefined) throw new Error("Courses has no key state");
 const atKeyState = lightLabel.unlit(readingsAt(coursesKey, 1, createReadings()).aboveHighWater);
 
+/** The label's reading at a winding (lib/light.ts lightStage), with the top's height above high water while unlit. */
+function readingAt(wound: number, aboveHighWater: number): string {
+  switch (lightStage(wound)) {
+    case "unlit":
+      return lightLabel.unlit(aboveHighWater);
+    case "fixed":
+      return lightLabel.fixed(notation.elevation);
+    case "flashing":
+      return lightLabel.flashing(notation.elevation);
+    case "full":
+      return lightLabel.full(notation);
+  }
+}
+
 /**
  * The light label (docs/ART_DIRECTION.md, Visual signature): fixed bottom left like a chart label, the flare mark and
  * the light's reading. It appears when the top of the work clears high water and reads "Unlit" with the top's height
- * above high water, set like the notation's height; scrolling back below that hides it again. It also gives way while
- * a chapter's text passes over its place. Hidden from assistive technology: the readings in Courses give the same height.
+ * above high water, set like the notation's height; scrolling back below that hides it again. In First light it builds
+ * up as the light does, from the winding the DOM computes (lib/build.ts clockworkAt), so it follows the crank and the
+ * keeper back and forth until the winding is full and stays with the crank's latch: "F W 42m" once the lamp burns,
+ * "Fl W 42m" once the lens turns, the full notation at the climax. It also gives way while a chapter's text passes over
+ * its place. Hidden from assistive technology: the readings in Courses give the same height, and First light's text
+ * the light's rhythm.
  */
 export function LightLabel() {
   const root = useRef<HTMLDivElement>(null);
@@ -34,11 +53,12 @@ export function LightLabel() {
 
     const tick = () => {
       const position = store.story.position;
-      const closing = closingShown(closingProgress(position, store.interaction.stone), store.motion === "still");
+      const still = store.motion === "still";
+      const closing = closingShown(closingProgress(position, store.interaction.stone), still);
       const { aboveHighWater } = readingsAt(position, closing, model);
       const visible = aboveHighWater > 0 && clearOfText(element.getBoundingClientRect(), columnBoxes(columns));
       if (visible) {
-        const text = lightLabel.unlit(aboveHighWater);
+        const text = readingAt(clockworkAt(position, store.interaction.crank, still), aboveHighWater);
         if (text !== shown.text) {
           readingElement.textContent = text;
           shown.text = text;
