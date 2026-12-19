@@ -90,6 +90,12 @@ const firstLightWound = firstLightScreens.rise + firstLightScreens.visitor + fir
 /** The tower closes over this span, after Rooms' pull-back and before its text leaves (scene/direction.ts). */
 export const towerClosing = [roomsAt(1), at("rooms", (roomsScreens.furnished + roomsScreens.closing) / lengthOf.longClosing)] as const;
 
+/**
+ * After First light's climax the tower closes again the same way, over the chapter's last screen height, while its text
+ * leaves and the camera still holds the whole tower (scene/direction.ts).
+ */
+export const towerSweep = [firstLightAt(lengthOf.firstLight - 1), at("first-light", 1)] as const;
+
 export function chapterIndexAt(position: number): number {
   return Math.min(Math.max(Math.floor(position), 0), chapterCount - 1);
 }

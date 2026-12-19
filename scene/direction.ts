@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing, towerSweep } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -1148,7 +1148,7 @@ export function wetLine(position: number, since = -Infinity): number {
  * the axis toward the camera's side, in metres: from beyond the reef (sectionAway: the reef's rock above −5 m reaches
  * at most 28.2 m from the axis along the section's normal) to 0. Once the tower has closed (sectionClosed) the plane
  * stands beyond the reef again, so nothing depends on the dissolve while the tower is whole; it is back at the axis from
- * sectionReopen on.
+ * sectionReopen on, and beyond the reef again once First light's closing is whole (towerSweep).
  */
 export const sectionOpen = at("foundation", 0.22);
 const sectionAway = 34;
@@ -1158,6 +1158,7 @@ const sectionOffsetKeys: readonly Key[] = [
 ];
 
 export function sectionOffset(position: number): number {
+  if (position >= towerSweep[1]) return sectionAway;
   if (position >= sectionReopen) return 0;
   return position >= towerClosing[1] ? sectionAway : sample(sectionOffsetKeys, position);
 }
@@ -1167,10 +1168,12 @@ export function sectionOffset(position: number): number {
  * (its masonry, iron, floors and furniture, the reef and the sea's hold over it) shown by the section's dissolve
  * (scene/section.ts), rising evenly (flat) over lib/beats.ts towerClosing while the camera holds Rooms' pull-back, so
  * scrolling back fades the half out again. It stays 1 through the climb and is 0 again from sectionReopen on, set at once
- * while nothing in view depends on it.
+ * while nothing in view depends on it. After First light's climax the tower closes again in view by the same dissolve,
+ * evenly over lib/beats.ts towerSweep (the chapter's last screen height, the text leaving and the camera holding the
+ * whole tower), so Landfall and Holdfast show the whole, lit tower and scrolling back opens the section again.
  */
 export function sectionClosed(position: number): number {
-  if (position >= sectionReopen) return 0;
+  if (position >= sectionReopen) return clamp01((position - towerSweep[0]) / (towerSweep[1] - towerSweep[0]));
   return clamp01((position - towerClosing[0]) / (towerClosing[1] - towerClosing[0]));
 }
 
