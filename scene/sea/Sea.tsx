@@ -13,6 +13,7 @@ import { store } from "@/lib/store";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /** The grid follows the camera in steps of this many metres, so it does not swim under it. */
 const gridStep = 2;
@@ -63,6 +64,7 @@ class SeaMaterial extends ShaderMaterial {
         uniform float uTime;
         uniform vec3 uSection;
         ${sectionClosedGlsl}
+        ${screenDoorGlsl}
 
         // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
@@ -120,7 +122,10 @@ class SeaMaterial extends ShaderMaterial {
           // side would take the reef's foam from a centre just behind the plane. As the tower closes at the end of Rooms
           // the hold returns over the cut-away reef with it.
           float depth = 50.0;
-          float held = mix(smoothstep(uSection.z, uSection.z - 1.5, dot(vWorld.xz, uSection.xy)), 1.0, uSectionClosed);
+          // While the tower closes the sea holds the cut-away reef by the section's own dissolve, in the pixels where
+          // the reef shows, so its shallow tint and foam return with the rock instead of only at the end.
+          float held = smoothstep(uSection.z, uSection.z - 1.5, dot(vWorld.xz, uSection.xy));
+          if (!screenDoorHidden(uSectionClosed)) held = 1.0;
           if (dot(vWorld.xz, vWorld.xz) < 6400.0 && held > 0.0) depth = mix(50.0, vWorld.y - reefHeight(vWorld.xz), held);
           float shallow = exp(-max(depth, 0.0) / 1.6);
           vec3 body = ambient * mix(vec3(0.010, 0.024, 0.028), vec3(0.055, 0.085, 0.075), shallow);
