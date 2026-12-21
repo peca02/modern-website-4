@@ -12,6 +12,7 @@ import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { lerp } from "@/lib/track";
+import { drawAfterTower } from "@/scene/drawOrder";
 import { bedCut, bedCutEnd } from "@/scene/direction";
 import { bedRock, createBedFloor, createBedWall } from "@/scene/reef/bedMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
@@ -131,10 +132,10 @@ export function Bed() {
 
   return (
     <>
-      <mesh ref={floorMesh} geometry={floor} receiveShadow>
+      <mesh ref={floorMesh} geometry={floor} renderOrder={drawAfterTower("reef")} receiveShadow>
         <bedMaterial />
       </mesh>
-      <mesh ref={wallMesh} geometry={wall} receiveShadow>
+      <mesh ref={wallMesh} geometry={wall} renderOrder={drawAfterTower("reef")} receiveShadow>
         <bedMaterial />
       </mesh>
     </>

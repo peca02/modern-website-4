@@ -10,6 +10,7 @@ import { reefGlsl } from "@/lib/lighthouse/reef";
 import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
+import { drawAfterTower } from "@/scene/drawOrder";
 import { bedState } from "@/scene/reef/Bed";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
 import { sectionUniforms } from "@/scene/section";
@@ -177,7 +178,7 @@ export function Cap() {
   });
 
   return (
-    <mesh geometry={geometry} frustumCulled={false} receiveShadow>
+    <mesh geometry={geometry} renderOrder={drawAfterTower("reef")} frustumCulled={false} receiveShadow>
       <capMaterial />
     </mesh>
   );

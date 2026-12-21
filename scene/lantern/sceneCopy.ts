@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   Frustum,
-  HalfFloatType,
   LinearFilter,
   Matrix4,
   Sphere,
@@ -75,12 +74,13 @@ function copyBuffer(renderer: WebGLRenderer, buffer: WebGLRenderTarget): WebGLRe
   if (!copy || copy.width !== width || copy.height !== height) {
     copy?.dispose();
     copy = new WebGLRenderTarget(width, height, {
-      type: HalfFloatType,
+      type: buffer.texture.type,
       depthBuffer: false,
       minFilter: LinearFilter,
       magFilter: LinearFilter,
       generateMipmaps: false,
     });
+    copy.texture.colorSpace = buffer.texture.colorSpace;
   }
   const drawn: unknown = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
   renderer.setRenderTarget(copy);

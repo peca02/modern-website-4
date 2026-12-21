@@ -46,7 +46,7 @@ function hasWebGL2(): boolean {
 export function Scene() {
   const [supported] = useState(hasWebGL2);
   const [tier, setTier] = useState<TierName>(store.tier);
-  const [chain] = useState(() => runsChain(store.tier));
+  const [chain] = useState(() => runsChain(store.tier) && store.perf.chain);
 
   useEffect(() => {
     if (!supported) markSceneFailed();
@@ -65,7 +65,7 @@ export function Scene() {
 
   return (
     <Canvas
-      dpr={[1, tiers[tier].maxDpr]}
+      dpr={[1, Math.min(tiers[tier].maxDpr, store.perf.dpr)]}
       gl={{
         // With the chain the scene antialiases in its buffer (scene/Post.tsx), and the canvas only takes its output.
         antialias: !chain,

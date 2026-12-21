@@ -3,6 +3,7 @@
 import { extend, type ThreeElement } from "@react-three/fiber";
 import { BackSide, ShaderMaterial } from "three";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
+import { drawAfterTower } from "@/scene/drawOrder";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { starsGlsl } from "@/scene/sky/stars";
 
@@ -14,7 +15,8 @@ const skyOctaves = 5;
  * night with the moon's disc and halo (scene/sky/atmosphere.ts) and the stars behind the clouds.
  */
 class SkyMaterial extends ShaderMaterial {
-  constructor() {
+  /** `last` (?order=front, lib/perf.ts): drawn after the scene, on the far plane, where the depth test leaves it. */
+  constructor(last: boolean) {
     super({
       uniforms: { ...atmosphere },
       vertexShader: /* glsl */ `
@@ -22,6 +24,7 @@ class SkyMaterial extends ShaderMaterial {
         void main() {
           vDirection = position;
           gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + position * 1000.0, 1.0);
+          ${last ? "gl_Position.z = gl_Position.w;" : ""}
         }
       `,
       fragmentShader: /* glsl */ `
@@ -43,7 +46,7 @@ class SkyMaterial extends ShaderMaterial {
         }
       `,
       side: BackSide,
-      depthTest: false,
+      depthTest: last,
       depthWrite: false,
       dithering: true,
     });
@@ -59,10 +62,11 @@ declare module "@react-three/fiber" {
 }
 
 export function Sky() {
+  const order = drawAfterTower("sky");
   return (
-    <mesh renderOrder={-1} frustumCulled={false}>
+    <mesh renderOrder={order} frustumCulled={false}>
       <sphereGeometry args={[1, 64, 32]} />
-      <skyMaterial />
+      <skyMaterial args={[order > 0]} />
     </mesh>
   );
 }
