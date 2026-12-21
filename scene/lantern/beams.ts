@@ -17,9 +17,9 @@ import { lampColour } from "@/scene/lantern/lampLight";
  * (a little forward: looking toward the lens it reads brighter), and by the haze between the lens and that point and
  * between it and the eye. The integral is taken over the angle the ray sees from the apex, in which the square falloff
  * is constant, so a few samples hold it near the lens as far away. It is lit with the flame's level, so the beams
- * catch, flicker and die with the lamp, and turn with the lens. Where the HDR chain runs the light is added in radiance
- * to the expanded buffer before bloom, clipped against the scene's depth (scene/Post.tsx); elsewhere three cones drawn
- * from inside add it to the canvas (scene/lantern/Beams.tsx).
+ * catch, flicker and die with the lamp, and turn with the lens. Where the HDR chain runs the light is added to the
+ * buffer's compressed values just before their expansion, so bloom sees it, clipped against the scene's depth
+ * (scene/Post.tsx); elsewhere three cones drawn from inside add it to the canvas (scene/lantern/Beams.tsx).
  */
 
 /** The beams' look (by eye, judged in First light's frames). */

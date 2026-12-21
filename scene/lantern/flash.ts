@@ -12,7 +12,7 @@ import { inverseToneMap, toneMapping } from "@/scene/sky/toneMapping";
  * away on the flash curve (scene/direction.ts flashLevel). It is light, added over the whole frame: a veil of the lamp
  * colour's radiance, through which every dark pixel displays as lamp at its peak, and a glare round the lens, the
  * beam seen from inside it, which outlasts the veil there as it dies. Where the HDR chain runs it is added in radiance
- * with the beams, before bloom (scene/Post.tsx); elsewhere a full-screen mesh adds the change it makes to the canvas
+ * after the expansion, before bloom (scene/Post.tsx); elsewhere a full-screen mesh adds the change it makes to the canvas
  * (scene/lantern/Flash.tsx). It plays once a latch of the crank, only where the winding reaches full in view: not on a
  * page that opens full, nor with reduced motion or a frozen clock, where the climax changes the light at once.
  */

@@ -6,12 +6,6 @@
 export type PerfSwitches = {
   /** `chain=off`: a High or Medium start drawn through the canvas, as before phase 6b. */
   chain: boolean;
-  /** `bloom=off`: the bloom's passes rest; `bloom=half`: its prefilter writes half-size pixels (step 6.4). */
-  bloom: "full" | "half" | "off";
-  /** `depth=lamp`: the scene's depth resolved only while the lamp burns, its stencil never (step 6.2). */
-  depth: "always" | "lamp";
-  /** `pass=lamp`: the first effect pass only while the beams or the flash add light (step 6.3). */
-  pass: "always" | "lamp";
   /** `order=front`: the tower before the reef, the sea and the sky (step 6.5). */
   order: "back" | "front";
   /** `buffer=8bit`: an 8-bit sRGB scene buffer instead of the half-float one (step 6.6). */
@@ -24,9 +18,6 @@ export type PerfSwitches = {
 
 export const defaultSwitches: Readonly<PerfSwitches> = {
   chain: true,
-  bloom: "full",
-  depth: "always",
-  pass: "always",
   order: "back",
   buffer: "half-float",
   samples: 4,
@@ -34,13 +25,9 @@ export const defaultSwitches: Readonly<PerfSwitches> = {
 };
 
 export function readSwitches(params: URLSearchParams): PerfSwitches {
-  const bloom = params.get("bloom");
   const dpr = Number.parseFloat(params.get("dpr") ?? "");
   return {
     chain: params.get("chain") !== "off",
-    bloom: bloom === "off" || bloom === "half" ? bloom : "full",
-    depth: params.get("depth") === "lamp" ? "lamp" : "always",
-    pass: params.get("pass") === "lamp" ? "lamp" : "always",
     order: params.get("order") === "front" ? "front" : "back",
     buffer: params.get("buffer") === "8bit" ? "8bit" : "half-float",
     samples: params.get("samples") === "2" ? 2 : defaultSwitches.samples,
@@ -61,18 +48,14 @@ export const perfFrames = {
   gpuMs: [] as number[],
 };
 
-/** All of steps 6.2 to 6.6 at once. */
-const together = "depth=lamp&pass=lamp&bloom=half&order=front&buffer=8bit";
+/** Steps 6.5 and 6.6 at once. */
+const together = "order=front&buffer=8bit";
 
 /** What `?perf=run` measures, in order: today's site first and last on High, so the two show how steady the numbers are. */
 export function perfRuns(devicePixelRatio: number): readonly string[] {
   return [
     "tier=high",
     "tier=high&chain=off",
-    "tier=high&bloom=off",
-    "tier=high&depth=lamp",
-    "tier=high&pass=lamp",
-    "tier=high&bloom=half",
     "tier=high&order=front",
     "tier=high&buffer=8bit",
     `tier=high&${together}`,

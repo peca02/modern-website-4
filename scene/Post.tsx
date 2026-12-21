@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, RenderPass, ToneMappingEffect } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect } from "postprocessing";
 import {
   DepthStencilFormat,
   DepthTexture,
@@ -18,20 +18,20 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
-import { perfFrames, type PerfSwitches } from "@/lib/perf";
+import { perfFrames } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
 import { GpuTimer } from "@/scene/gpuTimer";
 import { beamsGlsl, beamsLit, beamsUniforms } from "@/scene/lantern/beams";
-import { flashGlsl, flashLit, flashUniforms } from "@/scene/lantern/flash";
+import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
 // Before any program is built (scene/Readiness.tsx compiles after mount).
 compressUnderTargets();
 
-/** The chain's first effect: the buffer's compressed radiance back to radiance (scene/chain.ts). */
+/** The buffer's compressed radiance back to radiance (scene/chain.ts). */
 class ExpandEffect extends Effect {
   constructor() {
     super(
@@ -48,38 +48,15 @@ class ExpandEffect extends Effect {
 }
 
 /**
- * The expansion at the head of the second pass, for the frames whose first pass rests (?pass=lamp, lib/perf.ts): it takes
- * the scene's buffer as it is then, and radiance the first pass has already expanded in the others.
- */
-class SwitchedExpandEffect extends Effect {
-  readonly compressed: Uniform<number>;
-
-  constructor() {
-    const compressed = new Uniform(0);
-    super(
-      "SwitchedExpandEffect",
-      /* glsl */ `
-        ${chainExpandGlsl}
-        uniform float uCompressed;
-        void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-          outputColor = vec4(uCompressed > 0.5 ? chainExpand(inputColor.rgb) : inputColor.rgb, inputColor.a);
-        }
-      `,
-      { blendFunction: BlendFunction.SRC, uniforms: new Map<string, Uniform>([["uCompressed", compressed]]) },
-    );
-    this.compressed = compressed;
-  }
-}
-
-/**
- * The beams' light (scene/lantern/beams.ts) added to the expanded radiance, so bloom sees it: each pixel's ray rebuilt
- * from the scene's depth through the camera's inverse projection, the part of it inside each beam clipped where it
- * meets the scene (the sky's depth of 1 leaves it open). Nothing is added while the lamp is dark, so every frame
- * before it lights is as it was. With a depth texture of its own (?depth=lamp, lib/perf.ts) it asks the composer for none
- * and reads that one only while the lamp burns.
+ * The beams' light (scene/lantern/beams.ts) added to the buffer's compressed values, before the expansion, so the haze in
+ * front of the lit lens lifts it above its own radiance and bloom sees it (docs/ART_DIRECTION.md, Beams): each pixel's ray
+ * rebuilt from the scene's depth through the camera's inverse projection, the part of it inside each beam clipped where it
+ * meets the scene (the sky's depth of 1 leaves it open). While the lamp is dark nothing is added and the depth, which is
+ * resolved only while it burns (createSceneDepth), is not read. It takes that texture as a uniform of its own: with
+ * EffectAttribute.DEPTH the composer would keep a copy of the depth and the stencil, blitted every frame.
  */
 class BeamsEffect extends Effect {
-  constructor(own: DepthTexture | null) {
+  constructor(depth: DepthTexture) {
     super(
       "BeamsEffect",
       /* glsl */ `
@@ -87,11 +64,11 @@ class BeamsEffect extends Effect {
         uniform vec3 uBeamEye;
         uniform mat4 uBeamCameraWorld;
         uniform mat4 uBeamProjectionInverse;
-        ${own ? "uniform highp sampler2D uBeamDepth;" : ""}
-        void mainImage(const in vec4 inputColor, const in vec2 uv, ${own ? "" : "const in float depth, "}out vec4 outputColor) {
+        uniform highp sampler2D uBeamDepth;
+        void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
           outputColor = inputColor;
           if (uBeamLight.y <= 0.0) return;
-          ${own ? "float depth = texture2D(uBeamDepth, uv).r;" : ""}
+          float depth = texture2D(uBeamDepth, uv).r;
           vec4 view = uBeamProjectionInverse * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
           view.xyz /= view.w;
           vec3 direction = normalize(mat3(uBeamCameraWorld) * view.xyz);
@@ -101,11 +78,10 @@ class BeamsEffect extends Effect {
       `,
       {
         blendFunction: BlendFunction.SRC,
-        attributes: own ? EffectAttribute.NONE : EffectAttribute.DEPTH,
         // The shared uniforms' values, which scene/lantern/beams.ts updates in place.
-        uniforms: new Map([
+        uniforms: new Map<string, Uniform>([
           ...Object.entries(beamsUniforms).map(([name, uniform]): [string, Uniform] => [name, new Uniform(uniform.value)]),
-          ...(own ? [["uBeamDepth", new Uniform(own)] satisfies [string, Uniform]] : []),
+          ["uBeamDepth", new Uniform(depth)],
         ]),
       },
     );
@@ -113,7 +89,7 @@ class BeamsEffect extends Effect {
 }
 
 /**
- * The climax's flash (scene/lantern/flash.ts) added to the expanded radiance after the beams, so bloom sees it. Nothing
+ * The climax's flash (scene/lantern/flash.ts) added to the radiance after the expansion, so bloom sees it. Nothing
  * is added while it is dark, so every other frame is as it was.
  */
 class FlashEffect extends Effect {
@@ -162,20 +138,17 @@ export const postEffects = {
 /**
  * What of each pixel's radiance blooms: what its luminance exceeds the threshold by, eased in over a soft knee below it
  * (so nothing blooms at once), and at most the cap (postprocessing's own prefilter passes a pixel's whole radiance as
- * soon as it crosses, and has no cap). Two switches of lib/perf.ts change it: with ?bloom=half it writes half-size pixels,
- * each the mean of what its four pixels bring, and with ?pass=lamp it expands the buffer itself while the first pass rests.
+ * soon as it crosses, and has no cap).
  */
 class BloomPrefilterMaterial extends ShaderMaterial {
   readonly threshold: Uniform<number>;
-  readonly compressed: Uniform<number>;
   private readonly input: Uniform<Texture | null>;
 
-  constructor({ bloom, pass }: PerfSwitches) {
+  constructor() {
     const threshold = new Uniform(1);
-    const compressed = new Uniform(0);
     const input = new Uniform<Texture | null>(null);
     super({
-      uniforms: { inputBuffer: input, uThreshold: threshold, uCompressed: compressed },
+      uniforms: { inputBuffer: input, uThreshold: threshold },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -186,27 +159,15 @@ class BloomPrefilterMaterial extends ShaderMaterial {
       fragmentShader: /* glsl */ `
         uniform sampler2D inputBuffer;
         uniform float uThreshold;
-        uniform float uCompressed;
         varying vec2 vUv;
-        ${pass === "lamp" ? chainExpandGlsl : ""}
-        vec3 blooming(vec2 at) {
-          vec3 c = texture2D(inputBuffer, at).rgb;
-          ${pass === "lamp" ? "if (uCompressed > 0.5) c = chainExpand(c);" : ""}
+        void main() {
+          vec3 c = texture2D(inputBuffer, vUv).rgb;
           float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-6);
           float knee = uThreshold * ${postEffects.bloomKnee.toFixed(4)};
           float soft = clamp(l - uThreshold + knee, 0.0, 2.0 * knee);
           float above = max(soft * soft / (4.0 * knee), l - uThreshold);
           float kept = min(above, uThreshold * ${postEffects.bloomCap.toFixed(4)});
-          return c * (kept / l);
-        }
-        void main() {
-          ${
-            bloom === "half"
-              ? `vec2 h = 0.5 / vec2(textureSize(inputBuffer, 0));
-          vec3 sum = blooming(vUv - h) + blooming(vUv + h) + blooming(vUv + vec2(h.x, -h.y)) + blooming(vUv + vec2(-h.x, h.y));
-          gl_FragColor = vec4(0.25 * sum, 1.0);`
-              : "gl_FragColor = vec4(blooming(vUv), 1.0);"
-          }
+          gl_FragColor = vec4(c * (kept / l), 1.0);
         }
       `,
       blending: NoBlending,
@@ -214,7 +175,6 @@ class BloomPrefilterMaterial extends ShaderMaterial {
       depthWrite: false,
     });
     this.threshold = threshold;
-    this.compressed = compressed;
     this.input = input;
   }
 
@@ -231,11 +191,10 @@ class BloomPrefilterMaterial extends ShaderMaterial {
 class TierBloomEffect extends BloomEffect {
   readonly prefilter: BloomPrefilterMaterial;
 
-  constructor(switches: PerfSwitches) {
+  constructor() {
     super({ blendFunction: BlendFunction.ADD, mipmapBlur: true, intensity: 0, radius: postEffects.bloomRadius });
-    this.prefilter = new BloomPrefilterMaterial(switches);
+    this.prefilter = new BloomPrefilterMaterial();
     this.luminancePass.fullscreenMaterial = this.prefilter;
-    if (switches.bloom === "half") this.luminancePass.resolution.scale = 0.5;
   }
 
   override update(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget, deltaTime?: number): void {
@@ -325,17 +284,16 @@ const chainSamples = 4;
 
 type Chain = {
   composer: EffectComposer;
-  /** The first effect pass, and the expansion at the head of the second one where the first may rest (?pass=lamp). */
-  light: EffectPass;
-  expand: SwitchedExpandEffect | null;
   bloom: TierBloomEffect;
   grain: GrainEffect;
   vignette: VignetteEffect;
-  /** Frames drawn: the first pass runs in the first ones, so its shader links before the scene is ready. */
-  drawn: number;
 };
 
-/** The scene's depth in a texture of the buffer's own, resolved with its colour only while the lamp burns (?depth=lamp). */
+/**
+ * The scene's depth in a texture of the buffer's own, for the beams: the frame loop resolves it with the colour only while
+ * the lamp burns. The stencil, which only the scene's own passes read, is never resolved. Both copies cost more than the
+ * rest of the chain (a quarter of the frame on a GTX 1650), and three makes them after every render by default.
+ */
 function createSceneDepth(composer: EffectComposer): DepthTexture {
   const { inputBuffer } = composer;
   const depth = new DepthTexture(inputBuffer.width, inputBuffer.height, UnsignedInt248Type);
@@ -350,11 +308,11 @@ function createSceneDepth(composer: EffectComposer): DepthTexture {
 /**
  * The HDR chain (docs/ART_DIRECTION.md, Post-processing): where it runs (lib/quality.ts runsChain), the scene renders
  * into a multisampled half-float buffer, where three draws every material without tone mapping and with linear
- * output, compressed so its samples average as the canvas's did (scene/chain.ts). A first effect pass expands it back
- * to radiance into a second buffer without multisampling and adds the beams' light, clipped by the scene's depth
- * (scene/lantern/beams.ts), and the climax's flash (scene/lantern/flash.ts); the second pass blooms what is brighter than the threshold
- * (its own passes read that radiance), grains, vignettes and ends in the tone mapping, the renderer's operator at its
- * exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their uniforms, so a lowered
+ * output, compressed so its samples average as the canvas's did (scene/chain.ts). A first effect pass adds the beams'
+ * light, clipped by the scene's depth (scene/lantern/beams.ts), expands the sum back to radiance and adds the climax's
+ * flash (scene/lantern/flash.ts), into a second buffer without multisampling; the second pass blooms what is brighter
+ * than the threshold (its own passes read that radiance), grains, vignettes and ends in the tone mapping, the renderer's
+ * operator at its exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their uniforms, so a lowered
  * tier changes no program. Elsewhere the renderer draws to the canvas and tone-maps in every material. The chain is
  * chosen once, for the tier the scene starts on, so a lowered tier never changes what the materials compile to
  * (scene/Readiness.tsx).
@@ -388,18 +346,11 @@ export function Post({ chain }: { chain: boolean }) {
     // the stencil), so the pass's own clear would only repeat it.
     render.clear = false;
     composer.addPass(render);
-    // The beams read the scene's depth, so the composer keeps a depth texture blitted from the buffer after the scene.
-    // postprocessing runs an effect that reads the depth before the others, so the beams' light is added before the
-    // expansion; an effect with a depth texture of its own is put there by hand.
-    const own = switches.depth === "lamp" ? createSceneDepth(composer) : null;
-    const beams = new BeamsEffect(own);
-    const light = new EffectPass(camera, ...(own ? [beams, new ExpandEffect()] : [new ExpandEffect(), beams]), new FlashEffect());
-    composer.addPass(light);
-    const expand = switches.pass === "lamp" ? new SwitchedExpandEffect() : null;
-    const bloom = new TierBloomEffect(switches);
+    composer.addPass(new EffectPass(camera, new BeamsEffect(createSceneDepth(composer)), new ExpandEffect(), new FlashEffect()));
+    const bloom = new TierBloomEffect();
     const grain = new GrainEffect();
     const vignette = new VignetteEffect();
-    const effects = new EffectPass(camera, ...(expand ? [expand] : []), bloom, grain, vignette, new ToneMappingEffect({ mode: toneMapping.chainMode }));
+    const effects = new EffectPass(camera, bloom, grain, vignette, new ToneMappingEffect({ mode: toneMapping.chainMode }));
     // The 8-bit output is dithered as the materials dither the canvas, so the sky's gradients do not band.
     effects.dithering = true;
     composer.addPass(effects);
@@ -409,7 +360,7 @@ export function Post({ chain }: { chain: boolean }) {
       composer.inputBuffer.texture.colorSpace = SRGBColorSpace;
       composer.inputBuffer.dispose();
     }
-    built.current = { composer, light, expand, bloom, grain, vignette, drawn: 0 };
+    built.current = { composer, bloom, grain, vignette };
     return () => {
       composer.dispose();
       built.current = null;
@@ -426,18 +377,12 @@ export function Post({ chain }: { chain: boolean }) {
       gl.render(scene, camera);
       return;
     }
-    const { composer, light, expand, bloom } = current;
-    if (store.perf.depth === "lamp") composer.inputBuffer.resolveDepthBuffer = beamsLit();
-    if (expand) {
-      light.enabled = beamsLit() || flashLit() || current.drawn < 2;
-      expand.compressed.value = light.enabled ? 0 : 1;
-      bloom.prefilter.compressed.value = expand.compressed.value;
-    }
-    current.drawn += 1;
+    const { composer, bloom } = current;
+    composer.inputBuffer.resolveDepthBuffer = beamsLit();
     const { post } = tiers[store.tier];
     const threshold = bloomThreshold(store.story.position);
     bloom.prefilter.threshold.value = threshold;
-    bloom.intensity = post.bloom && store.perf.bloom !== "off" ? postEffects.bloomIntensity / threshold : 0;
+    bloom.intensity = post.bloom ? postEffects.bloomIntensity / threshold : 0;
     current.grain.amount.value = post.grain ? postEffects.grain : 0;
     const frame = Math.floor(store.clock.time * postEffects.grainRate) % 997;
     current.grain.seed.value.set((frame * 37) % 211, (frame * 53) % 199);
