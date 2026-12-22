@@ -7,7 +7,7 @@ import { seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { lampColour } from "@/scene/lantern/lampLight";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
-import { seaLightLook, seaLightRadiance, seaLightUniforms, updateSeaLights } from "@/scene/ship/seaLightLook";
+import { drawnAt, seaLightLook, seaLightRadiance, seaLightUniforms, updateSeaLights } from "@/scene/ship/seaLightLook";
 
 /** One quad a light, its corners in units of the quad's reach; the vertex shader places it and gives it its size on screen. */
 function createQuads(): BufferGeometry {
@@ -25,13 +25,6 @@ function createQuads(): BufferGeometry {
   geometry.setIndex(index);
   return geometry;
 }
-
-/**
- * Metres from the eye at which a light is drawn on its line of sight: beyond the stem, so the bow hides it, and nearer than
- * any sea it stands over, since its glare is in the eye and the haze and the horizon must not cut it. No swell reaches a
- * light's own height from the deck (it stands half a degree over the horizon).
- */
-const drawnAt = 60;
 
 /** A point of light over the horizon: a core that displays as lamp and a glare round it, by straight alpha over the scene. */
 class SeaLightMaterial extends ShaderMaterial {
@@ -111,7 +104,7 @@ export function SeaLights() {
   });
 
   return (
-    <mesh ref={mesh} geometry={geometry} frustumCulled={false} renderOrder={glassRenderOrder.glazing + 3}>
+    <mesh ref={mesh} geometry={geometry} frustumCulled={false} renderOrder={glassRenderOrder.glazing + 4}>
       <seaLightMaterial ref={material} />
     </mesh>
   );

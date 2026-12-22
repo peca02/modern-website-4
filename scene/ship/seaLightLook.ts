@@ -25,9 +25,23 @@ export const seaLightLook = {
   reach: 60,
   /** Each light's intensity for the glints on the sea (by eye, like the lamp's own light set apart from its display). */
   glint: 0.016,
-  /** Metres from the tower over which the two other lights rise out of the haze. */
+  /** Metres from the tower over which the two other lights rise out of the haze, and the towers under all three. */
   others: [2000, 3700],
+  /** How much darker than the horizon behind them those towers stand (scene/ship/Silhouettes.tsx). */
+  silhouette: 0.4,
 } as const;
+
+/**
+ * Metres from the eye at which the lights and their towers are drawn on the line of sight: beyond the stem, so the bow
+ * hides them, and nearer than any sea they stand over, since a light's glare is in the eye and the haze and the horizon
+ * must not cut it. No swell reaches a light's own height from the deck (it stands half a degree over the horizon).
+ */
+export const drawnAt = 60;
+
+/** How far the eye has gone from the tower, 0 to 1, for the two other lights and the towers to stand out of the haze. */
+export function othersShare(eye: Vector3): number {
+  return smoothstep(seaLightLook.others[0], seaLightLook.others[1], Math.hypot(eye.x, eye.z));
+}
 
 /** The lamp colour's radiance through the inverse of the tone mapping: a light's core displays as lamp. */
 export const seaLightRadiance = inverseToneMap(lampColour, toneMapping.exposure);
@@ -47,7 +61,7 @@ export function updateSeaLights(eye: Vector3): boolean {
   if (!shown) return false;
   const bearing = Math.atan2(eye.z, eye.x);
   const holdfast = smoothstep(beamLook.far[0], beamLook.far[1], distance);
-  const others = smoothstep(seaLightLook.others[0], seaLightLook.others[1], distance);
+  const others = othersShare(eye);
   seaLights.forEach((light, k) => {
     const uniform = seaLightUniforms.uSeaLights.value[k];
     const share = k === seaLights.length - 1 ? holdfast * store.lamp.level : others;
