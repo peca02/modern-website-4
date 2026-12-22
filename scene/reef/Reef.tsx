@@ -10,7 +10,7 @@ import { reefGlsl } from "@/lib/lighthouse/reef";
 import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { drawAfterTower } from "@/scene/drawOrder";
+import { drawOrder } from "@/scene/drawOrder";
 import { bedState } from "@/scene/reef/Bed";
 import { createReefMesh } from "@/scene/reef/reefMesh";
 import { rockGlsl, rockPatchMap, rockWater } from "@/scene/reef/rock";
@@ -145,7 +145,7 @@ export function Reef() {
   });
 
   return (
-    <mesh geometry={geometry} renderOrder={drawAfterTower("reef")} castShadow receiveShadow>
+    <mesh geometry={geometry} renderOrder={drawOrder.reef} castShadow receiveShadow>
       <reefMaterial />
       <reefDepthMaterial attach="customDepthMaterial" />
     </mesh>

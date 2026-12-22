@@ -5,7 +5,7 @@ import { perfFrames, perfPlaces, perfRuns } from "@/lib/perf";
 import { store } from "@/lib/store";
 import { scrollAtStory } from "@/lib/story";
 
-type Measured = { fps: number; slow: number; cpu: number; gpu: number };
+type Measured = { fps: number; slow: number; longest: number; cpu: number; gpu: number };
 
 const storageKey = "holdfast-perf";
 
@@ -15,7 +15,7 @@ const digits = (value: number, places = 1) => (Number.isFinite(value) ? value.to
 
 /**
  * Frame times over some seconds, calling `move` with the elapsed share before each frame: the rate, the time nineteen
- * frames in twenty stay under, and the scene's mean time on the CPU and the GPU.
+ * frames in twenty stay under, the longest frame, and the scene's mean time on the CPU and the GPU.
  */
 async function measure(seconds: number, move?: (share: number) => void): Promise<Measured> {
   const frames: number[] = [];
@@ -33,6 +33,7 @@ async function measure(seconds: number, move?: (share: number) => void): Promise
   return {
     fps: 1000 / mean(frames),
     slow: sorted[Math.floor(sorted.length * 0.95)] ?? Number.NaN,
+    longest: sorted.at(-1) ?? Number.NaN,
     cpu: mean(perfFrames.cpuMs),
     gpu: mean(perfFrames.gpuMs),
   };
@@ -62,30 +63,37 @@ async function goTo(story: number): Promise<number> {
 const column = (text: string, width: number) => text.padStart(width);
 
 function row(values: Measured): string {
-  return `${column(digits(values.fps), 6)}${column(digits(values.slow), 7)}${column(digits(values.gpu), 7)}${column(digits(values.cpu), 7)}`;
+  return `${column(digits(values.fps), 6)}${column(digits(values.slow), 7)}${column(digits(values.longest, 0), 7)}${column(digits(values.gpu), 7)}${column(digits(values.cpu), 7)}`;
 }
 
 /** One configuration at every place: standing still, then scrolling back and forth over half a screen. */
 async function measureRun(name: string): Promise<string[]> {
   const lines = [name];
   if (!(await sceneReady())) return [...lines, "  the scene failed"];
+  let hidden = false;
+  const watchTab = () => {
+    hidden ||= document.hidden;
+  };
+  document.addEventListener("visibilitychange", watchTab);
   for (const place of perfPlaces) {
+    hidden = document.hidden;
     const top = await goTo(place.story);
     const still = await measure(2);
     const moving = await measure(3, (share) => window.scrollTo(0, top + (1 - Math.abs(2 * share - 1)) * 0.5 * window.innerHeight));
-    const hidden = document.hidden ? "  (the tab was hidden)" : "";
-    lines.push(`  ${place.name.padEnd(12)}${row(still)}  |${row(moving)}${hidden}`);
+    lines.push(`  ${place.name.padEnd(12)}${row(still)}  |${row(moving)}${hidden ? "  (the tab was hidden)" : ""}`);
   }
+  document.removeEventListener("visibilitychange", watchTab);
   return lines;
 }
 
 function header(): string[] {
+  const names = ["fps", "slow", "max", "GPU", "CPU"].map((name, i) => column(name, i === 0 ? 6 : 7)).join("");
   return [
     `${perfFrames.gpu}`,
     `window ${window.innerWidth} x ${window.innerHeight}, device pixel ratio ${window.devicePixelRatio}`,
     "",
-    `  ${"".padEnd(12)}${"standing still".padStart(27)}  |${"scrolling".padStart(27)}`,
-    `  ${"".padEnd(12)}${["fps", "slow", "GPU", "CPU"].map((name, i) => column(name, i === 0 ? 6 : 7)).join("")}  |${["fps", "slow", "GPU", "CPU"].map((name, i) => column(name, i === 0 ? 6 : 7)).join("")}`,
+    `  ${"".padEnd(12)}${"standing still".padStart(names.length)}  |${"scrolling".padStart(names.length)}`,
+    `  ${"".padEnd(12)}${names}  |${names}`,
   ];
 }
 

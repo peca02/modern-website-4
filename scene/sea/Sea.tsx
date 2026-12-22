@@ -10,7 +10,7 @@ import { seaGlsl, waveCount, wavePhases } from "@/lib/lighthouse/sea";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
-import { drawAfterTower } from "@/scene/drawOrder";
+import { drawOrder } from "@/scene/drawOrder";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -191,7 +191,7 @@ export function Sea() {
   });
 
   return (
-    <mesh geometry={geometry} renderOrder={drawAfterTower("sea")} frustumCulled={false}>
+    <mesh geometry={geometry} renderOrder={drawOrder.sea} frustumCulled={false}>
       <seaMaterial ref={material} />
     </mesh>
   );

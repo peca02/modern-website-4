@@ -6,8 +6,6 @@
 export type PerfSwitches = {
   /** `chain=off`: a High or Medium start drawn through the canvas, as before phase 6b. */
   chain: boolean;
-  /** `order=front`: the tower before the reef, the sea and the sky (step 6.5). */
-  order: "back" | "front";
   /** `buffer=8bit`: an 8-bit sRGB scene buffer instead of the half-float one (step 6.6). */
   buffer: "half-float" | "8bit";
   /** `samples=2`: the scene buffer's multisampling (step 6.8). */
@@ -18,7 +16,6 @@ export type PerfSwitches = {
 
 export const defaultSwitches: Readonly<PerfSwitches> = {
   chain: true,
-  order: "back",
   buffer: "half-float",
   samples: 4,
   dpr: Number.POSITIVE_INFINITY,
@@ -28,7 +25,6 @@ export function readSwitches(params: URLSearchParams): PerfSwitches {
   const dpr = Number.parseFloat(params.get("dpr") ?? "");
   return {
     chain: params.get("chain") !== "off",
-    order: params.get("order") === "front" ? "front" : "back",
     buffer: params.get("buffer") === "8bit" ? "8bit" : "half-float",
     samples: params.get("samples") === "2" ? 2 : defaultSwitches.samples,
     dpr: dpr >= 1 ? dpr : defaultSwitches.dpr,
@@ -48,30 +44,29 @@ export const perfFrames = {
   gpuMs: [] as number[],
 };
 
-/** Steps 6.5 and 6.6 at once. */
-const together = "order=front&buffer=8bit";
-
-/** What `?perf=run` measures, in order: today's site first and last on High, so the two show how steady the numbers are. */
+/** What `?perf=run` measures, in order: today's site twice on High and twice on Low, so the pairs show how steady the numbers are. */
 export function perfRuns(devicePixelRatio: number): readonly string[] {
   return [
     "tier=high",
-    "tier=high&chain=off",
-    "tier=high&order=front",
     "tier=high&buffer=8bit",
-    `tier=high&${together}`,
     "tier=high&samples=2",
+    "tier=high&chain=off",
     ...(devicePixelRatio > 1.5 ? ["tier=high&dpr=1.5"] : []),
     "tier=high",
     "tier=medium",
     "tier=medium&chain=off",
-    `tier=medium&${together}`,
+    "tier=low",
     "tier=low",
   ];
 }
 
-/** Where `?perf=run` measures: the section open while the tower is built, the climb, First light's zoom on the weight. */
+/**
+ * Where `?perf=run` measures: the section open while the tower is built, the climb, First light's zoom on the weight with
+ * the lamp dark, and lit by the keeper (the beams, the depth resolved for them), its sweep ending before the winding is full.
+ */
 export const perfPlaces = [
   { name: "Courses", story: 2.62 },
   { name: "The climb", story: 6.4 },
   { name: "First light", story: 8.2 },
+  { name: "Lamp lit", story: 8.55 },
 ] as const;

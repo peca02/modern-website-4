@@ -1,19 +1,8 @@
-import { store } from "@/lib/store";
-
 /**
- * The render order of what stands behind the tower in most frames. The tower draws its parts at 0, its stencil passes at 1
- * and its caps at 2. As the site stands the sky draws before everything and the reef and the sea at 0, where three sorts by
- * material; with ?order=front (lib/perf.ts; temporary, phase 6b, step 6) all of them draw after the caps, the sky last,
- * so what the tower hides fails the depth test unshaded.
+ * The render order of what stands behind the tower in most frames: after the tower's parts (0), its stencil passes (1)
+ * and its caps (2), the reef with its bed and cut face, then the sea, the sky last. So what the tower and the rock hide
+ * fails the depth test before it is shaded; at one order three sorts opaque meshes by their materials, and these large
+ * ones, made first, would be shaded whole under the tower. The stencil passes run without a depth test, so their counts
+ * do not depend on it. Everything transparent draws after all of these (scene/lantern/topMaterials.ts glassRenderOrder).
  */
-export function drawAfterTower(part: "reef" | "sea" | "sky"): number {
-  const front = store.perf.order === "front";
-  switch (part) {
-    case "reef":
-      return front ? 3 : 0;
-    case "sea":
-      return front ? 4 : 0;
-    case "sky":
-      return front ? 5 : -1;
-  }
-}
+export const drawOrder = { reef: 3, sea: 4, sky: 5 } as const;
