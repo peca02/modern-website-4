@@ -21,9 +21,9 @@ const inverseSteps = 8;
 type WaveSpec = readonly [length: number, steepness: number, turn: number, phase: number];
 
 /**
- * Longest first, since the tiers sum the first 12, 8, 6 or 4 (lib/quality.ts): wavelength in metres, steepness
+ * Longest first, since the tiers sum the first 8 (High and Medium), 6 or 4 (lib/quality.ts): wavelength in metres, steepness
  * k·a, turn from the swell bearing in radians, and starting phase. Long swell runs close to the bearing, short
- * wind waves spread wider.
+ * wind waves spread wider. Nothing shorter than 6 m: pure sines of 1 to 4 m drew a regular comb over the whole sea.
  */
 const specs: readonly WaveSpec[] = [
   [92, 0.035, 0, 0],
@@ -34,10 +34,6 @@ const specs: readonly WaveSpec[] = [
   [13.2, 0.04, 0.66, 3.2],
   [8.9, 0.042, -0.54, 0.7],
   [6.1, 0.042, 0.33, 4.9],
-  [4.2, 0.044, -0.91, 2],
-  [2.9, 0.044, 1.12, 5.9],
-  [2, 0.045, -0.42, 1.6],
-  [1.4, 0.045, 0.77, 3.8],
 ];
 
 export type Wave = {

@@ -22,7 +22,7 @@ export const tiers: Readonly<Record<TierName, Tier>> = {
   high: {
     name: "high",
     maxDpr: 2,
-    waves: 12,
+    waves: 8,
     refraction: "scene",
     shadowMapSize: 2048,
     particles: 1,

@@ -278,6 +278,8 @@ DOM, CSS and fonts
 - After phase 6b comes phase 6c (the sea), then phase 7.
 - The guard in the reef's GLSL height (phase 6c, step 1) stays though the pale band shows only in the cloud's frames; approved after the owner's screenshots.
 - In phase 6c the softer sea and sky while the camera is close to a part are tried and shown before and after; they stay only if they look good.
+- The sea on High is Medium's, eight waves instead of twelve; the thin bright lines and the paler patches of the mirrored clouds stay on every tier, as the more natural look (phase 6c, step 2, after full-screen frames of five variants; docs/ART_DIRECTION.md, Sea and Variants). It replaces the plan's removal of the lines.
+- scripts/frames.mjs also shoots the whole page (--page), so frames shown to the owner are whole 1920 × 1080 screens with the text, each named on the picture and few at a time (phase 6c, step 2).
 - scripts/frames.mjs stays in the project and is used whenever it applies; shots.mjs stays for everything with text or controls (CLAUDE.md, Commands).
 - The beams keep the look they have, a brighter, whiter lit lens on High and Medium, over the one the spec described (their light added after the expansion), shown side by side after step 6.1 (docs/ART_DIRECTION.md, Beams and Post-processing).
 - The catadioptric prisms stay as modelled: the beams of phase 6b are cones drawn in the haze, not traced through them, so nothing later depends on them; the owner may have them deepened after phase 6b or at the end, which would retune 6b's glow and flash (docs/ART_DIRECTION.md, Glass).
