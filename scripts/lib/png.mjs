@@ -48,6 +48,9 @@ export function decodePng(buffer) {
   return {
     width,
     height,
+    /** The rows from the top, this many bytes a pixel. */
+    pixels,
+    channels,
     /** [r, g, b] at a pixel. */
     at(x, y) {
       const i = (y * width + x) * channels;

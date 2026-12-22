@@ -9,21 +9,17 @@ import {
   HalfFloatType,
   NoBlending,
   ShaderMaterial,
-  SRGBColorSpace,
   Uniform,
-  UnsignedByteType,
   UnsignedInt248Type,
   Vector2,
   type Texture,
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
-import { perfFrames } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
-import { GpuTimer } from "@/scene/gpuTimer";
 import { beamsGlsl, beamsLit, beamsUniforms } from "@/scene/lantern/beams";
 import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -312,10 +308,10 @@ function createSceneDepth(composer: EffectComposer): DepthTexture {
  * light, clipped by the scene's depth (scene/lantern/beams.ts), expands the sum back to radiance and adds the climax's
  * flash (scene/lantern/flash.ts), into a second buffer without multisampling; the second pass blooms what is brighter
  * than the threshold (its own passes read that radiance), grains, vignettes and ends in the tone mapping, the renderer's
- * operator at its exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their uniforms, so a lowered
- * tier changes no program. Elsewhere the renderer draws to the canvas and tone-maps in every material. The chain is
- * chosen once, for the tier the scene starts on, so a lowered tier never changes what the materials compile to
- * (scene/Readiness.tsx).
+ * operator at its exposure, before the sRGB output. Bloom, grain and vignette follow the current tier by their
+ * uniforms, so a lowered tier changes no program. Elsewhere the renderer draws to the canvas and tone-maps in every
+ * material. The chain is chosen once, for the tier the scene starts on, so a lowered tier never changes what the
+ * materials compile to (scene/Readiness.tsx).
  */
 export function Post({ chain }: { chain: boolean }) {
   const gl = useThree((state) => state.gl);
@@ -325,16 +321,14 @@ export function Post({ chain }: { chain: boolean }) {
   const height = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
   const built = useRef<Chain | null>(null);
-  const timer = useRef<GpuTimer | null>(null);
 
   useEffect(() => {
     if (!chain) return;
-    const switches = store.perf;
     const composer = new EffectComposer(gl, {
       frameBufferType: HalfFloatType,
       depthBuffer: true,
       stencilBuffer: true,
-      multisampling: Math.min(chainSamples, switches.samples),
+      multisampling: chainSamples,
     });
     // The expanded radiance is drawn by a full-screen pass, which needs no samples, depth or stencil of its own.
     composer.outputBuffer.samples = 0;
@@ -354,12 +348,6 @@ export function Post({ chain }: { chain: boolean }) {
     // The 8-bit output is dithered as the materials dither the canvas, so the sky's gradients do not band.
     effects.dithering = true;
     composer.addPass(effects);
-    if (switches.buffer === "8bit") {
-      // After the passes, whose own buffers keep the composer's half-float type.
-      composer.inputBuffer.texture.type = UnsignedByteType;
-      composer.inputBuffer.texture.colorSpace = SRGBColorSpace;
-      composer.inputBuffer.dispose();
-    }
     built.current = { composer, bloom, grain, vignette };
     return () => {
       composer.dispose();
@@ -371,7 +359,7 @@ export function Post({ chain }: { chain: boolean }) {
     built.current?.composer.setSize(width, height);
   }, [chain, width, height, dpr]);
 
-  const draw = (delta: number) => {
+  useFrame((_, delta) => {
     const current = built.current;
     if (!current) {
       gl.render(scene, camera);
@@ -388,25 +376,6 @@ export function Post({ chain }: { chain: boolean }) {
     current.grain.seed.value.set((frame * 37) % 211, (frame * 53) % 199);
     current.vignette.amount.value = post.vignette ? postEffects.vignette : 0;
     composer.render(delta);
-  };
-
-  useFrame((_, delta) => {
-    if (!perfFrames.shown) {
-      draw(delta);
-      return;
-    }
-    timer.current ??= new GpuTimer(gl.getContext());
-    perfFrames.chain = built.current !== null;
-    perfFrames.width = gl.domElement.width;
-    perfFrames.height = gl.domElement.height;
-    perfFrames.dpr = dpr;
-    perfFrames.gpu = timer.current.name;
-    timer.current.begin();
-    const start = performance.now();
-    draw(delta);
-    perfFrames.cpuMs.push(performance.now() - start);
-    timer.current.end();
-    timer.current.collect(perfFrames.gpuMs);
   }, 1);
 
   return null;

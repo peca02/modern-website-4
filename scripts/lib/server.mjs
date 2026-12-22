@@ -14,15 +14,15 @@ async function answers(url) {
 
 /**
  * Starts `next start` on the port (run `npm run build` first) and returns the process, or null when `reuse` is set and
- * a server already answers there; a server that answers without `reuse` is refused, since it may serve an old build.
+ * a server already answers there; a server that answers without `reuse` is refused, since it may serve an old build. `cwd` is the checkout it serves.
  */
-export async function ensureServer(port, reuse) {
+export async function ensureServer(port, reuse, cwd = root) {
   const url = `http://localhost:${port}/`;
   if (await answers(url)) {
     if (reuse) return null;
     throw new Error(`port ${port} is taken: stop that server (it may serve an old build) or pass --reuse`);
   }
-  const server = spawn("npx", ["next", "start", "-p", String(port)], { cwd: root, stdio: "ignore", detached: true });
+  const server = spawn("npx", ["next", "start", "-p", String(port)], { cwd, stdio: "ignore", detached: true });
   for (let i = 0; i < 120; i += 1) {
     if (await answers(url)) return server;
     await new Promise((resolve) => setTimeout(resolve, 500));

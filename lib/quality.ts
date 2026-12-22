@@ -1,4 +1,3 @@
-import { readSwitches, type PerfSwitches } from "@/lib/perf";
 import type { TierName } from "@/types/quality";
 
 /** What each tier keeps (docs/ART_DIRECTION.md, Variants). Never lost on any tier: the build, the climb, the lit beams and their rhythm, the readings and the three interactions. */
@@ -109,13 +108,11 @@ export type Overrides = {
   tier: TierName | null;
   /** ?clock= freezes the scene clock at this many seconds, for reproducible shots. */
   clock: number | null;
-  /** The measurement build's switches (lib/perf.ts; temporary, phase 6b, step 6). */
-  perf: PerfSwitches;
 };
 
 export function readOverrides(search: string): Overrides {
   const params = new URLSearchParams(search);
   const tier = params.get("tier");
   const clock = Number.parseFloat(params.get("clock") ?? "");
-  return { tier: isTierName(tier) ? tier : null, clock: Number.isFinite(clock) ? clock : null, perf: readSwitches(params) };
+  return { tier: isTierName(tier) ? tier : null, clock: Number.isFinite(clock) ? clock : null };
 }

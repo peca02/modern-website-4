@@ -5,7 +5,6 @@ import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Hero } from "@/components/Hero";
 import { LightLabel } from "@/components/LightLabel";
-import { PerfLayer } from "@/components/PerfLayer";
 import { Readings } from "@/components/Readings";
 import { SceneLayer } from "@/components/SceneLayer";
 import { ScrollStage } from "@/components/ScrollStage";
@@ -21,7 +20,6 @@ export default function Home() {
       <SceneLayer />
       <AnchorLabels />
       <LightLabel />
-      <PerfLayer />
       <ScrollStage>
         <main>
           <Chapter id="low-water">

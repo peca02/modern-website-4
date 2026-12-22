@@ -1,6 +1,5 @@
 import { chapterIds, tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
 import { rgbOf, type Rgb } from "@/lib/palette";
-import { defaultSwitches, type PerfSwitches } from "@/lib/perf";
 import type { TierName } from "@/types/quality";
 
 /**
@@ -58,8 +57,6 @@ export type Store = {
   tier: TierName;
   /** Set by ?tier=: the tier is never lowered. */
   tierForced: boolean;
-  /** The measurement build's switches (lib/perf.ts; temporary, phase 6b, step 6), read once when the scene mounts. */
-  perf: PerfSwitches;
   /** Hours (lib/beats.ts timeOfDay). */
   timeOfDay: number;
   /** 0 at low water, 1 at high water. */
@@ -125,7 +122,6 @@ export const store: Store = {
   viewport: { width: 1, height: 1, dpr: 1, wide: true },
   tier: "high",
   tierForced: false,
-  perf: { ...defaultSwitches },
   timeOfDay: timeOfDayAt(0),
   tide: tideAt(0),
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },

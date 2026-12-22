@@ -17,7 +17,6 @@ export function StoreSync() {
     const overrides = readOverrides(window.location.search);
     store.tier = overrides.tier ?? pickTier(readDevice());
     store.tierForced = overrides.tier !== null;
-    store.perf = overrides.perf;
     store.clock.frozen = overrides.clock !== null;
     store.clock.time = overrides.clock ?? 0;
     html.dataset.tier = store.tier;
