@@ -104,7 +104,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - Not: superlatives or sales language; exclamation marks; second person in running text (only on controls and in the Landfall question); the two registers mixed in one block.
 
 ## Chapters
-Total scroll: about 37.4 screen heights on wide screens; exact lengths live in lib/beats.ts.
+Total scroll: about 38.4 screen heights on wide screens (Landfall long, 3.25 instead of 2.25, chosen by the owner before phase 7a and built in it; 37.4 until then); exact lengths live in lib/beats.ts.
 
 | # | Name | Scene | DOM | Scroll | Framing wide / portrait | Time |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -117,7 +117,7 @@ Total scroll: about 37.4 screen heights on wide screens; exact lengths live in l
 | 7 | The climb | First person: through the door, up the spiral stair past the rooms, into the lens | log lines from depth | pin, twice long | centred / centred | dusk |
 | 8 | Night | Out through the central bullseye, pulling back: night; the tower complete and dark | title, one line | pin, medium | text left / text below | night |
 | 9 | First light | The crank winds the clockwork; the lamp lights, the lens turns, the beams sweep | title with the live axis, the crank; the notation completes | pin, long, the keeper's winding three times as long | text left, tower right / text below | night |
-| 10 | Landfall | A ship's rail at sea; three lights on the horizon | the question and three options | pin, medium | text bottom left / text at the bottom | night |
+| 10 | Landfall | A ship's rail at sea; three lights on the horizon | the question and three options | pin, long | text bottom left / text at the bottom | night |
 | 11 | Holdfast | A storm breaks over the tower while the light keeps its rhythm; the storm passes; calm | title, one line, then the footer | pin, long, then flow | centred / centred | storm night, then calm night |
 
 - Transitions: one continuous scene with no cuts; time of day and tide advance with the scroll; outgoing text leaves while the next chapter's scene change begins, so no frame is empty.
