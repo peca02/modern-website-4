@@ -1099,21 +1099,23 @@ export function airAt(position: number, out: Air): Air {
 }
 
 /**
- * How soft the sea and the sky are drawn behind a near part (0 to 1; docs/ART_DIRECTION.md, Sea): while the camera
- * stands close to the top being built and to the lens, and while First light's zoom is on the weight, where it goes
- * with the winding until the lamp lights. It comes and goes with the camera's own moves and is exactly 0 elsewhere.
+ * How soft the sea and the sky are drawn behind a near part (0 to 1; docs/ART_DIRECTION.md, Sea): while the rooms are
+ * furnished, and from the deck's slabs to the finished lens. It comes and goes with the camera's own moves, each over
+ * about half a screen height of scroll, and is exactly 0 elsewhere, the key states included.
  */
-const softTop: readonly Key[] = [
-  [deckIn, 0],
-  [railingIn, 1],
+const softness: readonly Key[] = [
+  [storeIn, 0],
+  [kitchenIn, 1],
+  [watchIn, 1],
+  [roomsAll, 0],
+  [at("lantern", 0), 0],
+  [corniceIn, 1],
   [lensFrameOut, 1],
   [lanternAll, 0],
 ];
 
-export function softnessAt(position: number, wound: number): number {
-  if (position <= nightEnd) return sample(softTop, position);
-  if (position >= firstLightOut) return 0;
-  return smoothstep(nightEnd, firstLightFramed, position) * (1 - smoothstep(0, clockworkStages.lamp, wound));
+export function softnessAt(position: number): number {
+  return sample(softness, position);
 }
 
 /**

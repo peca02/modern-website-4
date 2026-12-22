@@ -131,7 +131,7 @@ export function Director() {
       fogHeight: conditions.fogHeight,
       glow: conditions.glow,
       cloudCover: conditions.cloudCover,
-      softness: softnessAt(store.story.position, wound),
+      softness: softnessAt(store.story.position),
       pixels: height * state.gl.getPixelRatio(),
       time: store.clock.time,
     });
