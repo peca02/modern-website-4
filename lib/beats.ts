@@ -333,8 +333,9 @@ export const thresholds = {
   crankEnabled: firstLightAt(firstLightScreens.rise),
   crankAutoStart: firstLightAt(firstLightScreens.rise + firstLightScreens.visitor),
   crankAutoWound: firstLightAt(firstLightWound),
-  /** Without an answer the ship turns here. */
-  landfallTurn: at("landfall", 0.85),
+  /** Landfall: the visitor stands at the ship's rail from here to here; without an answer the ship turns over landfallTurn. */
+  aboard: [at("landfall", 0.28), at("landfall", 0.86)],
+  landfallTurn: [at("landfall", 0.72), at("landfall", 0.85)],
 } as const;
 
 /**

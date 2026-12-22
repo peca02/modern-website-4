@@ -8,6 +8,14 @@ const placementClass: Readonly<Record<Placement, string>> = {
   closing: "col-span-full items-center self-end text-center md:col-span-8 md:col-start-3",
 };
 
+/** Room under the text: at the bottom of a wide screen it stands clear of the light label below it (lib/textColumns.ts). */
+const roomBelow: Readonly<Record<Placement, string>> = {
+  side: "py-20",
+  centre: "py-20",
+  bottom: "py-20 wide:pb-28",
+  closing: "py-20",
+};
+
 /**
  * A chapter in normal vertical flow. When motion is allowed the scroll driver sets data-pinned on it,
  * and the in-data-pinned: variant turns the flow into a one-screen stage that ScrollTrigger pins.
@@ -16,7 +24,7 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
   const placement = chapterPlacement[id];
   return (
     <section id={id} data-chapter={id} aria-labelledby={`${id}-title`} className="relative">
-      <div className="grid-page min-h-svh py-20 in-data-pinned:h-svh">
+      <div className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:h-svh`}>
         <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]}`}>
           {children}
         </div>

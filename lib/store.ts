@@ -1,4 +1,5 @@
 import { chapterIds, tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
+import { shipCourse, type ShipAttitude } from "@/lib/lighthouse/ship";
 import { rgbOf, type Rgb } from "@/lib/palette";
 import type { TierName } from "@/types/quality";
 
@@ -104,6 +105,11 @@ export type Store = {
    * the clock time the winding reached full in view (NaN when it has not, or reached it unseen).
    */
   flash: { level: number; full: boolean | null; since: number };
+  /**
+   * Landfall's ship (scene/ship/ride.ts, called by the Director every frame): how far she has turned toward safe water,
+   * 0 to 1, and how she lies on the swell (lib/lighthouse/ship.ts), level with reduced motion.
+   */
+  ship: ShipAttitude & { turn: number };
   sound: {
     enabled: boolean;
   };
@@ -131,6 +137,7 @@ export const store: Store = {
   lens: { angle: 0, time: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },
+  ship: { turn: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
   sound: { enabled: false },
   motion: "full",
   clock: { time: 0, frozen: false },

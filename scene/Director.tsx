@@ -18,6 +18,7 @@ import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt
 import { updateHandLamp } from "@/scene/handLamp";
 import { advanceFlash } from "@/scene/lantern/flash";
 import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
+import { advanceShip } from "@/scene/ship/ride";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -57,7 +58,8 @@ function glowFreeAt(row: number, height: number): number {
  * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
  * lamp with the camera through the climb, and on the scene clock lights the lamp's flame (scene/lantern/lampLight.ts),
  * turns the lens (lib/light.ts) and, the moment the winding is full, plays the climax's flash (scene/lantern/flash.ts)
- * with the panel nearest to facing the camera turned to face it.
+ * with the panel nearest to facing the camera turned to face it. Before it poses the camera it lays Landfall's ship on the
+ * swell (scene/ship/ride.ts), on whose deck the visitor stands there.
  */
 export function Director() {
   const background = useRef<Color>(null);
@@ -80,7 +82,8 @@ export function Director() {
 
     const { width, height } = state.size;
     const shape = shapeOf(width / height);
-    const current = poseAt(store.story.position, width / height, pose.current, wound);
+    advanceShip(store.ship, store.story.position);
+    const current = poseAt(store.story.position, width / height, pose.current, wound, store.ship);
 
     flashEase.current ??= gsap.parseEase(motion().ease.flash);
     const instant = store.clock.frozen || store.motion === "still";
@@ -91,6 +94,7 @@ export function Director() {
     const camera = state.camera;
     camera.position.set(current.eye.x, current.eye.y, current.eye.z);
     camera.lookAt(current.target.x, current.target.y, current.target.z);
+    if (current.roll !== 0) camera.rotateZ(-current.roll);
     if (camera instanceof PerspectiveCamera) {
       camera.fov = current.fov;
       camera.setViewOffset(width, height, -current.shiftX * width, current.shiftY * height, width, height);

@@ -5,6 +5,7 @@ import { lamp } from "@/lib/lighthouse/lantern";
 import { waves } from "@/lib/lighthouse/sea";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { store } from "@/lib/store";
+import { smoothstep } from "@/lib/track";
 import { atmosphere } from "@/scene/sky/atmosphere";
 import { lampColour } from "@/scene/lantern/lampLight";
 
@@ -48,6 +49,12 @@ export const beamLook = {
    * glow round it and the haze between.
    */
   clear: [0.15, 0.6],
+  /**
+   * Metres from the lantern over which the beams' light fades for the eye: whole to the first, none from the second. From
+   * the ship in Landfall the haze round the lantern would flare as a beam faces her and single Holdfast out among the
+   * three lights, which only their rhythm tells apart.
+   */
+  far: [400, 1500],
   /** Samples of the integral along each ray, per beam. */
   samples: 8,
 } as const;
@@ -190,7 +197,9 @@ const axes: number[] = [];
  * the camera, after the Director has posed it and written the atmosphere.
  */
 export function updateBeams(camera: Camera): void {
-  const level = store.lamp.level;
+  const eye = beamsUniforms.uBeamEye.value.setFromMatrixPosition(camera.matrixWorld);
+  const distance = eye.distanceTo(focus);
+  const level = store.lamp.level * (1 - smoothstep(beamLook.far[0], beamLook.far[1], distance));
   const [r, g, b] = lampColour;
   beamsUniforms.uBeamLight.value.set(r * level, g * level, b * level);
   panelAxes(store.lens.angle, axes).forEach((angle, k) => {
@@ -198,8 +207,6 @@ export function updateBeams(camera: Camera): void {
   });
   const fog = atmosphere.uFog.value;
   const haze = fog.x * Math.exp(-Math.max(focus.y - fog.z, 0) / fog.y);
-  const eye = beamsUniforms.uBeamEye.value.setFromMatrixPosition(camera.matrixWorld);
-  const distance = eye.distanceTo(focus);
   beamsUniforms.uBeamAir.value.set(haze, beamLook.clear[0] * distance, beamLook.clear[1] * distance);
   beamsUniforms.uBeamCameraWorld.value.copy(camera.matrixWorld);
   beamsUniforms.uBeamProjectionInverse.value.copy(camera.projectionMatrixInverse);

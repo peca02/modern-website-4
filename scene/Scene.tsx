@@ -25,6 +25,8 @@ import { Lens } from "@/scene/lantern/Lens";
 import { ShaftIron } from "@/scene/tower/ShaftIron";
 import { Weight } from "@/scene/tower/Weight";
 import { Reef } from "@/scene/reef/Reef";
+import { SeaLights } from "@/scene/ship/SeaLights";
+import { Ship } from "@/scene/ship/Ship";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -118,6 +120,8 @@ export function Scene() {
       <Weight />
       <Crane />
       <Dust />
+      <Ship />
+      <SeaLights />
       <Post chain={chain} />
       <Readiness chain={chain} />
     </Canvas>

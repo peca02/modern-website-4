@@ -13,6 +13,7 @@ import { store } from "@/lib/store";
 import { drawOrder } from "@/scene/drawOrder";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
+import { seaLightUniforms, seaLightsGlsl } from "@/scene/ship/seaLightLook";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
@@ -31,6 +32,7 @@ class SeaMaterial extends ShaderMaterial {
         uGridCentre: { value: new Vector2() },
         uTime: { value: 0 },
         ...sectionUniforms,
+        ...seaLightUniforms,
       },
       vertexShader: /* glsl */ `
         ${seaGlsl}
@@ -66,6 +68,7 @@ class SeaMaterial extends ShaderMaterial {
         uniform vec3 uSection;
         ${sectionClosedGlsl}
         ${screenDoorGlsl}
+        ${seaLightsGlsl}
 
         // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
@@ -147,6 +150,8 @@ class SeaMaterial extends ShaderMaterial {
           vec3 glint = uSunLight * (alpha2 / (PI * d * d)) * visibility * sunFresnel * nDotL;
 
           vec3 colour = mix(body, reflected, fresnel) + glint;
+          // Landfall's three lights on the swell under them.
+          if (uSeaLightsShown > 0.0) colour += seaLightGlint(vWorld, normal, view, nDotV, alpha2);
 
           // Foam: where crests crowd together, where swell breaks over shallow still water, and along the waterline.
           float still = uSeaLevel - (depth < 49.0 ? vWorld.y - depth : -50.0);

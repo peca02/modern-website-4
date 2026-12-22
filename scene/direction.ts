@@ -4,6 +4,7 @@ import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
+import { shipCourse, shipEye, shipPoint, shipTurned, type ShipAttitude } from "@/lib/lighthouse/ship";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { bore, courses, sectionAzimuth } from "@/lib/lighthouse/tower";
 import { clamp01, sample, smoothstep, type Key } from "@/lib/track";
@@ -877,6 +878,12 @@ function zoomOnWeight(shot: Shot, position: number, aspect: number, wound: numbe
   shot.shiftY = (eye - heldCentre) / (2 * heldHalf);
 }
 
+/** A field of view set on the shape's reference screen, widened on a narrower one so it keeps the frame's width. */
+function heldFov(degrees: number, shape: Shape, aspect: number): number {
+  const hold = Math.max(1, referenceAspect[shape] / aspect);
+  return (Math.atan(Math.tan((degrees * Math.PI) / 360) * hold) * 360) / Math.PI;
+}
+
 /** Fills `out` with the orbit's shot at this story position on a screen of this width / height. */
 function shotAt(position: number, aspect: number, out: Shot): Shot {
   const shape = shapeOf(aspect);
@@ -884,8 +891,7 @@ function shotAt(position: number, aspect: number, out: Shot): Shot {
   out.distance = position >= railStop && position <= nightStill ? exitDistance(position) : sample(distance, position);
   out.height = sample(height, position);
   out.targetY = sample(targetY, position);
-  const hold = Math.max(1, referenceAspect[shape] / aspect);
-  out.fov = (Math.atan(Math.tan((sample(fov[shape], position) * Math.PI) / 360) * hold) * 360) / Math.PI;
+  out.fov = heldFov(sample(fov[shape], position), shape, aspect);
   out.shiftX = sample(shiftX[shape], position);
   out.shiftY = sample(shiftY[shape], position);
   return out;
@@ -922,14 +928,55 @@ export function handLampAt(position: number, out: HandLamp): HandLamp {
 export type Point = { x: number; y: number; z: number };
 
 /**
- * The camera at a story position: where it stands, the point it looks at (with the world's up, so no roll), its
- * vertical field of view in degrees for this screen, and its lens shift (where the view's centre lands, as a fraction
- * of the viewport from its centre, x right, y up).
+ * The camera at a story position: where it stands, the point it looks at with the world's up, its roll about that line
+ * (radians, its top leaning right; 0 everywhere but aboard the ship), its vertical field of view in degrees for this
+ * screen, and its lens shift (where the view's centre lands, as a fraction of the viewport from its centre, x right, y up).
  */
-export type Pose = { eye: Point; target: Point; fov: number; shiftX: number; shiftY: number };
+export type Pose = { eye: Point; target: Point; roll: number; fov: number; shiftX: number; shiftY: number };
 
 export function createPose(): Pose {
-  return { eye: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 }, fov: 0, shiftX: 0, shiftY: 0 };
+  return { eye: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 }, roll: 0, fov: 0, shiftX: 0, shiftY: 0 };
+}
+
+/**
+ * Landfall (chapter 10): the visitor stands at the ship's port rail (lib/lighthouse/ship.ts), 4 km from the tower, and
+ * looks along the horizon at the three lights. The eye is fixed to the deck; the look takes only a share of the ship's
+ * pitch and roll, as a standing person's does, so the rail moves against the horizon and the horizon hardly in the frame.
+ */
+const railShot: Readonly<Record<Shape, { readonly fov: number; readonly shiftX: number; readonly shiftY: number }>> = {
+  wide: { fov: 40, shiftX: 0.1, shiftY: 0.12 },
+  portrait: { fov: 66, shiftX: 0, shiftY: 0.16 },
+};
+const lookShare = 0.4;
+
+/** Whether the visitor stands aboard the ship at this story position. */
+export function isAboard(position: number): boolean {
+  return position >= thresholds.aboard[0] && position < thresholds.aboard[1];
+}
+
+/** How far the story has turned the ship toward safe water, 0 to 1. */
+export function shipTurnAt(position: number): number {
+  return smoothstep(thresholds.landfallTurn[0], thresholds.landfallTurn[1], position);
+}
+
+const shipLook: Point = { x: 0, y: 0, z: 0 };
+const shipUp: Point = { x: 0, y: 0, z: 0 };
+
+function shipPose(position: number, aspect: number, out: Pose, ship: ShipAttitude): Pose {
+  const shape = shapeOf(aspect);
+  const shot = railShot[shape];
+  shipPoint(shipEye.x, shipEye.y, shipEye.z, ship, tideHeight(tide(position)), out.eye);
+  const aside = shipCourse.look - shipCourse.heading;
+  shipTurned(Math.sin(aside), 0, -Math.cos(aside), ship, lookShare, shipLook);
+  shipTurned(0, 1, 0, ship, lookShare, shipUp);
+  out.target.x = out.eye.x + shipLook.x;
+  out.target.y = out.eye.y + shipLook.y;
+  out.target.z = out.eye.z + shipLook.z;
+  out.roll = Math.asin((shipUp.z * shipLook.x - shipUp.x * shipLook.z) / Math.hypot(shipLook.x, shipLook.z));
+  out.fov = heldFov(shot.fov, shape, aspect);
+  out.shiftX = shot.shiftX;
+  out.shiftY = shot.shiftY;
+  return out;
 }
 
 const orbitShot: Shot = { azimuth: 0, distance: 0, height: 0, targetY: 0, fov: 0, shiftX: 0, shiftY: 0 };
@@ -939,12 +986,15 @@ const railTarget: Point = { x: 0, y: 0, z: 0 };
 /**
  * Fills `out` with the camera at this story position on a screen of this width / height: the orbit, and through the
  * climb the rail, their positions and look targets blended (never their angles); in First light the clockwork's
- * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight). The Director and every
- * script that poses the camera use this, so the blend and the zoom exist once; it allocates nothing.
+ * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight); in Landfall it stands at
+ * the ship's rail as she lies now (store.ship). The Director and every script that poses the camera use this, so the
+ * blend and the zoom exist once; it allocates nothing.
  */
-export function poseAt(position: number, aspect: number, out: Pose, wound: number): Pose {
+export function poseAt(position: number, aspect: number, out: Pose, wound: number, ship: ShipAttitude): Pose {
+  if (isAboard(position)) return shipPose(position, aspect, out, ship);
   const shot = shotAt(position, aspect, orbitShot);
   if (position > nightEnd && position < firstLightOut) zoomOnWeight(shot, position, aspect, wound);
+  out.roll = 0;
   out.fov = shot.fov;
   out.shiftX = shot.shiftX;
   out.shiftY = shot.shiftY;

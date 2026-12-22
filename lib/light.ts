@@ -1,10 +1,11 @@
-import { at } from "@/lib/beats";
+import { at, tide } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { lamp, lantern, lens, lensSections } from "@/lib/lighthouse/lantern";
-import { highWater } from "@/lib/lighthouse/tide";
+import { shipEye, shipStation } from "@/lib/lighthouse/ship";
+import { highWater, tideHeight } from "@/lib/lighthouse/tide";
 import { focalPlane } from "@/lib/lighthouse/tower";
 import type { Store } from "@/lib/store";
-import { clamp01 } from "@/lib/track";
+import { clamp01, smoothstep } from "@/lib/track";
 
 /**
  * The light's rhythm (docs/ART_DIRECTION.md, Signature moments 5): the lens's turn, which the scene shows and which the
@@ -129,3 +130,85 @@ export const beam = {
 
 /** How far behind the focus the beam's cone has its apex, metres. */
 export const beamApex = beam.aperture / Math.tan(beam.spread);
+
+/**
+ * What a light shows to a ship as its beam's axis stands `off` radians from her: whole near the axis, gone at the
+ * beam's edge, and before and after it, a few degrees wide, a faint loom of the light in the haze.
+ */
+const flashSeen = { whole: 0.026, loom: 0.14, loomLevel: 0.07 } as const;
+
+function beamSeen(off: number): number {
+  const away = Math.abs(off);
+  const loom = 1 - clamp01(away / flashSeen.loom);
+  return Math.max(1 - smoothstep(flashSeen.whole, beam.spread, away), flashSeen.loomLevel * loom * loom);
+}
+
+/** Holdfast's light as the ship sees it, 0 to 1, with the lens turned by angle: from the panel nearest to facing her. */
+function holdfastSeen(angle: number): number {
+  let nearest = Math.PI;
+  for (const centre of panelCentres) nearest = Math.min(nearest, Math.abs(wrapHalfTurn(shipStation.angle - (centre + angle))));
+  return beamSeen(nearest);
+}
+
+/** A flashing light of another station: `group` flashes `spacing` seconds apart every `period` seconds, the first at 0. */
+function groupSeen(time: number, group: number, spacing: number, period: number): number {
+  let level = 0;
+  for (let k = 0; k < group; k += 1) {
+    const since = time - k * spacing;
+    level = Math.max(level, beamSeen(lensFullSpeed * (since - period * Math.round(since / period))));
+  }
+  return level;
+}
+
+/** An occulting light: steady, and dark for `dark` seconds in the middle of every `period`, over short ramps. */
+const occultingRamp = 0.12;
+
+function occultingSeen(time: number, dark: number, period: number): number {
+  const phase = time - period * Math.floor(time / period);
+  return smoothstep((dark - occultingRamp) / 2, (dark + occultingRamp) / 2, Math.abs(phase - period / 2));
+}
+
+const other = { group: 2, spacing: 2.5, groupPeriod: 10, dark: 2, occultingPeriod: 8 } as const;
+
+export type SeaLight = {
+  /** As a chart writes its rhythm. */
+  readonly rhythm: string;
+  readonly position: readonly [x: number, y: number, z: number];
+  /** What the ship sees of it, 0 to 1, at a scene clock time and a turn of Holdfast's lens; all three show at rest. */
+  readonly seen: (time: number, lensAngle: number) => number;
+};
+
+/** The visitor's height at sea in Landfall, for the two other lights to stand as high over the horizon as Holdfast. */
+const eyeAtSea = tideHeight(tide(at("landfall", 0.5))) + shipEye.y;
+
+/** A light `left` radians left of Holdfast from the ship, at this distance, as high over the horizon as Holdfast. */
+function besideHoldfast(left: number, distance: number): SeaLight["position"] {
+  const bearing = shipStation.toTower - left;
+  const rise = (lamp.focus[1] - eyeAtSea) / shipStation.distance;
+  return [shipStation.x + Math.sin(bearing) * distance, eyeAtSea + rise * distance, shipStation.z - Math.cos(bearing) * distance];
+}
+
+const apart = (9.5 * Math.PI) / 180;
+
+/**
+ * The three lights on Landfall's horizon (docs/ART_DIRECTION.md, Signature moments 6), from left to right as the ship
+ * first sees them: an occulting light, a group of two flashes, and Holdfast, whose flashes are the lens's turn. They
+ * look alike; only the rhythm tells them apart (scripts/check-lights.mjs).
+ */
+export const seaLights: readonly SeaLight[] = [
+  {
+    rhythm: `Oc ${other.occultingPeriod}s`,
+    position: besideHoldfast(2 * apart, 5200),
+    seen: (time) => occultingSeen(time, other.dark, other.occultingPeriod),
+  },
+  {
+    rhythm: `Fl(${other.group}) ${other.groupPeriod}s`,
+    position: besideHoldfast(apart, 6000),
+    seen: (time) => groupSeen(time, other.group, other.spacing, other.groupPeriod),
+  },
+  {
+    rhythm: `Fl(${lens.panels}) ${lens.turn}s`,
+    position: [lamp.focus[0], lamp.focus[1], lamp.focus[2]],
+    seen: (_, lensAngle) => holdfastSeen(lensAngle),
+  },
+];
