@@ -143,10 +143,13 @@ function beamSeen(off: number): number {
   return Math.max(1 - smoothstep(flashSeen.whole, beam.spread, away), flashSeen.loomLevel * loom * loom);
 }
 
-/** Holdfast's light as the ship sees it, 0 to 1, with the lens turned by angle: from the panel nearest to facing her. */
-function holdfastSeen(angle: number): number {
+/**
+ * Holdfast's light as an eye on this bearing from the tower (a plan angle) sees it, 0 to 1, with the lens turned by
+ * angle: from the panel nearest to facing it.
+ */
+function holdfastSeen(angle: number, bearing: number): number {
   let nearest = Math.PI;
-  for (const centre of panelCentres) nearest = Math.min(nearest, Math.abs(wrapHalfTurn(shipStation.angle - (centre + angle))));
+  for (const centre of panelCentres) nearest = Math.min(nearest, Math.abs(wrapHalfTurn(bearing - (centre + angle))));
   return beamSeen(nearest);
 }
 
@@ -174,8 +177,11 @@ export type SeaLight = {
   /** As a chart writes its rhythm. */
   readonly rhythm: string;
   readonly position: readonly [x: number, y: number, z: number];
-  /** What the ship sees of it, 0 to 1, at a scene clock time and a turn of Holdfast's lens; all three show at rest. */
-  readonly seen: (time: number, lensAngle: number) => number;
+  /**
+   * What an eye on this bearing from the tower (a plan angle) sees of it, 0 to 1, at a scene clock time and a turn of
+   * Holdfast's lens; from the ship all three show at rest. The other two keep one rhythm for every eye.
+   */
+  readonly seen: (time: number, lensAngle: number, bearing: number) => number;
 };
 
 /** The visitor's height at sea in Landfall, for the two other lights to stand as high over the horizon as Holdfast. */
@@ -209,6 +215,6 @@ export const seaLights: readonly SeaLight[] = [
   {
     rhythm: `Fl(${lens.panels}) ${lens.turn}s`,
     position: [lamp.focus[0], lamp.focus[1], lamp.focus[2]],
-    seen: (_, lensAngle) => holdfastSeen(lensAngle),
+    seen: (_, lensAngle, bearing) => holdfastSeen(lensAngle, bearing),
   },
 ];

@@ -92,14 +92,14 @@ declare module "@react-three/fiber" {
   }
 }
 
-/** The three lights on Landfall's horizon, mounted from the start and drawn while the visitor stands aboard. */
+/** The three lights on Landfall's horizon, mounted from the start and drawn while the eye stands far out at sea. */
 export function SeaLights() {
   const [geometry] = useState(createQuads);
   const mesh = useRef<Mesh>(null);
   const material = useRef<SeaLightMaterial>(null);
 
   useFrame((state) => {
-    const shown = updateSeaLights();
+    const shown = updateSeaLights(state.camera.position);
     if (mesh.current) mesh.current.visible = shown;
     if (!shown || !material.current) return;
     const { width, height } = state.size;

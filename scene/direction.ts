@@ -1,13 +1,13 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storyEnd, thresholds, tide, timeOfDay, towerClosing, towerSweep } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, thresholds, tide, timeOfDay, towerClosing, towerSweep } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
-import { shipCourse, shipEye, shipPoint, shipTurned, type ShipAttitude } from "@/lib/lighthouse/ship";
+import { shipCourse, shipEye, shipPoint, shipStation, shipTurned, type ShipAttitude } from "@/lib/lighthouse/ship";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { bore, courses, sectionAzimuth } from "@/lib/lighthouse/tower";
-import { clamp01, sample, smoothstep, type Key } from "@/lib/track";
+import { clamp01, lerp, sample, smoothstep, type Key } from "@/lib/track";
 
 /**
  * All scene timing: keyframe tracks over the story position, like a shot list. Story camera moves
@@ -47,10 +47,6 @@ type PerShape = Readonly<Record<Shape, readonly Key[]>>;
 /** The climb is first person and centred; Night's pull-back brings the subject right of centre (wide) or up (portrait). */
 const climbIn = at("climb", 0);
 const climbCentred = at("climb", 0.12);
-/** Holdfast closes centred: the subject on the vertical axis above the text, a little wider. */
-const closingIn = at("landfall", 0.9);
-const closingFramed = at("holdfast", 0.1);
-
 
 /**
  * Low water (chapter 1): from off the reef's north-west end, looking along the strike toward the morning sun, so
@@ -566,7 +562,6 @@ const azimuth: readonly Key[] = [
   [railStop, sectionAzimuth],
   [nightEnd, sectionAzimuth],
   [firstLightOut, sectionAzimuth],
-  [storyEnd, Math.PI * 0.5 + 0.35],
 ];
 const distance: readonly Key[] = [
   [lowWaterIn, 76],
@@ -638,7 +633,6 @@ const height: readonly Key[] = [
   [nightEnd, nightShot.height],
   [firstLightFramed, firstLightShot.height],
   [firstLightOut, firstLightShot.height],
-  [closingIn, nightShot.height],
 ];
 const targetY: readonly Key[] = [
   [lowWaterIn, 1.5],
@@ -670,7 +664,6 @@ const targetY: readonly Key[] = [
   [nightEnd, nightShot.height],
   [firstLightFramed, firstLightShot.height],
   [firstLightOut, firstLightShot.height],
-  [closingIn, nightShot.height],
 ];
 
 const fov: PerShape = {
@@ -690,8 +683,6 @@ const fov: PerShape = {
     [nightStill, 40],
     [nightEnd, 40],
     [firstLightOut, 40],
-    [closingIn, 32],
-    [closingFramed, 38],
   ],
   portrait: [
     [lowWaterOut, 56],
@@ -721,8 +712,6 @@ const fov: PerShape = {
     [nightEnd, 47],
     [firstLightFramed, firstLightShot.portraitFov],
     [firstLightOut, firstLightShot.portraitFov],
-    [closingIn, 44],
-    [closingFramed, 52],
   ],
 };
 
@@ -740,8 +729,6 @@ const shiftX: PerShape = {
     [climbCentred, 0],
     [ringsFilled, 0],
     [nightStill, 0.2],
-    [closingIn, 0.2],
-    [closingFramed, 0],
   ],
   portrait: [[0, 0]],
 };
@@ -757,8 +744,6 @@ const shiftY: PerShape = {
     [nightEnd, 0],
     [firstLightFramed, firstLightShot.wideShiftY],
     [firstLightOut, firstLightShot.wideShiftY],
-    [closingIn, 0],
-    [closingFramed, 0.14],
   ],
   portrait: [
     [lowWaterOut, 0.1],
@@ -788,8 +773,6 @@ const shiftY: PerShape = {
     [nightEnd, 0.12],
     [firstLightFramed, firstLightShot.portraitShiftY],
     [firstLightOut, firstLightShot.portraitShiftY],
-    [closingIn, 0.18],
-    [closingFramed, 0.22],
   ],
 };
 
@@ -938,20 +921,72 @@ export function createPose(): Pose {
   return { eye: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 }, roll: 0, fov: 0, shiftX: 0, shiftY: 0 };
 }
 
+/** How the camera frames a shot on the shape's reference screen: its vertical field of view in degrees and its lens shift. */
+type Framing = { readonly fov: number; readonly shiftX: number; readonly shiftY: number };
+
 /**
  * Landfall (chapter 10): the visitor stands at the ship's port rail (lib/lighthouse/ship.ts), 4 km from the tower, and
  * looks along the horizon at the three lights. The eye is fixed to the deck; the look takes only a share of the ship's
  * pitch and roll, as a standing person's does, so the rail moves against the horizon and the horizon hardly in the frame.
  */
-const railShot: Readonly<Record<Shape, { readonly fov: number; readonly shiftX: number; readonly shiftY: number }>> = {
+const railShot: Readonly<Record<Shape, Framing>> = {
   wide: { fov: 40, shiftX: 0.1, shiftY: 0.12 },
   portrait: { fov: 66, shiftX: 0, shiftY: 0.16 },
 };
 const lookShare = 0.4;
 
-/** Whether the visitor stands aboard the ship at this story position. */
-export function isAboard(position: number): boolean {
-  return position >= thresholds.aboard[0] && position < thresholds.aboard[1];
+/**
+ * Holdfast closes centred: the tower on the vertical axis above the text, seen from Night's distance and height on the
+ * ship's bearing. Temporary, until phase 7b gives the chapter its storm.
+ */
+const closingShot: Readonly<Record<Shape, Framing>> = {
+  wide: { fov: 50, shiftX: 0, shiftY: 0.14 },
+  portrait: { fov: 62, shiftX: 0, shiftY: 0.22 },
+};
+
+/**
+ * The crossing between the lit tower and the ship's rail (docs/ART_DIRECTION.md, Scene and rendering, Landfall): from
+ * First light's last frame the camera backs away over the sea, looking level at the tower, until it stands at the rail
+ * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way, over the same scroll. The eye
+ * moves at an even rate for what it leaves and for what it reaches: the logarithm of its distance from the tower over
+ * its distance from the rail (and `near`, the scale of what stands round it there) runs from end to end on one curve
+ * (crossingWay), so the tower shrinks and the ship closes in evenly though 4 km lie between.
+ */
+const crossing = {
+  distance: nightShot.distance,
+  near: 3,
+  /**
+   * The share of the way at which the eye is this many metres short of the rail, so the last third of the scroll brings it
+   * in over the ship, whose bow comes into the frame about 8 m out.
+   */
+  boarding: { from: 0.68, metres: 13 },
+  /**
+   * By this share of the way out the eye has swung round the tower to the ship's bearing, about 160 m short of her,
+   * so it comes in along one line over the port bow, clear of the jackstaff; by `framed` the look and the frame are the
+   * rail's. On the way back it keeps the ship's bearing.
+   */
+  swung: 0.5,
+  framed: 0.6,
+  /** The eye comes down from the focal plane's height with the logarithm of its distance from the rail over this, metres. */
+  descent: 20,
+  /** From this far to this near, in metres, the eye takes the ship's own motion, so it passes over her rail as she moves. */
+  rides: [80, 15],
+} as const;
+/** The logarithm above, this many metres short of the rail. */
+const crossingLog = (left: number) => Math.log((shipStation.distance - left) / (left + crossing.near));
+/** Its curve over the way out (0 at the tower, 1 at the rail), from rest to rest. */
+const crossingWay: readonly Key[] = [
+  [0, crossingLog(shipStation.distance - crossing.distance)],
+  [crossing.boarding.from, crossingLog(crossing.boarding.metres)],
+  [1, crossingLog(0)],
+];
+const crossingScreens = screensBetween(firstLightOut, thresholds.aboard[0]);
+
+/** How far the camera is from the tower toward the ship's rail, 0 to 1, evenly in screen heights of scroll out and back. */
+function crossingAt(position: number): number {
+  if (position < thresholds.aboard[0]) return clamp01(screensBetween(firstLightOut, position) / crossingScreens);
+  if (position < thresholds.aboard[1]) return 1;
+  return clamp01(1 - screensBetween(thresholds.aboard[1], position) / crossingScreens);
 }
 
 /** How far the story has turned the ship toward safe water, 0 to 1. */
@@ -961,21 +996,58 @@ export function shipTurnAt(position: number): number {
 
 const shipLook: Point = { x: 0, y: 0, z: 0 };
 const shipUp: Point = { x: 0, y: 0, z: 0 };
+const shipLies: Point = { x: 0, y: 0, z: 0 };
+const riding: ShipAttitude = { heading: 0, heave: 0, pitch: 0, roll: 0 };
 
-function shipPose(position: number, aspect: number, out: Pose, ship: ShipAttitude): Pose {
+/** Fills `out` with the camera on the crossing and at the rail, from `shot`, the frame First light's tracks end on. */
+function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, ship: ShipAttitude): Pose {
   const shape = shapeOf(aspect);
-  const shot = railShot[shape];
-  shipPoint(shipEye.x, shipEye.y, shipEye.z, ship, tideHeight(tide(position)), out.eye);
-  const aside = shipCourse.look - shipCourse.heading;
-  shipTurned(Math.sin(aside), 0, -Math.cos(aside), ship, lookShare, shipLook);
-  shipTurned(0, 1, 0, ship, lookShare, shipUp);
+  const way = crossingAt(position);
+  const back = position >= thresholds.aboard[1];
+  const framed = smoothstep(0, crossing.framed, way);
+  const swung = back ? 1 : smoothstep(0, crossing.swung, way);
+
+  const distance = (shipStation.distance + crossing.near) / (1 + Math.exp(-sample(crossingWay, way, "monotone")));
+  const left = Math.max(shipStation.distance - distance, 0);
+  const orbit = lerp(shot.azimuth, -shipStation.toTower, swung);
+  const still = tideHeight(tide(position));
+  const over = Math.log(1 + left / crossing.descent) / Math.log(1 + (shipStation.distance - crossing.distance) / crossing.descent);
+  out.eye.x = Math.sin(orbit) * distance;
+  out.eye.y = lerp(still + shipEye.y, back ? nightShot.height : shot.height, over);
+  out.eye.z = Math.cos(orbit) * distance;
+
+  // Near the ship the eye moves as a point of hers would: her motion where the eye stands in her own frame.
+  const rides = smoothstep(crossing.rides[0], crossing.rides[1], left);
+  riding.heading = ship.heading;
+  riding.heave = ship.heave * rides;
+  riding.pitch = ship.pitch * rides;
+  riding.roll = ship.roll * rides;
+  if (rides > 0) {
+    const along = shipStation.toTower - ship.heading;
+    const x = shipEye.x + Math.sin(along) * left;
+    const y = out.eye.y - still;
+    const z = shipEye.z - Math.cos(along) * left;
+    shipPoint(x, y, z, riding, still, shipLies);
+    out.eye.x += shipLies.x - (shipStation.x + Math.sin(shipStation.toTower) * left);
+    out.eye.y = shipLies.y;
+    out.eye.z += shipLies.z - (shipStation.z - Math.cos(shipStation.toTower) * left);
+  }
+
+  // The look: at the tower, turned to the rail's look as she lies now, by a share of her pitch and roll.
+  const railLook = ship.heading + shipCourse.look - shipCourse.heading;
+  const aside = -orbit + (railLook - shipStation.toTower) * framed - ship.heading;
+  shipTurned(Math.sin(aside), 0, -Math.cos(aside), riding, lookShare, shipLook);
+  shipTurned(0, 1, 0, riding, lookShare, shipUp);
   out.target.x = out.eye.x + shipLook.x;
   out.target.y = out.eye.y + shipLook.y;
   out.target.z = out.eye.z + shipLook.z;
   out.roll = Math.asin((shipUp.z * shipLook.x - shipUp.x * shipLook.z) / Math.hypot(shipLook.x, shipLook.z));
-  out.fov = heldFov(shot.fov, shape, aspect);
-  out.shiftX = shot.shiftX;
-  out.shiftY = shot.shiftY;
+
+  const rail = railShot[shape];
+  const closing = closingShot[shape];
+  out.fov = heldFov(lerp(back ? closing.fov : sample(fov[shape], position), rail.fov, framed), shape, aspect);
+  out.shiftX = lerp(back ? closing.shiftX : shot.shiftX, rail.shiftX, framed);
+  out.shiftY = lerp(back ? closing.shiftY : shot.shiftY, rail.shiftY, framed);
   return out;
 }
 
@@ -986,14 +1058,14 @@ const railTarget: Point = { x: 0, y: 0, z: 0 };
 /**
  * Fills `out` with the camera at this story position on a screen of this width / height: the orbit, and through the
  * climb the rail, their positions and look targets blended (never their angles); in First light the clockwork's
- * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight); in Landfall it stands at
- * the ship's rail as she lies now (store.ship). The Director and every script that poses the camera use this, so the
- * blend and the zoom exist once; it allocates nothing.
+ * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight); from First light's end it
+ * crosses to the ship's rail, as she lies now (store.ship), and back (crossingPose). The Director and every script that
+ * poses the camera use this, so the blend and the zoom exist once; it allocates nothing.
  */
 export function poseAt(position: number, aspect: number, out: Pose, wound: number, ship: ShipAttitude): Pose {
-  if (isAboard(position)) return shipPose(position, aspect, out, ship);
   const shot = shotAt(position, aspect, orbitShot);
-  if (position > nightEnd && position < firstLightOut) zoomOnWeight(shot, position, aspect, wound);
+  if (position >= firstLightOut) return crossingPose(position, aspect, out, shot, ship);
+  if (position > nightEnd) zoomOnWeight(shot, position, aspect, wound);
   out.roll = 0;
   out.fov = shot.fov;
   out.shiftX = shot.shiftX;

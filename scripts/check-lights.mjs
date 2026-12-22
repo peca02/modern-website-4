@@ -9,6 +9,7 @@ import "./lib/alias.mjs";
 
 const { advanceLens, seaLights } = await import("../lib/light.ts");
 const { storyEnd } = await import("../lib/beats.ts");
+const { shipStation } = await import("../lib/lighthouse/ship.ts");
 
 const step = 0.001;
 const seconds = 60;
@@ -56,7 +57,7 @@ const samples = Math.round(seconds / step);
 for (let i = 0; i <= samples; i += 1) {
   const time = i * step;
   advanceLens(turn, time, storyEnd, 100, 1);
-  seaLights.forEach((light, k) => levels[k].push(light.seen(time, turn.angle)));
+  seaLights.forEach((light, k) => levels[k].push(light.seen(time, turn.angle, shipStation.angle)));
 }
 
 const rhythms = seaLights.map((light) => light.rhythm);

@@ -15,6 +15,7 @@ import { lensRingArrival } from "@/lib/build";
 import { lantern, lens, lensFrame } from "@/lib/lighthouse/lantern";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { smoothstep } from "@/lib/track";
 import { lensCopyRest } from "@/scene/direction";
 import { behindRadius, glassUniforms } from "@/scene/lantern/glass";
 import { lampCopyShare } from "@/scene/lantern/lampLight";
@@ -30,8 +31,9 @@ import { lampCopyShare } from "@/scene/lantern/lampLight";
  * The lower tiers, a story before the lens's first ring, a view without the lens, an eye inside the lens and the story
  * from the rail's stop at the bullseye's side on (scene/direction.ts lensCopyRest: the way out through the bullseye,
  * where the section opens again, and Night) until the lamp lights in First light, whose light changes the lens's image
- * anyway (scene/lantern/lampLight.ts), skip it and leave uRefraction 0. While the lamp's flame catches or dies away the
- * copy takes the share lampCopyShare gives, so the lens's image moves evenly between the two.
+ * anyway (scene/lantern/lampLight.ts), skip it and leave uRefraction 0, and so does an eye far from the tower in
+ * Landfall. While the lamp's flame catches or dies away the copy takes the share lampCopyShare gives, and as the eye goes
+ * away or comes back copyNear's, so the lens's image moves evenly between the two.
  */
 
 const lensStart = Math.min(...lensRingArrival.map(([start]) => start));
@@ -43,6 +45,18 @@ const lensBounds = new Sphere(new Vector3(0, (bottom + top) / 2, 0), Math.hypot(
 
 const frustum = new Frustum();
 const viewProjection = new Matrix4();
+
+/**
+ * Metres from the lens over which its image leaves the copy for the environment as the camera backs away from the tower
+ * after First light, and comes back to it on the way in: by then a panel is a few pixels wide. First light's camera
+ * stands nearer than the first.
+ */
+const copyFades = [150, 300] as const;
+
+function copyNear(camera: Camera): number {
+  const { x, z } = camera.position;
+  return 1 - smoothstep(copyFades[0], copyFades[1], Math.hypot(x, z));
+}
 
 let copy: WebGLRenderTarget | null = null;
 
@@ -97,7 +111,7 @@ function copyBuffer(renderer: WebGLRenderer, buffer: WebGLRenderTarget): WebGLRe
 /** An object's onBeforeRender: copies the chain's buffer for the lens's panels where the tier refracts the scene. */
 export function copyBehindGlass(renderer: WebGLRenderer, _scene: unknown, camera: Camera): void {
   const { position } = store.story;
-  const share = position < lensCopyRest ? 1 : lampCopyShare(store.lamp.level);
+  const share = position < lensCopyRest ? 1 : lampCopyShare(store.lamp.level) * copyNear(camera);
   const buffer = renderer.getRenderTarget();
   const on =
     buffer !== null &&

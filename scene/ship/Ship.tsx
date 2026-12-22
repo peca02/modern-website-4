@@ -6,11 +6,10 @@ import { type Color, Matrix3, Matrix4, MeshStandardMaterial, Vector3, type IUnif
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
-import { shipHull, shipPoint, shipTurned } from "@/lib/lighthouse/ship";
+import { shipHull, shipPoint, shipStation, shipTurned } from "@/lib/lighthouse/ship";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { mixOklab, rgbOf } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { isAboard } from "@/scene/direction";
 import { handLampUniforms } from "@/scene/handLamp";
 import { lampUniforms } from "@/scene/lantern/lampLight";
 import { bollardPlace, createShip, shipBollard, shipMargin, shipMaterials, shipPins, shipRail, shipStay } from "@/scene/ship/shipGeometry";
@@ -411,17 +410,23 @@ declare module "@react-three/fiber" {
   }
 }
 
-/** Mounted from the start, so its program compiles with the rest, and drawn only while the visitor stands aboard. */
+/**
+ * Metres from the eye's station within which the ship is drawn. The camera comes aboard and leaves looking at the tower,
+ * so she stands behind it until it is within her 17 m of deck ahead of the station.
+ */
+const shownWithin = 40;
+
+/** Mounted from the start, so its program compiles with the rest, and drawn only while the eye is near her. */
 export function Ship() {
   const [geometry] = useState(createShip);
   const mesh = useRef<Mesh>(null);
   const scratch = useRef({ x: new Vector3(), y: new Vector3(), z: new Vector3(), at: new Vector3(), turn: new Matrix4() });
 
-  useFrame(() => {
+  useFrame((state) => {
     const ship = mesh.current;
     if (!ship) return;
-    const position = store.story.position;
-    ship.visible = isAboard(position);
+    const eye = state.camera.position;
+    ship.visible = Math.hypot(eye.x - shipStation.x, eye.z - shipStation.z) < shownWithin;
     if (!ship.visible) return;
     const { x, y, z, at, turn } = scratch.current;
     shipTurned(1, 0, 0, store.ship, 1, x);

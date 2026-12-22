@@ -30,6 +30,7 @@ import { Ship } from "@/scene/ship/Ship";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { toneMapping } from "@/scene/sky/toneMapping";
+import { Works } from "@/scene/Works";
 import type { TierName } from "@/types/quality";
 
 function hasWebGL2(): boolean {
@@ -105,21 +106,23 @@ export function Scene() {
       <Anchors />
       <Sky />
       <Sea />
-      <Reef />
-      <Bed />
-      <Cap />
-      <Courses />
-      <ShaftIron />
-      <Floors />
-      <Furniture />
-      <Lantern />
-      <Lens />
-      <Lamp />
+      <Works>
+        <Reef />
+        <Bed />
+        <Cap />
+        <Courses />
+        <ShaftIron />
+        <Floors />
+        <Furniture />
+        <Lantern />
+        <Lens />
+        <Lamp />
+        <Weight />
+        <Crane />
+        <Dust />
+      </Works>
       <Beams chain={chain} />
       <Flash chain={chain} />
-      <Weight />
-      <Crane />
-      <Dust />
       <Ship />
       <SeaLights />
       <Post chain={chain} />

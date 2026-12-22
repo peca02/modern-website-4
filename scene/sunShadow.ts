@@ -229,12 +229,18 @@ export function createShadowState(tier: Tier): ShadowState {
   return { tier, sun: new Vector3(0, 1, 0), position: 0, closing: 0, release: -1, weight: 0, lens: 0, width: 1, height: 1 };
 }
 
-const drawn = { size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, lens: Number.NaN, width: Number.NaN, height: Number.NaN };
+/**
+ * Seen from further than this many metres (Landfall's way out and back) the shadows are a few pixels, so the map rests as
+ * it was last drawn, the turning lens included, until the light has moved by this angle (radians).
+ */
+const rests = { beyond: 300, turned: 0.05 } as const;
+
+const drawn = { sun: new Vector3(), size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, lens: Number.NaN, width: Number.NaN, height: Number.NaN };
 
 /**
  * Points the light along the sun or the moon and keeps its shadow for the tier: the map at its size, drawn again
  * whenever what it shows has changed (the story position, the closing stone and its hook, the weight, the lens's turn, the screen), and only while
- * the light is up and shines; on tiers without one no map at all, its memory freed and its term off, and the materials'
+ * the light is up and shines; seen from far out at sea it rests (rests); on tiers without one no map at all, its memory freed and its term off, and the materials'
  * contact shading instead.
  */
 export function updateSunShadow(light: DirectionalLight, camera: Camera, state: ShadowState): void {
@@ -265,6 +271,9 @@ export function updateSunShadow(light: DirectionalLight, camera: Camera, state: 
     drawn.width === state.width &&
     drawn.height === state.height;
   if (same) return;
+  const far = Math.hypot(camera.position.x, camera.position.z) > rests.beyond;
+  if (far && drawn.size === size && drawn.sun.angleTo(state.sun) < rests.turned) return;
+  drawn.sun.copy(state.sun);
   drawn.size = size;
   drawn.position = state.position;
   drawn.closing = state.closing;

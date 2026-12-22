@@ -38,6 +38,8 @@ const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
  * (as in a long chapter, its last 0.36). Nothing else in the site changes length.
  */
 const firstLightScreens = { rise: 0.15 * long, visitor: 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
+/** Landfall's first screen heights: the camera's way from the lit tower out to the ship's rail (scene/direction.ts). */
+const landfallWayOut = 0.9;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
@@ -57,7 +59,7 @@ export const chapterLength: Readonly<Record<ChapterId, number>> = {
   climb: lengthOf.twiceLong,
   night: lengthOf.medium,
   "first-light": lengthOf.firstLight,
-  landfall: lengthOf.medium,
+  landfall: lengthOf.long,
   holdfast: lengthOf.long,
 };
 
@@ -333,8 +335,12 @@ export const thresholds = {
   crankEnabled: firstLightAt(firstLightScreens.rise),
   crankAutoStart: firstLightAt(firstLightScreens.rise + firstLightScreens.visitor),
   crankAutoWound: firstLightAt(firstLightWound),
-  /** Landfall: the visitor stands at the ship's rail from here to here; without an answer the ship turns over landfallTurn. */
-  aboard: [at("landfall", 0.28), at("landfall", 0.86)],
+  /**
+   * Landfall: the visitor stands at the ship's rail from here to here, after the way out and before the way back over the
+   * same scroll (scene/direction.ts); the question is answered meanwhile, the text leaves over the chapter's last screen
+   * height, and without an answer the ship turns over landfallTurn.
+   */
+  aboard: [at("landfall", landfallWayOut / lengthOf.long), at("landfall", 0.86)],
   landfallTurn: [at("landfall", 0.72), at("landfall", 0.85)],
 } as const;
 
