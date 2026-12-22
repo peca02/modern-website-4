@@ -1099,13 +1099,14 @@ export function airAt(position: number, out: Air): Air {
 }
 
 /**
- * How soft the sea and the sky are drawn behind a near part (0 to 1; docs/ART_DIRECTION.md, Sea): while the rooms are
- * furnished, and from the deck's slabs to the finished lens. It comes and goes with the camera's own moves, each over
- * about half a screen height of scroll, and is exactly 0 elsewhere, the key states included.
+ * How soft the sea and the sky are drawn behind a near part (0 to 1; docs/ART_DIRECTION.md, Sea): from the camera's
+ * way in to the rooms until they are furnished, and from the deck's slabs to the finished lens. It comes and goes with
+ * the camera's own moves, each over about half a screen height of scroll, and is exactly 0 elsewhere, the key states
+ * included.
  */
 const softness: readonly Key[] = [
-  [storeIn, 0],
-  [kitchenIn, 1],
+  [at("rooms", 0), 0],
+  [storeIn, 1],
   [watchIn, 1],
   [roomsAll, 0],
   [at("lantern", 0), 0],
