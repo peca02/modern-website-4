@@ -1,4 +1,4 @@
-import { Vector3, Vector4, type IUniform } from "three";
+import { Vector2, Vector3, Vector4, type IUniform } from "three";
 import { float } from "@/lib/lighthouse/glsl";
 import { srgbToLinear, type Rgb } from "@/lib/palette";
 import { sample, smoothstep, type Key } from "@/lib/track";
@@ -41,6 +41,11 @@ export const atmosphere = {
   /** Clouds: cover 0–1, sunlit brightness, shadowed brightness, drift time in seconds. */
   uCloud: { value: new Vector4(0, 1, 0.5, 0) },
   /**
+   * How soft the sea and the sky are drawn behind a near part (scene/direction.ts softnessAt): the share, and the
+   * device pixels the sea's detail is spread over. At 0 every expression that reads it gives its plain value exactly.
+   */
+  uSoftness: { value: new Vector2() },
+  /**
    * What a surface near sea level sees all around (skyEnvironment) as nine spherical-harmonic coefficients of its
    * radiance, in the basis of three's SphericalHarmonics3; skyIrradiance turns them into the light on a surface.
    */
@@ -68,6 +73,9 @@ const maskOuter = Math.cos((36 * Math.PI) / 180);
 const discRadius = 0.0047;
 const zenithScale = 0.26;
 
+/** At full softness the sea's detail is spread over this share of the frame's height. */
+const softWidth = 0.003;
+
 /** Height of the surfaces the environment lights (metres): the reef and the tower's foot look down through this much fog. */
 const observerHeight = 2;
 /** Light coming back out of deep water, as a share of the sky's ambient (the sea's body colour in scene/sea/Sea.tsx). */
@@ -86,6 +94,7 @@ uniform vec3 uFog;
 uniform vec4 uCloud;
 uniform vec3 uTrueSun;
 uniform vec4 uMoon;
+uniform vec2 uSoftness;
 
 float skyGlowLobe(float mu) {
   float m = max(mu, 0.0);
@@ -117,7 +126,7 @@ float skyFbm(vec2 p, int octaves) {
     if (i >= octaves) break;
     value += amplitude * gradientNoise(p).x;
     p = turn * p * 2.03 + 17.1;
-    amplitude *= 0.5;
+    amplitude *= 0.5 - 0.1 * uSoftness.x;
   }
   return value;
 }
@@ -136,6 +145,8 @@ vec4 skyClouds(vec3 direction, int octaves) {
   float shape = skyFbm(p, octaves) * 0.85 + 0.5;
   float density = smoothstep(1.0 - uCloud.x, 1.0 - uCloud.x + 0.28, shape);
   float thickness = smoothstep(1.0 - uCloud.x, 1.25 - uCloud.x * 0.5, shape);
+  // Drawn soft, a cloud has one thickness, so no bright rim is left round it.
+  thickness = mix(thickness, 0.5, uSoftness.x);
   vec3 colour = ambient * mix(uCloud.y, uCloud.z, thickness) + lit * forward * mix(1.0, 0.35, thickness);
 
   float high = (9000.0 - cameraPosition.y) / max(direction.y, 0.02);
@@ -179,19 +190,20 @@ vec3 skyMoonHalo(vec3 direction) {
   return uMoon.rgb * halo * smoothstep(0.0, 0.12, direction.y);
 }
 
-// The sky with what lies beyond the air (the stars, scene/sky/stars.ts) added behind the clouds.
-vec3 skyRadianceWith(vec3 direction, int octaves, vec3 beyond) {
+// The sky with what lies beyond the air (the stars, scene/sky/stars.ts) added behind the clouds, which are taken along
+// a direction of their own (the sea's mirror while it is drawn soft).
+vec3 skyRadianceWith(vec3 direction, vec3 cloudward, int octaves, vec3 beyond) {
   float mu = dot(direction, uTrueSun);
   vec3 horizon = skyHorizon(direction);
   vec3 zenith = uZenith + uGlow * 0.25 * skyGlowLobe(mu);
   vec3 sky = mix(horizon, zenith, skyZenithBlend(direction.y)) + beyond + skyMoonHalo(direction);
   sky += uSunDisc * skyDisc(direction);
-  vec4 clouds = skyClouds(direction, octaves);
+  vec4 clouds = skyClouds(cloudward, octaves);
   return sky * (1.0 - clouds.a) + clouds.rgb;
 }
 
-vec3 skyRadiance(vec3 direction, int octaves) {
-  return skyRadianceWith(direction, octaves, vec3(0.0));
+vec3 skyRadiance(vec3 direction, vec3 cloudward, int octaves) {
+  return skyRadianceWith(direction, cloudward, octaves, vec3(0.0));
 }
 
 // Optical depth of the height fog from the camera along a unit direction over a distance (infinite when < 0).
@@ -331,6 +343,9 @@ export type AtmosphereInput = {
   /** Share of the sun-side glow that survives the fog (direction.ts). */
   glow: number;
   cloudCover: number;
+  /** How soft the sea and the sky are drawn (direction.ts softnessAt), and the frame's height in device pixels. */
+  softness: number;
+  pixels: number;
   time: number;
 };
 
@@ -515,6 +530,7 @@ export function updateAtmosphere(input: AtmosphereInput): void {
   }
   atmosphere.uStars.value = moonLevels.stars * luminance * night.stars;
 
+  atmosphere.uSoftness.value.set(input.softness, input.softness * softWidth * input.pixels);
   atmosphere.uFog.value.set(input.fogDensity, input.fogHeight, 0);
   const day = Math.min(Math.max((degrees + 4) / 14, 0), 1);
   atmosphere.uCloud.value.set(input.cloudCover, 0.55 + 0.5 * day, 0.28 + 0.3 * day, input.time);

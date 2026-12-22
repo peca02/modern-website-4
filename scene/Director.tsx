@@ -14,7 +14,7 @@ import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
 import { clockworkWound } from "@/scene/clockwork";
-import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, softnessAt, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
 import { advanceFlash } from "@/scene/lantern/flash";
 import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
@@ -131,6 +131,8 @@ export function Director() {
       fogHeight: conditions.fogHeight,
       glow: conditions.glow,
       cloudCover: conditions.cloudCover,
+      softness: softnessAt(store.story.position, wound),
+      pixels: height * state.gl.getPixelRatio(),
       time: store.clock.time,
     });
 

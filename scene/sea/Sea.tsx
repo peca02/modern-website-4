@@ -92,15 +92,17 @@ class SeaMaterial extends ShaderMaterial {
         float foam(vec2 p, float coverage) {
           vec2 q = p * 0.5 + vec2(0.06, -0.035) * uTime;
           float a = gradientNoise(q).x;
-          float b = gradientNoise(q * 2.6 + 3.1).x;
+          float b = gradientNoise(q * 2.6 + 3.1).x * (1.0 - 0.8 * uSoftness.x);
           float lace = 1.0 - abs(a + 0.5 * b) * 2.4;
           float patches = smoothstep(-0.15, 0.4, gradientNoise(q * 0.55 - 9.2).x + 0.4 * b);
           float pattern = clamp(max(lace, patches), 0.0, 1.0);
-          return smoothstep(1.0 - coverage, 1.0 - coverage + 0.3, pattern) * coverage;
+          float spread = 0.15 * uSoftness.x;
+          return smoothstep(1.0 - coverage - spread, 1.0 - coverage + 0.3 + spread, pattern) * coverage;
         }
 
         void main() {
-          float footprint = max(length(fwidth(vGrid)), 1e-3);
+          // Drawn soft behind a near part (uSoftness), a pixel covers more of the sea, so the short waves fade.
+          float footprint = max(length(fwidth(vGrid)), 1e-3) * (1.0 + uSoftness.y);
           float jacobian;
           float slopeVariance;
           vec3 normal = seaNormal(vGrid, footprint, jacobian, slopeVariance);
@@ -114,7 +116,9 @@ class SeaMaterial extends ShaderMaterial {
           // Sky in the mirror, through Fresnel with the index of water.
           vec3 mirrored = reflect(-view, normal);
           float fresnel = 0.02 + 0.98 * pow(1.0 - nDotV, 5.0);
-          vec3 reflected = skyRadiance(mirrored, 2);
+          // Drawn soft, the clouds are mirrored in level water: the waves would bend their edges into thin bright loops.
+          vec3 cloudward = uSoftness.x > 0.0 ? reflect(-view, normalize(mix(normal, vec3(0.0, 1.0, 0.0), uSoftness.x))) : mirrored;
+          vec3 reflected = skyRadiance(mirrored, cloudward, 2);
 
           // Light into the water body and back out: dark and blue-green in deep water, lighter over the reef.
           vec3 ambient = mix(uHorizon, uZenith, 0.45) + uSunLight * max(uSunDirection.y, 0.0) * ${(1 / Math.PI).toFixed(6)};
@@ -154,7 +158,12 @@ class SeaMaterial extends ShaderMaterial {
           vec3 foamLight = 0.75 * (mix(uHorizon, uZenith, 0.35) + uSunLight * max(dot(normal, uSunDirection), 0.0) * ${(1 / Math.PI).toFixed(6)});
           colour = mix(colour, foamLight, white);
 
-          gl_FragColor = vec4(applyFog(colour, vWorld), 1.0);
+          colour = applyFog(colour, vWorld);
+          // Drawn soft, the far sea takes more haze, so the horizon behind a near part is no sharp line; the near sea
+          // and everything standing in front keep the plain fog.
+          float haze = fogDepth(-view, distance);
+          colour = mix(skyHorizon(-view), colour, exp(-1.5 * uSoftness.x * haze * haze));
+          gl_FragColor = vec4(colour, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <dithering_fragment>

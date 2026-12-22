@@ -37,7 +37,7 @@ class SkyMaterial extends ShaderMaterial {
         void main() {
           vec3 direction = normalize(vDirection);
           float footprint = length(fwidth(direction)) * 0.7071;
-          vec3 colour = skyRadianceWith(direction, ${skyOctaves}, skyStars(direction, footprint));
+          vec3 colour = skyRadianceWith(direction, direction, ${skyOctaves}, skyStars(direction, footprint));
           colour = mix(skyHorizon(direction), colour, exp(-fogDepth(direction, -1.0)));
           gl_FragColor = vec4(colour, 1.0);
           #include <tonemapping_fragment>
