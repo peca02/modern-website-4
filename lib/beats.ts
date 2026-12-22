@@ -38,8 +38,13 @@ const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
  * (as in a long chapter, its last 0.36). Nothing else in the site changes length.
  */
 const firstLightScreens = { rise: 0.15 * long, visitor: 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
-/** Landfall's first screen heights: the camera's way from the lit tower out to the ship's rail (scene/direction.ts). */
-const landfallWayOut = 0.9;
+/**
+ * Landfall is long with the way from the lit tower out to the ship's rail twice as long (the owner's choice after phase
+ * 7a, step 3): the way (scene/direction.ts), the visitor at the rail, and the start of the way back to the chapter's end;
+ * without an answer the ship turns over `turn`, counted from the arrival at the rail. The text leaves over the last
+ * screen height, as in every chapter.
+ */
+const landfallScreens = { wayOut: 1.8, aboard: 1.895, turn: [1.44, 1.8625], after: 0.455 } as const;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
@@ -47,6 +52,7 @@ const lengthOf = {
   twiceLong: 2 * long,
   longClosing: roomsScreens.furnished + roomsScreens.closing + roomsScreens.change,
   firstLight: firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper + firstLightScreens.after,
+  landfall: landfallScreens.wayOut + landfallScreens.aboard + landfallScreens.after,
 } as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
@@ -59,7 +65,7 @@ export const chapterLength: Readonly<Record<ChapterId, number>> = {
   climb: lengthOf.twiceLong,
   night: lengthOf.medium,
   "first-light": lengthOf.firstLight,
-  landfall: lengthOf.long,
+  landfall: lengthOf.landfall,
   holdfast: lengthOf.long,
 };
 
@@ -84,6 +90,11 @@ export function roomsAt(fraction: number): number {
 /** The story position this many screen heights of scroll into First light. */
 function firstLightAt(screens: number): number {
   return at("first-light", screens / lengthOf.firstLight);
+}
+
+/** The story position this many screen heights of scroll after the arrival at the ship's rail in Landfall. */
+function aboardAt(screens: number): number {
+  return at("landfall", (landfallScreens.wayOut + screens) / lengthOf.landfall);
 }
 
 /** Where the keeper has wound the clockwork full, in screen heights into First light. */
@@ -336,12 +347,12 @@ export const thresholds = {
   crankAutoStart: firstLightAt(firstLightScreens.rise + firstLightScreens.visitor),
   crankAutoWound: firstLightAt(firstLightWound),
   /**
-   * Landfall: the visitor stands at the ship's rail from here to here, after the way out and before the way back over the
-   * same scroll (scene/direction.ts); the question is answered meanwhile, the text leaves over the chapter's last screen
+   * Landfall: the visitor stands at the ship's rail from here to here, after the way out and before the way back
+   * (scene/direction.ts); the question is answered meanwhile, the text leaves over the chapter's last screen
    * height, and without an answer the ship turns over landfallTurn.
    */
-  aboard: [at("landfall", landfallWayOut / lengthOf.long), at("landfall", 0.86)],
-  landfallTurn: [at("landfall", 0.72), at("landfall", 0.85)],
+  aboard: [aboardAt(0), aboardAt(landfallScreens.aboard)],
+  landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
 } as const;
 
 /**

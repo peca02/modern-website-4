@@ -947,7 +947,7 @@ const closingShot: Readonly<Record<Shape, Framing>> = {
 /**
  * The crossing between the lit tower and the ship's rail (docs/ART_DIRECTION.md, Scene and rendering, Landfall): from
  * First light's last frame the camera backs away over the sea, looking level at the tower, until it stands at the rail
- * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way, over the same scroll. The eye
+ * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way, faster (crossingBack). The eye
  * moves at an even rate for what it leaves and for what it reaches: the logarithm of its distance from the tower over
  * its distance from the rail (and `near`, the scale of what stands round it there) runs from end to end on one curve
  * (crossingWay), so the tower shrinks and the ship closes in evenly though 4 km lie between.
@@ -980,13 +980,15 @@ const crossingWay: readonly Key[] = [
   [crossing.boarding.from, crossingLog(crossing.boarding.metres)],
   [1, crossingLog(0)],
 ];
-const crossingScreens = screensBetween(firstLightOut, thresholds.aboard[0]);
+/** Screen heights of scroll the way takes, out and back. */
+const crossingOut = screensBetween(firstLightOut, thresholds.aboard[0]);
+const crossingBack = 0.9;
 
 /** How far the camera is from the tower toward the ship's rail, 0 to 1, evenly in screen heights of scroll out and back. */
 function crossingAt(position: number): number {
-  if (position < thresholds.aboard[0]) return clamp01(screensBetween(firstLightOut, position) / crossingScreens);
+  if (position < thresholds.aboard[0]) return clamp01(screensBetween(firstLightOut, position) / crossingOut);
   if (position < thresholds.aboard[1]) return 1;
-  return clamp01(1 - screensBetween(thresholds.aboard[1], position) / crossingScreens);
+  return clamp01(1 - screensBetween(thresholds.aboard[1], position) / crossingBack);
 }
 
 /** How far the story has turned the ship toward safe water, 0 to 1. */
