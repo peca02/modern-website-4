@@ -1,7 +1,7 @@
 // The scene's frames at given widths and story positions, drawn deterministically: one drawn frame per shot.
 //
 //   node scripts/frames.mjs --name new --widths 1440,375 --at 0.8,8.68@86 [--tier high] [--against old]
-//                           [--root <checkout>] [--live] [--port 3110] [--reuse]
+//                           [--root <checkout>] [--live] [--page] [--port 3110] [--reuse]
 //
 // In the cloud the scene renders on the CPU, where a frame takes seconds, and shots.mjs draws dozens per shot while the
 // scroll and the fades settle. This script takes over the page's clock before it loads (requestAnimationFrame,
@@ -9,7 +9,10 @@
 // do nothing except in the frame it keeps. The page's JavaScript runs in full, so the state is the visitor's. The
 // shadow map, which is drawn only when what it shows changes (scene/sunShadow.ts), is never skipped; anything new that is
 // drawn now and then, or that feeds on earlier frames, needs the same exception (`kept` below).
-// It reads the canvas alone: text, labels and controls are in none of its frames (shots.mjs shows them).
+// It reads the canvas alone, or with --page the whole page as the browser shows it, text, labels and controls included:
+// for choosing between looks and for how the text stands over the scene (with --live, as a visitor sees it). Pixel
+// comparisons stay with the canvas; the horizon probe and the final checks stay with shots.mjs, which leaves the clock
+// alone. CSS transitions run on real time, not on this clock.
 //
 // A position is a story position, optionally with the crank's winding (8.68@86). The page runs with reduced motion and a
 // frozen clock; with --live it runs with full motion and its clock, and a winding to 100 may name milliseconds after it,
@@ -30,11 +33,11 @@ const settle = { step: 100, still: 20, live: 80 };
 const flashStep = 40;
 
 function parseArgs(argv) {
-  const args = { name: "frame", widths: "1440,375", at: "0", tier: "high", port: "3110", root, against: null, live: false, reuse: false };
+  const args = { name: "frame", widths: "1440,375", at: "0", tier: "high", port: "3110", root, against: null, live: false, page: false, reuse: false };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i].replace(/^--/, "");
     if (!(key in args)) throw new Error(`unknown option ${argv[i]}`);
-    args[key] = key === "live" || key === "reuse" ? true : argv[++i];
+    args[key] = key === "live" || key === "page" || key === "reuse" ? true : argv[++i];
   }
   const positions = args.at.split(",").map((entry) => {
     const [, story, wound, after] = /^([\d.]+)(?:@(\d+))?((?:\+\d+)*)$/.exec(entry) ?? [];
@@ -192,7 +195,7 @@ async function shoot(viewport) {
         control.skip = true;
         return { url: document.querySelector("canvas").toDataURL("image/png"), story: document.documentElement.dataset.story, links: control.links };
       });
-      const png = Buffer.from(got.url.split(",")[1], "base64");
+      const png = args.page ? await page.screenshot({ timeout: 120_000 }) : Buffer.from(got.url.split(",")[1], "base64");
       const file = `${viewport.width}-${name}.png`;
       writeFileSync(`${out}/${args.name}-${file}`, png);
       let line = `${args.name}-${file}  story ${got.story}, ${got.links - links} programs linked after ready`;
