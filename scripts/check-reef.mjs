@@ -2,27 +2,30 @@
 //
 //   node scripts/check-reef.mjs
 //
-// Evaluates the height and its gradient at 4096 points over the reef and the sea floor around it, once in
-// JavaScript (double precision) and once in headless Chromium: the generated GLSL renders each sample into an
+// Evaluates the height and its gradient at 16384 points over the reef and the sea floor around it, as far as the sea
+// reads them (80 m from the axis, scene/sea/Sea.tsx), once in JavaScript (double precision) and once in headless Chromium: the generated GLSL renders each sample into an
 // RGBA32F target (WebGL 2 with EXT_color_buffer_float), read back with readPixels as floats. Fails when a height
-// differs by more than 1 mm or a gradient component by more than 0.01. Run it after any change to the reef or its GLSL.
+// differs by more than 1 mm or a gradient component by more than 0.01, or when a value is not finite. Run it after any change to the reef or its GLSL.
 import { chromium } from "playwright";
 import { noiseGlsl } from "../lib/lighthouse/noise.ts";
 import { reefGlsl, reefHeight } from "../lib/lighthouse/reef.ts";
+import { difference } from "./lib/difference.mjs";
 
 const heightTolerance = 0.001;
 // The GPU's sine (about 1e-4 off in SwiftShader) in the terraces leaves gradients a few ten-thousandths off; the margin
 // keeps room for other GPUs. A mistake in the formulas shows as centimetres.
 const gradientTolerance = 0.01;
 
-const columns = 64;
-const rows = 64;
+const extent = 85;
+const columns = 128;
+const rows = 128;
 const points = [];
 for (let j = 0; j < rows; j += 1) {
   for (let i = 0; i < columns; i += 1) {
-    // A jittered grid over ±45 m, so samples fall on every part of the profile, the joints and the terraces.
+    // A jittered grid, so samples fall on every part of the profile, the joints and the terraces.
     const jitter = (k) => (Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
-    points.push([-45 + (90 * (i + 0.5 + 0.45 * jitter(j * columns + i))) / columns, -45 + (90 * (j + 0.5 + 0.45 * jitter(j * columns + i + 7919))) / rows]);
+    const at = (cell, cells, k) => extent * ((2 * (cell + 0.5 + 0.45 * jitter(k))) / cells - 1);
+    points.push([at(i, columns, j * columns + i), at(j, rows, j * columns + i + 7919)]);
   }
 }
 
@@ -100,14 +103,14 @@ let worstHeight = { delta: 0 };
 let worstGradient = { delta: 0 };
 points.forEach(([x, z], p) => {
   const height = reefHeight(x, z, gradient);
-  const heightDelta = Math.abs(height - pixels[p * 4]);
+  const heightDelta = difference([height], [pixels[p * 4]]);
   if (heightDelta > worstHeight.delta) worstHeight = { delta: heightDelta, x, z };
-  const gradientDelta = Math.max(Math.abs(gradient.x - pixels[p * 4 + 1]), Math.abs(gradient.z - pixels[p * 4 + 2]));
+  const gradientDelta = difference([gradient.x, gradient.z], pixels.slice(p * 4 + 1, p * 4 + 3));
   if (gradientDelta > worstGradient.delta) worstGradient = { delta: gradientDelta, x, z };
 });
 
 const describe = (worst) => (worst.x === undefined ? "" : ` at (${worst.x.toFixed(2)}, ${worst.z.toFixed(2)}) m`);
-console.log(`reef: ${points.length} samples over ±45 m`);
+console.log(`reef: ${points.length} samples over ±${extent} m`);
 console.log(`reef: largest height difference ${(worstHeight.delta * 1000).toFixed(4)} mm${describe(worstHeight)}`);
 console.log(`reef: largest gradient difference ${worstGradient.delta.toExponential(2)}${describe(worstGradient)}`);
 if (worstHeight.delta > heightTolerance || worstGradient.delta > gradientTolerance) {

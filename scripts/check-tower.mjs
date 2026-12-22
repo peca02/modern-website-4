@@ -8,9 +8,10 @@
 // the control, once in JavaScript
 // (double precision) and once in headless Chromium: the generated GLSL renders each sample into an RGBA32F target
 // (WebGL 2 with EXT_color_buffer_float), read back with readPixels as floats. Fails when a position differs by more
-// than 1 mm or the share that shows by more than 1e-3. Run it after any change to the stones, their arrival or their GLSL.
+// than 1 mm or the share that shows by more than 1e-3, or when a value is not finite. Run it after any change to the stones, their arrival or their GLSL.
 import { chromium } from "playwright";
 import { closingStone, ringMiddle, ringStoneOutline, stoneWorld, stones, templateEnds, towerGlsl } from "../lib/lighthouse/tower.ts";
+import { difference } from "./lib/difference.mjs";
 
 const positionTolerance = 0.001;
 const shownTolerance = 0.001;
@@ -147,9 +148,9 @@ let worstPosition = { delta: 0 };
 let worstShown = { delta: 0 };
 samples.forEach(({ stone, point, w, t, lowered }, i) => {
   const shown = stoneWorld(stone, point, w, t, lowered, world);
-  const positionDelta = Math.max(Math.abs(world.x - pixels[i * 4]), Math.abs(world.y - pixels[i * 4 + 1]), Math.abs(world.z - pixels[i * 4 + 2]));
+  const positionDelta = difference([world.x, world.y, world.z], pixels.slice(i * 4, i * 4 + 3));
   if (positionDelta > worstPosition.delta) worstPosition = { delta: positionDelta, stone, w, t, lowered };
-  const shownDelta = Math.abs(shown - pixels[i * 4 + 3]);
+  const shownDelta = difference([shown], [pixels[i * 4 + 3]]);
   if (shownDelta > worstShown.delta) worstShown = { delta: shownDelta, stone, w, t, lowered };
 });
 

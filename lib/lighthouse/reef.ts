@@ -232,7 +232,11 @@ export function reefOutline(theta: number): number {
   return radius;
 }
 
-/** GLSL with the same function: reefHeight(p) and reefHeight(p, gradient), p in world xz. Needs noiseGlsl (noise.ts) before it. */
+/**
+ * GLSL with the same function: reefHeight(p) and reefHeight(p, gradient), p in world xz. Needs noiseGlsl (noise.ts) before it.
+ * Some GPUs build tanh from exp and give NaN for an argument over about 88, which the sea's distance past the outline
+ * reaches, so reefTanh clamps it; at 20 tanh is 1 to the last bit.
+ */
 export const reefGlsl = /* glsl */ `
 ${floatArray("reefOutlineN", outline.map(([n]) => n))}
 ${floatArray("reefOutlineA", outline.map(([, amplitude]) => amplitude))}
@@ -255,6 +259,10 @@ ${floatArray("reefOctaveA", octaves.map(([amplitude]) => amplitude))}
 ${floatArray("reefOctaveF", octaves.map(([, wavelength]) => 1 / wavelength))}
 ${floatArray("reefOctaveCos", octaves.map(([, , rotation]) => Math.cos(rotation)))}
 ${floatArray("reefOctaveSin", octaves.map(([, , rotation]) => Math.sin(rotation)))}
+
+float reefTanh(float x) {
+  return tanh(clamp(x, -20.0, 20.0));
+}
 
 // The joint near p: the groove's share (1 on the floor of a full joint) and its gradient; also the distance to the
 // joint's line along the strike (metres) and the joint's strength there (0.2–1).
@@ -312,7 +320,7 @@ float reefHeight(vec2 p, out vec2 gradient) {
   float height = ${float(seabed)} + dot(tilt, p);
   float profileSlope = 0.0;
   for (int i = 0; i < ${steps.length}; i++) {
-    float t = tanh((d - reefStepAt[i]) / reefStepWidth[i]);
+    float t = reefTanh((d - reefStepAt[i]) / reefStepWidth[i]);
     height += reefStepDrop[i] * 0.5 * (1.0 - t);
     profileSlope -= reefStepDrop[i] * 0.5 * (1.0 - t * t) / reefStepWidth[i];
   }
@@ -333,7 +341,7 @@ float reefHeight(vec2 p, out vec2 gradient) {
   vec3 swellNoise = gradientNoise(vec2(across / ${float(ridgeSwellScale[0])} + 3.3, along / ${float(ridgeSwellScale[1])} - 1.1));
   float swell = 1.0 + ${float(ridgeSwell)} * swellNoise.x;
   vec2 swellGradient = ${float(ridgeSwell)} * (strike * swellNoise.z / ${float(ridgeSwellScale[1])} + acrossAxis * swellNoise.y / ${float(ridgeSwellScale[0])});
-  float ramp = tanh((d - ${float(ridgeRampAt)}) / ${float(ridgeRampWidth)});
+  float ramp = reefTanh((d - ${float(ridgeRampAt)}) / ${float(ridgeRampWidth)});
   float reach = ${float(ridgeTop)} + ${float((1 - ridgeTop) * 0.5)} * (1.0 + ramp);
   float reachSlope = ${float((1 - ridgeTop) * 0.5)} * (1.0 - ramp * ramp) / ${float(ridgeRampWidth)};
   height += swell * reach * shape;

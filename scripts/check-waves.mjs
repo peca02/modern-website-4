@@ -6,10 +6,11 @@
 // tier's wave count and two sea states, once in JavaScript (double precision) and once in headless Chromium:
 // the generated GLSL renders each sample into an RGBA32F target (WebGL 2 with EXT_color_buffer_float), read
 // back with readPixels as floats. Fails when an offset differs by more than 1 mm or a normal component by more
-// than 1e-3. Run it after any change to the waves or their GLSL.
+// than 1e-3, or when a value is not finite. Run it after any change to the waves or their GLSL.
 import { chromium } from "playwright";
 import { tiers } from "../lib/quality.ts";
 import { seaGlsl, seaNormal, seaOffset, waveCount, wavePhases } from "../lib/lighthouse/sea.ts";
+import { difference } from "./lib/difference.mjs";
 
 const offsetTolerance = 0.001;
 const normalTolerance = 0.001;
@@ -124,19 +125,11 @@ rows.forEach((row, r) => {
   points.forEach(([x, z], p) => {
     const i = (r * points.length + p) * 4;
     seaOffset(x, z, row.time, row.count, row.amplitude, offset);
-    const offsetDelta = Math.max(
-      Math.abs(offset.x - offsets[i]),
-      Math.abs(offset.y - offsets[i + 1]),
-      Math.abs(offset.z - offsets[i + 2]),
-    );
+    const offsetDelta = difference([offset.x, offset.y, offset.z], offsets.slice(i, i + 3));
     if (offsetDelta > worstOffset.delta) worstOffset = { delta: offsetDelta, x, z, ...row };
 
     seaNormal(x, z, row.time, row.count, row.amplitude, normal);
-    const normalDelta = Math.max(
-      Math.abs(normal.x - normals[i]),
-      Math.abs(normal.y - normals[i + 1]),
-      Math.abs(normal.z - normals[i + 2]),
-    );
+    const normalDelta = difference([normal.x, normal.y, normal.z], normals.slice(i, i + 3));
     if (normalDelta > worstNormal.delta) worstNormal = { delta: normalDelta, x, z, ...row };
   });
 });
