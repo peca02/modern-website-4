@@ -259,6 +259,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   night: nightStill,
   /** First light: the clockwork wound full by the keeper (thresholds.crankAutoWound), the weight under the deck, the text still held. */
   "first-light": firstLightAt(firstLightWound + 0.02 * long),
+  /** Landfall: at the ship's rail, the three lights over the swell and the question open, before the story turns the ship (thresholds.landfallTurn). */
+  landfall: at("landfall", 0.6),
 };
 
 /**
@@ -332,7 +334,6 @@ export const build: {
   },
 };
 
-/** Story positions of the moments both layers act on. */
 /**
  * The climax (docs/ART_DIRECTION.md, Signature moments 5), shared by the scene's flash (scene/direction.ts flashLevel)
  * and First light's title (components/FirstLightTitle.tsx): the flash dies away on the flash curve over `decay`
@@ -359,6 +360,7 @@ export const shipWay = { gather: 2, sail: 3, rest: 4, speed: 10, lift: (3.5 * Ma
  */
 export const shipPassage = { seconds: 3, aboard: 0.25 } as const;
 
+/** Story positions of the moments both layers act on. */
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
   stoneAutoStart: at("courses", 0.6),
