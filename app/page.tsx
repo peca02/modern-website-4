@@ -4,6 +4,7 @@ import { Chapter } from "@/components/Chapter";
 import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Hero } from "@/components/Hero";
+import { LandfallControl } from "@/components/LandfallControl";
 import { LightLabel } from "@/components/LightLabel";
 import { Readings } from "@/components/Readings";
 import { SceneLayer } from "@/components/SceneLayer";
@@ -42,6 +43,7 @@ export default function Home() {
                 </>
               )}
               {id === "first-light" && <CrankControl />}
+              {id === "landfall" && <LandfallControl />}
             </Chapter>
           ))}
         </main>

@@ -991,11 +991,6 @@ function crossingAt(position: number): number {
   return clamp01(1 - screensBetween(thresholds.aboard[1], position) / crossingBack);
 }
 
-/** How far the story has turned the ship toward safe water, 0 to 1. */
-export function shipTurnAt(position: number): number {
-  return smoothstep(thresholds.landfallTurn[0], thresholds.landfallTurn[1], position);
-}
-
 const shipLook: Point = { x: 0, y: 0, z: 0 };
 const shipUp: Point = { x: 0, y: 0, z: 0 };
 const shipLies: Point = { x: 0, y: 0, z: 0 };

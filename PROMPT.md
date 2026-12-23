@@ -87,7 +87,8 @@ Verified with the rest of the stack (exact versions in CLAUDE.md):
 
 ### 3.5 Deviations from fixed rules
 
-- §9.4: in First light the camera also follows the clockwork's winding, a zoom on the weight that widens back to the whole tower by full, as a pure function of the story position and the winding; the one camera move driven by input rather than by the scroll. Proposed by Claude Code and confirmed by the owner after phase 6a, step 5 (docs/ART_DIRECTION.md, Scene and rendering, Camera and First light).
+- §9.4: in First light the camera also follows the clockwork's winding, a zoom on the weight that widens back to the whole tower by full, as a pure function of the story position and the winding; with Landfall's turn (below) the only camera moves driven by input rather than by the scroll. Proposed by Claude Code and confirmed by the owner after phase 6a, step 5 (docs/ART_DIRECTION.md, Scene and rendering, Camera and First light).
+- §9.4: in Landfall the camera stands on the ship, so it also follows her swell on the scene clock and the turn that the visitor's right answer gives her; without an answer the scroll turns her. Agreed with the plan (docs/ART_DIRECTION.md, Signature moments 6), written here in phase 7a, step 4.
 
 ### 3.6 Open for the planning session
 
@@ -341,7 +342,7 @@ The foundation that worked on past sites and applies to this one. It does not pr
 ### 9.4 3D scene
 
 - One `<Canvas>`.
-- Direction: one component (Director) computes the camera and all scene parameters from the scroll position (in First light the camera also from the clockwork's winding: the deviation in §3.5). All scene timing is in one direction file (scene/direction.ts); the numbers it shares with the DOM it reads from the shared file, so no timing number exists in two places.
+- Direction: one component (Director) computes the camera and all scene parameters from the scroll position (in First light the camera also from the clockwork's winding, in Landfall from the ship's swell and the visitor's answer: the deviations in §3.5). All scene timing is in one direction file (scene/direction.ts); the numbers it shares with the DOM it reads from the shared file, so no timing number exists in two places.
 - Every shot is framed for both wide and portrait screens, so the text always has its space. This site frames by lens shift (docs/ART_DIRECTION.md, Layout and framing; how it was done before: §13.5).
 - If the DOM follows points that a shader moves, the same formula also exists in JavaScript, from the same constants, so the DOM and the scene do not drift apart.
 - Shader uniforms are written through refs or class instances (e.g. an own material class), because the React Compiler lint forbids mutating memoized values (verified patterns in §8.1).

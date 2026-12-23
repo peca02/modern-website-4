@@ -4,7 +4,7 @@ import { lanternParts, lensRingOrder, lensRings } from "@/lib/lighthouse/lantern
 import { boards, items } from "@/lib/lighthouse/rooms";
 import { highWater } from "@/lib/lighthouse/tide";
 import { arrival, bed, closingStone, courses, geographicRange, solidCourses, stones } from "@/lib/lighthouse/tower";
-import { clamp01 } from "@/lib/track";
+import { clamp01, smoothstep } from "@/lib/track";
 
 /**
  * The build in story time: each stone's arrival from the schedule (lib/beats.ts build) and its place in the laying
@@ -101,6 +101,21 @@ const firstLight = at("first-light", 0);
  */
 export function clockworkAt(position: number, visitor: number, still: boolean): number {
   return position < firstLight ? 0 : crankWound(position, visitor, still);
+}
+
+const landfall = at("landfall", 0);
+
+/**
+ * How far Landfall's ship has turned toward safe water, 0 to 1: the larger of the story's turn, over
+ * thresholds.landfallTurn, and the visitor's (`visitor`, which runs evenly from 0 to 1 after the right answer), both
+ * eased at both ends, so an answer given while the story turns her never makes her jump. With reduced motion the
+ * story's turn is one step, at its end. Above Landfall she lies on her first course.
+ */
+export function shipTurnAt(position: number, visitor: number, still: boolean): number {
+  if (position < landfall) return 0;
+  const [from, to] = thresholds.landfallTurn;
+  const story = still ? (position >= to ? 1 : 0) : smoothstep(from, to, position);
+  return Math.max(smoothstep(0, 1, visitor), story);
 }
 
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */

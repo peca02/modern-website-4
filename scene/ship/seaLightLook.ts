@@ -1,6 +1,6 @@
 import { Vector4, type IUniform, type Vector3 } from "three";
 import { thresholds } from "@/lib/beats";
-import { seaLights } from "@/lib/light";
+import { holdfastLight, seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { towerRadius } from "@/lib/lighthouse/tower";
 import { store } from "@/lib/store";
@@ -96,7 +96,7 @@ export function updateSeaLights(eye: Vector3): boolean {
   seaLights.forEach((light, k) => {
     const uniform = seaLightUniforms.uSeaLights.value[k];
     if (!uniform) return;
-    const share = k === seaLights.length - 1 ? holdfast * store.lamp.level : others * clearOfTower(eye, uniform);
+    const share = k === holdfastLight ? holdfast * store.lamp.level : others * clearOfTower(eye, uniform);
     uniform.w = light.seen(store.clock.time, store.lens.angle, bearing) * share;
   });
   return true;

@@ -23,6 +23,11 @@
 //   the crank's keys back and forth before full; End winds it full and the title goes from light to bold over the
 //   flash's decay while the label shows the full notation; the keeper's full does the same; scrolling back above First
 //   light resets both; with reduced motion the title changes at once.
+//   landfall: "Which one is Holdfast?" is disabled until the ship's rail is reached; the group is named by the question
+//   and each option described by its light's rhythm; Tab, Space, the arrow keys, a click on an option's text and a tap
+//   choose; each wrong light gives its own line, on one line on a phone and without moving the title; the right one is
+//   final, keeps the focus and holds past the story's turn; the question is over once the story has turned the ship and
+//   opens again before it; scrolling back above Landfall forgets the answer; with reduced motion it answers too.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
@@ -695,7 +700,161 @@ async function readingsChecks(browser) {
   await context.close();
 }
 
-const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, readings: readingsChecks };
+// Mirrors lib/beats.ts landfallScreens: the visitor stands at the rail from here, and without an answer the story turns
+// the ship over this span.
+const landfallLength = 1.8 + 1.895 + 0.455;
+const aboard = 9 + 1.8 / landfallLength;
+const landfallTurn = [9 + (1.8 + 1.44) / landfallLength, 9 + (1.8 + 1.8625) / landfallLength];
+const landfallLines = {
+  occulting: "That light burns, then goes dark. Count again.",
+  group: "That light flashes twice. Count again.",
+  right: "That is Holdfast. The bow turns to safe water.",
+};
+
+/** The question as the visitor and assistive technology meet it: the chosen light (0 to 2, from the left; null for none). */
+async function landfallState(page) {
+  return page.evaluate(() => {
+    const options = Array.from(document.querySelectorAll('[data-landfall-control] input[type="radio"]'));
+    const chosen = options.findIndex((option) => option.checked);
+    return {
+      chosen: chosen < 0 ? null : chosen,
+      focused: options.indexOf(document.activeElement),
+      disabled: options.map((option) => option.disabled),
+      line: document.querySelector('[data-landfall-control] [role="status"]').textContent,
+      story: Number(document.documentElement.dataset.story),
+    };
+  });
+}
+
+/** Waits until the chosen light, its line and which options are disabled read so, or 10 s have passed. */
+async function waitForLandfall(page, chosen, line, disabled) {
+  await page
+    .waitForFunction(
+      ([index, text, off]) => {
+        const options = Array.from(document.querySelectorAll('[data-landfall-control] input[type="radio"]'));
+        return (
+          options.findIndex((option) => option.checked) === (index ?? -1) &&
+          document.querySelector('[data-landfall-control] [role="status"]').textContent === text &&
+          options.every((option, i) => option.disabled === off[i])
+        );
+      },
+      [chosen, line, disabled],
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  const state = await landfallState(page);
+  const ok = state.chosen === chosen && state.line === line && state.disabled.every((value, i) => value === disabled[i]);
+  return { ok, state, detail: JSON.stringify(state) };
+}
+
+const openAll = [false, false, false];
+const shutAll = [true, true, true];
+const latched = [true, true, false];
+
+async function landfallChecks(browser) {
+  const { context, page } = await open(browser);
+  const options = page.locator('[data-landfall-control] input[type="radio"]');
+
+  await scrollToStory(page, aboard - 0.02);
+  let got = await waitForLandfall(page, null, "", shutAll);
+  check("landfall waits until the ship's rail is reached", got.ok, got.detail);
+
+  const session = await context.newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const radios = nodes.filter((node) => node.role?.value === "radio").map((node) => `${node.name?.value}: ${node.description?.value}`);
+  const named = nodes.some((node) => node.role?.value === "group" && node.name?.value === "Three lights on the horizon. Which one is Holdfast?");
+  check(
+    "landfall names the question and describes each light's rhythm",
+    named &&
+      radios.join(" | ") ===
+        "The light on the left: Steady, dark for 2 seconds in every 8. | The light in the middle: Two flashes every 10 seconds. | The light on the right: Three flashes every 15 seconds.",
+    radios.join(" | "),
+  );
+
+  await scrollToStory(page, 9.6);
+  got = await waitForLandfall(page, null, "", openAll);
+  check("landfall answers at the rail", got.ok, got.detail);
+
+  await page.keyboard.press("Tab");
+  const ring = await options.first().evaluate((element) => getComputedStyle(element).outlineWidth);
+  got = await waitForLandfall(page, null, "", openAll);
+  check("landfall takes keyboard focus with a visible ring and no choice", got.ok && got.state.focused === 0 && ring === "2px", `ring ${ring}, ${got.detail}`);
+
+  // The title above must not move when a line appears.
+  const titleTop = () => page.locator("#landfall-title").evaluate((element) => element.getBoundingClientRect().top);
+  const before = await titleTop();
+  await page.keyboard.press("Space");
+  got = await waitForLandfall(page, 0, landfallLines.occulting, openAll);
+  check("landfall Space chooses the left light and says why not", got.ok, got.detail);
+  check("landfall's line moves nothing", Math.abs((await titleTop()) - before) < 0.5);
+
+  await page.keyboard.press("ArrowDown");
+  got = await waitForLandfall(page, 1, landfallLines.group, openAll);
+  check("landfall an arrow key chooses the middle light and says why not", got.ok, got.detail);
+
+  await page.keyboard.press("ArrowDown");
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall the right light latches and keeps the focus", got.ok && got.state.focused === 2, got.detail);
+  // Not ArrowUp: with one option left it scrolls the page, whose smooth end would undo the next scroll here.
+  await page.keyboard.press("ArrowRight");
+  await options.first().click({ force: true });
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall the right answer is final", got.ok, got.detail);
+
+  await scrollToStory(page, 9.95);
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall keeps the right answer past the story's turn", got.ok, got.detail);
+
+  await scrollToStory(page, 8.95);
+  got = await waitForLandfall(page, null, "", shutAll);
+  await scrollToStory(page, 9.6);
+  const again = await waitForLandfall(page, null, "", openAll);
+  check("landfall forgets the answer above the chapter", got.ok && again.ok, again.detail);
+
+  // A pointer on an option's text, then the story's own turn.
+  await page.getByText("The light in the middle", { exact: true }).click();
+  got = await waitForLandfall(page, 1, landfallLines.group, openAll);
+  check("landfall a click on an option's text chooses it", got.ok, got.detail);
+  await scrollToStory(page, landfallTurn[1] + 0.01);
+  got = await waitForLandfall(page, 1, "", shutAll);
+  check("landfall is over once the story has turned the ship", got.ok, got.detail);
+  await scrollToStory(page, landfallTurn[0] - 0.02);
+  got = await waitForLandfall(page, 1, landfallLines.group, openAll);
+  check("landfall opens again when the story comes back before the turn", got.ok, got.detail);
+  await page.getByText("The light on the right", { exact: true }).click();
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall a click on the right light latches", got.ok, got.detail);
+  await context.close();
+
+  {
+    const { context: touchContext, page: touchPage } = await open(browser, { hasTouch: true, viewport: { width: 375, height: 812 } });
+    await scrollToStory(touchPage, 9.6);
+    const heights = await touchPage.locator("[data-landfall-control] label").evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().height));
+    await touchPage.getByText("The light on the left", { exact: true }).tap();
+    const touched = await waitForLandfall(touchPage, 0, landfallLines.occulting, openAll);
+    const lines = await touchPage.locator('[data-landfall-control] [role="status"]').evaluate((element) => {
+      const { height } = element.getBoundingClientRect();
+      return height / Number.parseFloat(getComputedStyle(element).lineHeight);
+    });
+    check("landfall a tap chooses on a phone, its line on one line", touched.ok && lines < 1.5 && heights.every((height) => height >= 40), `${touched.detail}, rows ${heights.join(", ")}, ${lines.toFixed(2)} lines`);
+    await touchPage.getByText("The light on the right", { exact: true }).tap();
+    const right = await waitForLandfall(touchPage, 2, landfallLines.right, latched);
+    const rightLines = await touchPage.locator('[data-landfall-control] [role="status"]').evaluate((element) => element.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(element).lineHeight));
+    check("landfall the right answer's line stays on one line on a phone", right.ok && rightLines < 1.5, `${rightLines.toFixed(2)} lines`);
+    await touchContext.close();
+  }
+
+  const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+  await scrollToStory(still, 9.6);
+  await still.locator('[data-landfall-control] input[type="radio"]').first().focus();
+  await still.keyboard.press("ArrowUp");
+  got = await waitForLandfall(still, 2, landfallLines.right, latched);
+  check("landfall with reduced motion the right answer latches too", got.ok, got.detail);
+  await stillContext.close();
+}
+
+const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

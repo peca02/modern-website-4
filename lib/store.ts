@@ -19,6 +19,7 @@ export type ScreenAnchor = {
 /** A text column's vertical extent on screen, CSS pixels from the viewport's top. */
 export type TextSpan = { top: number; bottom: number };
 
+/** Landfall's question: unanswered, answered, or left behind once the story has turned the ship itself. */
 export type LandfallAnswer = "none" | "right" | "wrong" | "skipped";
 
 export type MotionVariant = "full" | "still";
@@ -87,6 +88,8 @@ export type Store = {
     crank: number;
     crankTouched: boolean;
     landfall: LandfallAnswer;
+    /** The turn the right answer gives the ship, running evenly from 0 to 1 (lib/build.ts shipTurnAt eases it). */
+    shipTurn: number;
   };
   /**
    * The lens's turn on the scene clock (lib/light.ts advanceLens, called by the Director every frame): its angle from
@@ -107,7 +110,7 @@ export type Store = {
   flash: { level: number; full: boolean | null; since: number };
   /**
    * Landfall's ship (scene/ship/ride.ts, called by the Director every frame): how far she has turned toward safe water,
-   * 0 to 1, and how she lies on the swell (lib/lighthouse/ship.ts), level with reduced motion.
+   * 0 to 1, by the visitor or the story, and how she lies on the swell (lib/lighthouse/ship.ts), level with reduced motion.
    */
   ship: ShipAttitude & { turn: number };
   sound: {
@@ -133,7 +136,7 @@ export const store: Store = {
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
-  interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none" },
+  interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0 },
   lens: { angle: 0, time: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },

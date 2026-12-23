@@ -332,6 +332,12 @@ export const build: {
  */
 export const climax = { decay: 4 } as const;
 
+/**
+ * The visitor's right answer in Landfall turns the ship toward safe water over this many seconds (lib/build.ts
+ * shipTurnAt), slowly enough that a ship could.
+ */
+export const shipTurn = { seconds: 6 } as const;
+
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
   stoneAutoStart: at("courses", 0.6),

@@ -16,7 +16,9 @@
 //
 // A position is a story position, optionally with the crank's winding (8.68@86). The page runs with reduced motion and a
 // frozen clock; with --live it runs with full motion and its clock, and a winding to 100 may name milliseconds after it,
-// each a shot of the climax (8.68@100+200+560). There a frame depends on the time before it, so compare equal lists.
+// each a shot of the climax (8.68@100+200+560). A position at Landfall's rail may name the light the visitor answers, 1
+// to 3 from the left, and with --live milliseconds after it (9.6#3+3000+6000). There a frame depends on the time before
+// it, so compare equal lists.
 // --root shoots another checkout's build. --against compares with the frames of that name and reports how many pixels
 // differ (by more than 10/255 too) and the largest connected group of those; it exits with 1 where a frame is missing.
 // Files go to shots/<name>-<width>-<position>.png.
@@ -29,7 +31,7 @@ import { ensureServer, root, scrollAtStory, stopServer } from "./lib/server.mjs"
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
 /** Milliseconds per frame while the page settles, and the frames that takes (ScrollSmoother lags about 1.2 s). */
 const settle = { step: 100, still: 20, live: 80 };
-/** Milliseconds per frame through the climax. */
+/** Milliseconds per frame through the climax and after an answer. */
 const flashStep = 40;
 
 function parseArgs(argv) {
@@ -40,11 +42,12 @@ function parseArgs(argv) {
     args[key] = key === "live" || key === "page" || key === "reuse" ? true : argv[++i];
   }
   const positions = args.at.split(",").map((entry) => {
-    const [, story, wound, after] = /^([\d.]+)(?:@(\d+))?((?:\+\d+)*)$/.exec(entry) ?? [];
+    const [, story, wound, answer, after] = /^([\d.]+)(?:@(\d+)|#([1-3]))?((?:\+\d+)*)$/.exec(entry) ?? [];
     if (story === undefined) throw new Error(`not a position: ${entry}`);
     const moments = after ? after.slice(1).split("+").map(Number) : [];
-    if (moments.length > 0 && !(args.live && wound === "100")) throw new Error(`${entry}: moments need --live and a winding to 100`);
-    return { name: wound === undefined ? story : `${story}@${wound}`, story: Number(story), wound: wound === undefined ? null : Number(wound), moments };
+    if (moments.length > 0 && !(args.live && (wound === "100" || answer))) throw new Error(`${entry}: moments need --live and a winding to 100 or an answer`);
+    const name = wound !== undefined ? `${story}@${wound}` : answer !== undefined ? `${story}-answer${answer}` : story;
+    return { name, story: Number(story), wound: wound === undefined ? null : Number(wound), answer: answer === undefined ? null : Number(answer), moments };
   });
   const viewports = args.widths.split(",").map((entry) => {
     const [width, height] = entry.split("x").map(Number);
@@ -186,6 +189,9 @@ async function shoot(viewport) {
         field.dispatchEvent(new Event("input"));
       }, value);
 
+    const choose = (light) =>
+      page.evaluate((index) => document.querySelectorAll("[data-landfall-control] input")[index].click(), light - 1);
+
     const keep = async (name) => {
       const got = await page.evaluate(async () => {
         const control = window.__frames;
@@ -211,7 +217,7 @@ async function shoot(viewport) {
       console.log(line);
     };
 
-    for (const { name, story, wound, moments } of args.positions) {
+    for (const { name, story, wound, answer, moments } of args.positions) {
       await page.evaluate((y) => window.scrollTo(0, y), scrollAtStory(bounds, story));
       await run(0, 2);
       await run(settle.step, args.live ? settle.live : settle.still);
@@ -222,6 +228,10 @@ async function shoot(viewport) {
           await run(settle.step, settle.still);
         }
         await wind(wound);
+        if (moments.length === 0) await run(settle.step, settle.still);
+      }
+      if (answer !== null) {
+        await choose(answer);
         if (moments.length === 0) await run(settle.step, settle.still);
       }
       if (moments.length === 0) await keep(name);

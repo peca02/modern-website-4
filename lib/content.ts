@@ -1,4 +1,5 @@
 import type { ChapterId } from "@/lib/beats";
+import type { Character } from "@/lib/light";
 
 export const site = {
   name: "Holdfast",
@@ -36,6 +37,34 @@ export const crankControl = {
   label: "Wind the clockwork",
   wound: (percent: number) => (percent <= 0 ? "Clockwork run down" : percent >= 100 ? "Clockwork fully wound" : `Clockwork wound ${percent} percent`),
 } as const;
+
+/**
+ * Landfall's question (components/LandfallControl.tsx): the options name the lights by where they stand, from left to
+ * right (lib/light.ts seaLights), and only assistive technology is told their rhythms, which a sighted visitor counts.
+ * Each answer's line keeps to one line at 375 px. Temporary wording until phase 8.
+ */
+export const landfallControl = {
+  question: "Three lights on the horizon. Which one is Holdfast?",
+  options: ["The light on the left", "The light in the middle", "The light on the right"],
+  rhythm: (character: Character) =>
+    character.kind === "occulting"
+      ? `Steady, dark for ${character.dark} seconds in every ${character.period}.`
+      : `${countWord(character.group)} flashes every ${character.period} seconds.`,
+  wrong: (character: Character) =>
+    character.kind === "occulting" ? "That light burns, then goes dark. Count again." : `That light flashes ${timesWord(character.group)}. Count again.`,
+  right: "That is Holdfast. The bow turns to safe water.",
+} as const;
+
+const countWords = ["No", "One", "Two", "Three", "Four"] as const;
+const timesWords = ["never", "once", "twice", "three times", "four times"] as const;
+
+function countWord(count: number): string {
+  return countWords[count] ?? String(count);
+}
+
+function timesWord(count: number): string {
+  return timesWords[count] ?? `${count} times`;
+}
 
 /** Thousands set apart by a comma: Newsreader has no narrow space for the engineering style. */
 function grouped(value: number): string {
@@ -148,7 +177,8 @@ export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
   },
   landfall: {
     title: "Landfall",
-    blocks: [{ kind: "text", text: "Three lights on the horizon. Which one is Holdfast?" }],
+    // Its text is the question's legend (landfallControl).
+    blocks: [],
   },
   holdfast: {
     title: "Holdfast",

@@ -173,7 +173,19 @@ function occultingSeen(time: number, dark: number, period: number): number {
 
 const other = { group: 2, spacing: 2.5, groupPeriod: 10, dark: 2, occultingPeriod: 8 } as const;
 
+/** A light's character: steady but dark for `dark` seconds, or `group` flashes, in every `period` seconds. */
+export type Character =
+  | { readonly kind: "occulting"; readonly dark: number; readonly period: number }
+  | { readonly kind: "flashing"; readonly group: number; readonly period: number };
+
+const characters = {
+  occulting: { kind: "occulting", dark: other.dark, period: other.occultingPeriod },
+  group: { kind: "flashing", group: other.group, period: other.groupPeriod },
+  holdfast: { kind: "flashing", group: lens.panels, period: lens.turn },
+} as const satisfies Record<string, Character>;
+
 export type SeaLight = {
+  readonly character: Character;
   /** As a chart writes its rhythm. */
   readonly rhythm: string;
   readonly position: readonly [x: number, y: number, z: number];
@@ -204,18 +216,24 @@ const apart = (9.5 * Math.PI) / 180;
  */
 export const seaLights: readonly SeaLight[] = [
   {
-    rhythm: `Oc ${other.occultingPeriod}s`,
+    character: characters.occulting,
+    rhythm: `Oc ${characters.occulting.period}s`,
     position: besideHoldfast(2 * apart, 10000),
     seen: (time) => occultingSeen(time, other.dark, other.occultingPeriod),
   },
   {
-    rhythm: `Fl(${other.group}) ${other.groupPeriod}s`,
+    character: characters.group,
+    rhythm: `Fl(${characters.group.group}) ${characters.group.period}s`,
     position: besideHoldfast(apart, 6500),
     seen: (time) => groupSeen(time, other.group, other.spacing, other.groupPeriod),
   },
   {
-    rhythm: `Fl(${lens.panels}) ${lens.turn}s`,
+    character: characters.holdfast,
+    rhythm: `Fl(${characters.holdfast.group}) ${characters.holdfast.period}s`,
     position: [lamp.focus[0], lamp.focus[1], lamp.focus[2]],
     seen: (_, lensAngle, bearing) => holdfastSeen(lensAngle, bearing),
   },
 ];
+
+/** Holdfast's place among them: the right answer to Landfall's question. */
+export const holdfastLight = seaLights.length - 1;
