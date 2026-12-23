@@ -45,8 +45,8 @@ import {
 } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { bedCutEnd, closingSet } from "@/scene/direction";
-import { graniteGlsl, rockWater } from "@/scene/reef/rock";
+import { bedCutEnd, closingSet, rainWetness } from "@/scene/direction";
+import { graniteGlsl, rainUniforms, rockWater, wetGlintGlsl } from "@/scene/reef/rock";
 import { sectionClosedGlsl, sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -239,6 +239,7 @@ const fragmentShader = /* glsl */ `
   ${contactGlsl}
   ${shaftLightGlsl}
   ${showGlsl}
+  ${wetGlintGlsl}
   uniform vec3 uStoneWater;
   varying vec3 vStoneWorld;
   varying vec4 vStoneLocal;
@@ -321,6 +322,7 @@ const fragmentShader = /* glsl */ `
       csm_FragNormal = normalize((viewMatrix * vec4(bumped, 0.0)).xyz);
       // A set stone glints once: a light that switches on at once and dies away.
       csm_Emissive = uSunLight * (0.08 * vStoneLook.z) * albedo;
+      csm_Emissive += uSunLight * wetGlint(p, n, footprint, vStoneShape.w - vStoneLocal.w, vStoneLook.y);
     }
   }
 `;
@@ -332,7 +334,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...stoneUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...stoneUniforms, ...rainUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
       patchMap: sectionPatchMap(skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
@@ -620,6 +622,7 @@ export function Courses() {
     const sinceSet = store.clock.time - interaction.stoneSetAt;
     stoneUniforms.uClosingGlint.value = sinceSet >= 0 ? Math.exp(-sinceSet / closingSet.glintSeconds) : 0;
     rockWater(position, store.tide, bedCutEnd, stoneUniforms.uStoneWater.value);
+    rainUniforms.uRainWet.value = rainWetness(position);
     rockWater(position, store.tide, Infinity, capUniforms.uCutWater.value);
   });
 

@@ -1398,6 +1398,26 @@ export function wetLine(position: number, since = -Infinity): number {
 }
 
 /**
+ * The storm's rain and spray wet the whole tower, and it stays wet to the story's end, so it shines in the calm. The
+ * height (metres above datum) they have wetted it to: it passes the finial while the eye is still more than 600 m off,
+ * where its rise is not seen, and before it the tide's wet line stands above it.
+ */
+const rainWetTo = 56;
+const rainWet: readonly Key[] = [
+  [at("holdfast", 0.08), 0],
+  [at("holdfast", 0.2), rainWetTo],
+];
+
+export function rainLine(position: number): number {
+  return sample(rainWet, position);
+}
+
+/** How wet the rain has made the tower, 0 to 1, for the glints of the water running off it (scene/reef/rock.ts). */
+export function rainWetness(position: number): number {
+  return rainLine(position) / rainWetTo;
+}
+
+/**
  * The section opens in Foundation while the camera comes round: the plane enters the reef from the camera's side and
  * slides to the axis, cutting away the near half as it goes (lib/lighthouse/tower.ts sectionAzimuth). Its offset from
  * the axis toward the camera's side, in metres: from beyond the reef (sectionAway: the reef's rock above −5 m reaches

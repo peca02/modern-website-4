@@ -10,6 +10,7 @@ import {
   MeshStandardMaterial,
   NormalBlending,
   ShaderMaterial,
+  Vector3,
   type IUniform,
   type Side,
 } from "three";
@@ -25,7 +26,7 @@ import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
 import { flameGlsl, lampUniforms } from "@/scene/lantern/lampLight";
 import { lanternLightGlsl, lanternLightUniforms, lanternPassGlsl } from "@/scene/lantern/lanternLight";
 import { metalGlsl } from "@/scene/lantern/metal";
-import { graniteGlsl } from "@/scene/reef/rock";
+import { graniteGlsl, rainUniforms, wetGlintGlsl } from "@/scene/reef/rock";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -55,6 +56,8 @@ export const glassRenderOrder = { back: 5, chimney: 6, copy: 7, flame: 8, panel:
 
 export const topUniforms = {
   uStory: { value: 0 },
+  /** The water graniteSurface reads: far above the sea, the top is dry until the storm's rain wets it (direction.ts rainLine). */
+  uTopWater: { value: new Vector3(-10, -10, 1) },
 } satisfies Record<string, IUniform>;
 
 /** aPart: start, set, seed, and the metal's index or the granite's joint bits. */
@@ -117,6 +120,8 @@ const graniteFragment = /* glsl */ `
   ${shaftLightGlsl}
   ${lanternLightGlsl}
   ${screenDoorGlsl}
+  ${wetGlintGlsl}
+  uniform vec3 uTopWater;
   varying vec3 vTopWorld;
   varying vec4 vTopLook;
   varying vec4 vShareAngles;
@@ -151,8 +156,7 @@ const graniteFragment = /* glsl */ `
       vec3 albedo;
       float surfaceRoughness;
       vec3 bumped;
-      // Far above the sea: nothing on the top is wet.
-      graniteSurface(p, n, footprint, vec3(-10.0, -10.0, 1.0), diffuse, vTopLook.z, 1.0, albedo, surfaceRoughness, bumped);
+      graniteSurface(p, n, footprint, uTopWater, diffuse, vTopLook.z, 1.0, albedo, surfaceRoughness, bumped);
       topOpen = topSkyOpen(p, n);
       topFill = topBounce(p, n, topOpen);
       topSunlitShare = topSunlit(p, n);
@@ -163,6 +167,7 @@ const graniteFragment = /* glsl */ `
       csm_Roughness = mix(surfaceRoughness, 0.9, line);
       csm_FragNormal = normalize((viewMatrix * vec4(bumped, 0.0)).xyz);
       csm_Emissive = uSunLight * (0.08 * vTopLook.y) * albedo;
+      csm_Emissive += uSunLight * wetGlint(p, n, footprint, vShareSpan.w - p.y, vTopLook.z);
     }
   }
 `;
@@ -203,7 +208,7 @@ const metalFragment = /* glsl */ `
   }
 `;
 
-const litUniforms = { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
+const litUniforms = { ...atmosphere, ...rainUniforms, ...handLampUniforms, ...lampUniforms, ...topUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...lanternLightUniforms };
 
 /** The deck and the cornice: granite, cut by the section. */
 class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {

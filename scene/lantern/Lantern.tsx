@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { store } from "@/lib/store";
+import { rainLine } from "@/scene/direction";
 import { createLantern } from "@/scene/lantern/lanternGeometry";
 import { updateLanternLight } from "@/scene/lantern/lanternLight";
 import { glassRenderOrder, topUniforms } from "@/scene/lantern/topMaterials";
@@ -21,6 +22,7 @@ export function Lantern() {
   useFrame(() => {
     const position = store.story.position;
     topUniforms.uStory.value = position;
+    topUniforms.uTopWater.value.setY(rainLine(position));
     updateLanternLight(position);
   });
 

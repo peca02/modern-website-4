@@ -1,11 +1,11 @@
-import { Color, SRGBColorSpace, type Vector3 } from "three";
+import { Color, SRGBColorSpace, type IUniform, type Vector3 } from "three";
 import type { CSMPatchMap } from "three-custom-shader-material/vanilla";
 import { seaState } from "@/lib/beats";
 import { float } from "@/lib/lighthouse/glsl";
 import { reefTop, strataThickness } from "@/lib/lighthouse/reef";
 import { highestCrest } from "@/lib/lighthouse/sea";
 import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
-import { createStorm, stormAt, wetLine } from "@/scene/direction";
+import { createStorm, rainLine, stormAt, wetLine } from "@/scene/direction";
 import { handLampFragmentGlsl, handLampParsGlsl } from "@/scene/handLamp";
 import { lampFragmentGlsl, lampParsGlsl } from "@/scene/lantern/lampLight";
 
@@ -17,10 +17,12 @@ const storm = createStorm();
 
 /**
  * The water rockSurface reads, into `out`: still water at this tide level (0–1), the wet line the tide left (counting
- * only what it did after `since`, the story position at which a face was cut), and the swell's reach above still water.
+ * only what it did after `since`, the story position at which a face was cut) or the storm's rain wets it to, and the
+ * swell's reach above still water.
  */
 export function rockWater(position: number, tideLevel: number, since: number, out: Vector3): Vector3 {
-  return out.set(tideHeight(tideLevel), wetLine(position, since), splash * (seaState(position) + stormSplash * stormAt(position, storm).sea));
+  const wet = Math.max(wetLine(position, since), rainLine(position));
+  return out.set(tideHeight(tideLevel), wet, splash * (seaState(position) + stormSplash * stormAt(position, storm).sea));
 }
 
 /**
@@ -219,6 +221,38 @@ export function rockPatchMap(world: string, occlusion: string, canopy: string, s
     },
   };
 }
+
+/**
+ * The rain's water running off the dressed stones, as it takes the moon (docs/ART_DIRECTION.md, Signature moments 7):
+ * upright faces cannot send a high moon to an eye at their own height, but the wet rounded arrises along the tops of the
+ * stones and the runs down their faces turn every way, so they glint in a band up the side that faces half way between
+ * the moon and the eye. The radiance per unit of the light, averaged over the pixel; `below` is the distance down from
+ * the stone's top arris. Needs noiseGlsl and skyGlsl before it.
+ */
+export const rainUniforms = {
+  /** How wet the storm's rain has made the tower, 0 to 1 (scene/direction.ts rainWetness; scene/tower/Courses.tsx sets it). */
+  uRainWet: { value: 0 },
+} satisfies Record<string, IUniform>;
+
+export const wetGlintGlsl = /* glsl */ `
+uniform float uRainWet;
+float wetGlint(vec3 p, vec3 n, float footprint, float below, float seed) {
+  // Only the tower's own face, not the stones' ends inside the open joints.
+  if (uRainWet <= 0.0 || abs(n.y) > 0.5 || dot(n.xz, p.xz) < 0.9 * length(n.xz) * length(p.xz)) return 0.0;
+  vec2 between = normalize(normalize(cameraPosition - p) + uSunDirection).xz;
+  float facing = dot(normalize(n.xz), between / max(length(between), 1e-4));
+  float band = exp(-6.0 * (1.0 - facing)) * smoothstep(0.0, 0.2, dot(n, uSunDirection));
+  // Round the tower in metres at a middling radius, so the runs stay upright as it widens; the seam lies away from the eye.
+  float along = 4.0 * atan(p.z, -p.x);
+  float width = max(0.02, footprint);
+  float arris = (1.0 - smoothstep(0.4 * width, 1.4 * width, below)) * 0.02 / width;
+  arris *= 0.9 * smoothstep(-0.25, 0.45, gradientNoise(vec2(along * 1.7, p.y * 2.3) + seed * 9.0).x);
+  // The runs creep down as the stone drains.
+  float run = gradientNoise(vec2(along * 1.9, p.y * 0.8 + 0.12 * uCloud.w) + 5.1).x + 0.6 * gradientNoise(vec2(along * 4.1, p.y * 2.3 + 0.2 * uCloud.w) - 2.7).x;
+  run = smoothstep(0.0, 0.7, run) * 0.028;
+  return uRainWet * band * (arris + run);
+}
+`;
 
 /**
  * Dressed granite: rockSurface's tide on a fine-grained stone the masons have dressed. Each block has its own shade
