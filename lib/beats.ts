@@ -45,6 +45,13 @@ const firstLightScreens = { rise: 0.15 * long, visitor: 0.31 * long, keeper: 3 *
  * screen height, as in every chapter.
  */
 const landfallScreens = { wayOut: 1.8, aboard: 1.895, turn: [1.44, 1.8625], after: 0.455 } as const;
+/**
+ * The way back from the ship's rail to the tower (scene/direction.ts), in screen heights: it starts in Landfall's
+ * `after` and runs on into Holdfast, which is long plus the 0.9 by which the owner had the way made twice as slow after
+ * phase 7a, step 4, so nothing else changes length.
+ */
+export const wayBackScreens = 1.8;
+const holdfastAdded = 0.9;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
@@ -53,6 +60,7 @@ const lengthOf = {
   longClosing: roomsScreens.furnished + roomsScreens.closing + roomsScreens.change,
   firstLight: firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper + firstLightScreens.after,
   landfall: landfallScreens.wayOut + landfallScreens.aboard + landfallScreens.after,
+  holdfast: long + holdfastAdded,
 } as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
@@ -66,7 +74,7 @@ export const chapterLength: Readonly<Record<ChapterId, number>> = {
   night: lengthOf.medium,
   "first-light": lengthOf.firstLight,
   landfall: lengthOf.landfall,
-  holdfast: lengthOf.long,
+  holdfast: lengthOf.holdfast,
 };
 
 export const chapterCount = chapterIds.length;
@@ -334,9 +342,9 @@ export const climax = { decay: 4 } as const;
 
 /**
  * The visitor's right answer in Landfall turns the ship toward safe water over this many seconds (lib/build.ts
- * shipTurnAt), slowly enough that a ship could.
+ * shipTurnAt); the owner's choice over 6.
  */
-export const shipTurn = { seconds: 6 } as const;
+export const shipTurn = { seconds: 3 } as const;
 
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */

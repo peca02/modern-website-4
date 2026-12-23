@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, thresholds, tide, timeOfDay, towerClosing, towerSweep } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -947,7 +947,7 @@ const closingShot: Readonly<Record<Shape, Framing>> = {
 /**
  * The crossing between the lit tower and the ship's rail (docs/ART_DIRECTION.md, Scene and rendering, Landfall): from
  * First light's last frame the camera backs away over the sea, looking level at the tower, until it stands at the rail
- * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way, faster (crossingBack). The eye
+ * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way. The eye
  * moves at an even rate for what it leaves and for what it reaches: the logarithm of its distance from the tower over
  * its distance from the rail (and `near`, the scale of what stands round it there) runs from end to end on one curve
  * (crossingWay), so the tower shrinks and the ship closes in evenly though 4 km lie between.
@@ -980,15 +980,14 @@ const crossingWay: readonly Key[] = [
   [crossing.boarding.from, crossingLog(crossing.boarding.metres)],
   [1, crossingLog(0)],
 ];
-/** Screen heights of scroll the way takes, out and back. */
+/** Screen heights of scroll the way out takes; the way back takes wayBackScreens. */
 const crossingOut = screensBetween(firstLightOut, thresholds.aboard[0]);
-const crossingBack = 0.9;
 
 /** How far the camera is from the tower toward the ship's rail, 0 to 1, evenly in screen heights of scroll out and back. */
 function crossingAt(position: number): number {
   if (position < thresholds.aboard[0]) return clamp01(screensBetween(firstLightOut, position) / crossingOut);
   if (position < thresholds.aboard[1]) return 1;
-  return clamp01(1 - screensBetween(thresholds.aboard[1], position) / crossingBack);
+  return clamp01(1 - screensBetween(thresholds.aboard[1], position) / wayBackScreens);
 }
 
 const shipLook: Point = { x: 0, y: 0, z: 0 };
