@@ -1,5 +1,4 @@
 import { Vector4, type IUniform, type Vector3 } from "three";
-import { thresholds } from "@/lib/beats";
 import { holdfastLight, seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { towerRadius } from "@/lib/lighthouse/tower";
@@ -28,10 +27,10 @@ export const seaLightLook = {
   /** Each light's intensity for the glints on the sea (by eye, like the lamp's own light set apart from its display). */
   glint: 0.016,
   /**
-   * Metres from the tower over which the two other lights and their towers appear: on the way out while both still stand
-   * out of the frame, on the way back into the haze (the last frame looks toward them).
+   * Metres from the tower over which the two other lights and their towers appear, while both still stand out of the
+   * frame; on the way back the camera swings them out over its left edge before the eye comes near the tower.
    */
-  others: { out: [91, 97], back: [2000, 3700] },
+  others: [91, 97],
   /** Metres from the tower over which Holdfast's silhouette takes the real tower's place. */
   holdfast: [2000, 3700],
   /**
@@ -55,8 +54,7 @@ export const drawnAt = 60;
 
 /** How far the two other lights and their towers show, 0 to 1. */
 export function othersShare(eye: Vector3): number {
-  const [from, to] = store.story.position < thresholds.aboard[1] ? seaLightLook.others.out : seaLightLook.others.back;
-  return smoothstep(from, to, Math.hypot(eye.x, eye.z));
+  return smoothstep(seaLightLook.others[0], seaLightLook.others[1], Math.hypot(eye.x, eye.z));
 }
 
 /** The share of a light at `light` that the Anvil's tower leaves to the eye: 0 while it stands behind the shaft. */

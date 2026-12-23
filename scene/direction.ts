@@ -936,18 +936,32 @@ const railShot: Readonly<Record<Shape, Framing>> = {
 const lookShare = 0.4;
 
 /**
- * Holdfast closes centred: the tower on the vertical axis above the text, seen from Night's distance and height on the
- * ship's bearing. Temporary, until phase 7b gives the chapter its storm.
+ * Holdfast (chapter 11): the tower centred above the text on both screen shapes, seen from low over the water, looking
+ * level so its verticals stay upright. The eye stands 14.9 m above datum, 9.5 m over still water at high tide: over every
+ * crest the storm can raise (lib/lighthouse/sea.ts). From where the way back ends (lib/beats.ts thresholds.tower) it
+ * draws in slowly through the storm and backs off as the storm passes, to the last frame, held to the chapter's end;
+ * it never shakes, so what moves is the sea.
  */
-const closingShot: Readonly<Record<Shape, Framing>> = {
-  wide: { fov: 50, shiftX: 0, shiftY: 0.14 },
-  portrait: { fov: 62, shiftX: 0, shiftY: 0.22 },
-};
+const holdfastShot: Framing = { fov: 43, shiftX: 0, shiftY: -0.01 };
+const holdfastEye = 14.9;
+const stormPasses = at("holdfast", 0.48);
+const calmIn = at("holdfast", 0.69);
+const holdfastDistance: readonly Key[] = [
+  [thresholds.tower, 110],
+  [stormPasses, 104],
+  [calmIn, 120],
+];
+/** How far the eye has swung round the tower from the ship's bearing, the look turning right (radians). */
+const holdfastSwing: readonly Key[] = [
+  [thresholds.tower, (34 * Math.PI) / 180],
+  [stormPasses, (36 * Math.PI) / 180],
+];
 
 /**
  * The crossing between the lit tower and the ship's rail (docs/ART_DIRECTION.md, Scene and rendering, Landfall): from
  * First light's last frame the camera backs away over the sea, looking level at the tower, until it stands at the rail
- * (lib/beats.ts thresholds.aboard), and after the ship's turn it goes back the same way. The eye
+ * (lib/beats.ts thresholds.aboard). After the ship's turn it goes back low over the swell and swings on to the right
+ * round the tower, so the two other lights leave the frame over its left edge, to Holdfast's storm (holdfastShot). The eye
  * moves at an even rate for what it leaves and for what it reaches: the logarithm of its distance from the tower over
  * its distance from the rail (and `near`, the scale of what stands round it there) runs from end to end on one curve
  * (crossingWay), so the tower shrinks and the ship closes in evenly though 4 km lie between.
@@ -963,7 +977,7 @@ const crossing = {
   /**
    * By this share of the way out the eye has swung round the tower to the ship's bearing, about 160 m short of her,
    * so it comes in along one line over the port bow, clear of the jackstaff; by `framed` the look and the frame are the
-   * rail's. On the way back it keeps the ship's bearing.
+   * rail's, on the way back too.
    */
   swung: 0.5,
   framed: 0.6,
@@ -973,15 +987,22 @@ const crossing = {
   rides: [80, 15],
   /** Over these metres it takes the way she has made since the visitor's right answer (store.ship.ahead). */
   carries: [400, 15],
+  /**
+   * The way back: this many metres off the rail the eye has risen to Holdfast's height, on a curve that nowhere passes
+   * her bow lower than the way in, and it swings round the tower between these shares of the way.
+   */
+  back: { risen: 90, swings: [0.42, 0.95] },
 } as const;
 /** The logarithm above, this many metres short of the rail. */
 const crossingLog = (left: number) => Math.log((shipStation.distance - left) / (left + crossing.near));
-/** Its curve over the way out (0 at the tower, 1 at the rail), from rest to rest. */
-const crossingWay: readonly Key[] = [
-  [0, crossingLog(shipStation.distance - crossing.distance)],
+/** Its curve over a way (0 at the tower, this many metres from its axis, 1 at the rail), from rest to rest. */
+const crossingWay = (fromTower: number): readonly Key[] => [
+  [0, crossingLog(shipStation.distance - fromTower)],
   [crossing.boarding.from, crossingLog(crossing.boarding.metres)],
   [1, crossingLog(0)],
 ];
+const crossingWayOut = crossingWay(crossing.distance);
+const crossingWayBack = crossingWay(sample(holdfastDistance, thresholds.tower));
 /** Screen heights of scroll the way out takes; the way back takes wayBackScreens. */
 const crossingOut = screensBetween(firstLightOut, thresholds.aboard[0]);
 
@@ -997,21 +1018,28 @@ const shipUp: Point = { x: 0, y: 0, z: 0 };
 const shipLies: Point = { x: 0, y: 0, z: 0 };
 const riding: ShipAttitude = { ahead: 0, heading: 0, heave: 0, pitch: 0, roll: 0 };
 
-/** Fills `out` with the camera on the crossing and at the rail, from `shot`, the frame First light's tracks end on. */
+/**
+ * Fills `out` with the camera on the crossing, at the rail and through Holdfast, from `shot`, the frame First light's
+ * tracks end on.
+ */
 function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, ship: ShipAttitude): Pose {
   const shape = shapeOf(aspect);
   const way = crossingAt(position);
   const back = position >= thresholds.aboard[1];
   const framed = smoothstep(0, crossing.framed, way);
-  const swung = back ? 1 : smoothstep(0, crossing.swung, way);
 
-  const distance = (shipStation.distance + crossing.near) / (1 + Math.exp(-sample(crossingWay, way, "monotone")));
+  const along = sample(back ? crossingWayBack : crossingWayOut, way, "monotone");
+  const distance = position < thresholds.tower ? (shipStation.distance + crossing.near) / (1 + Math.exp(-along)) : sample(holdfastDistance, position);
   const left = Math.max(shipStation.distance - distance, 0);
-  const orbit = lerp(shot.azimuth, -shipStation.toTower, swung);
+  const orbit = back
+    ? -shipStation.toTower - sample(holdfastSwing, position) * smoothstep(crossing.back.swings[0], crossing.back.swings[1], 1 - way)
+    : lerp(shot.azimuth, -shipStation.toTower, smoothstep(0, crossing.swung, way));
   const still = tideHeight(tide(position));
-  const over = Math.log(1 + left / crossing.descent) / Math.log(1 + (shipStation.distance - crossing.distance) / crossing.descent);
+  const over = back
+    ? setCurve(left / crossing.back.risen)
+    : Math.log(1 + left / crossing.descent) / Math.log(1 + (shipStation.distance - crossing.distance) / crossing.descent);
   out.eye.x = Math.sin(orbit) * distance;
-  out.eye.y = lerp(still + shipEye.y, back ? nightShot.height : shot.height, over);
+  out.eye.y = lerp(still + shipEye.y, back ? holdfastEye : shot.height, over);
   out.eye.z = Math.cos(orbit) * distance;
 
   // Near the ship the eye moves as a point of hers would: her motion where the eye stands in her own frame.
@@ -1047,10 +1075,9 @@ function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, s
   out.roll = Math.asin((shipUp.z * shipLook.x - shipUp.x * shipLook.z) / Math.hypot(shipLook.x, shipLook.z));
 
   const rail = railShot[shape];
-  const closing = closingShot[shape];
-  out.fov = heldFov(lerp(back ? closing.fov : sample(fov[shape], position), rail.fov, framed), shape, aspect);
-  out.shiftX = lerp(back ? closing.shiftX : shot.shiftX, rail.shiftX, framed);
-  out.shiftY = lerp(back ? closing.shiftY : shot.shiftY, rail.shiftY, framed);
+  out.fov = heldFov(lerp(back ? holdfastShot.fov : sample(fov[shape], position), rail.fov, framed), shape, aspect);
+  out.shiftX = lerp(back ? holdfastShot.shiftX : shot.shiftX, rail.shiftX, framed);
+  out.shiftY = lerp(back ? holdfastShot.shiftY : shot.shiftY, rail.shiftY, framed);
   return out;
 }
 
@@ -1062,7 +1089,7 @@ const railTarget: Point = { x: 0, y: 0, z: 0 };
  * Fills `out` with the camera at this story position on a screen of this width / height: the orbit, and through the
  * climb the rail, their positions and look targets blended (never their angles); in First light the clockwork's
  * winding (0 to 100, scene/clockwork.ts clockworkWound) zooms it on the weight (zoomOnWeight); from First light's end it
- * crosses to the ship's rail, as she lies now (store.ship), and back (crossingPose). The Director and every script that
+ * crosses to the ship's rail, as she lies now (store.ship), and back to Holdfast's storm (crossingPose). The Director and every script that
  * poses the camera use this, so the blend and the zoom exist once; it allocates nothing.
  */
 export function poseAt(position: number, aspect: number, out: Pose, wound: number, ship: ShipAttitude): Pose {
