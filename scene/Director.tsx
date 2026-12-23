@@ -14,7 +14,7 @@ import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
 import { clockworkWound } from "@/scene/clockwork";
-import { airAt, crane, createAir, createHandLamp, createPose, handLampAt, moonAt, poseAt, shapeOf, softnessAt, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createHandLamp, createPose, createStorm, handLampAt, moonAt, poseAt, shapeOf, softnessAt, stormAt, stormTime, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
 import { advanceFlash } from "@/scene/lantern/flash";
 import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
@@ -66,6 +66,7 @@ export function Director() {
   const sun = useRef<DirectionalLight>(null);
   const pose = useRef(createPose());
   const air = useRef(createAir());
+  const storm = useRef(createStorm());
   const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
   const moon = useRef({ direction: new Vector3(), light: 0, stars: 0 });
   const published = useRef("");
@@ -122,6 +123,7 @@ export function Director() {
     updateSection(store.story.position);
     updateShaftLight(store.story.position);
 
+    const weather = stormAt(store.story.position, storm.current);
     const conditions = airAt(store.story.position, air.current);
     updateAtmosphere({
       sunDirection: sunDirection(store.timeOfDay, sunDir),
@@ -135,6 +137,9 @@ export function Director() {
       fogHeight: conditions.fogHeight,
       glow: conditions.glow,
       cloudCover: conditions.cloudCover,
+      deck: weather.sky,
+      dimmed: weather.dimmed,
+      stormTime: stormTime(store.story.position, store.clock.time, store.motion === "still"),
       softness: softnessAt(store.story.position),
       pixels: height * state.gl.getPixelRatio(),
       time: store.clock.time,

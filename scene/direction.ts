@@ -1158,10 +1158,16 @@ const stormTracks = {
 /** The eye's distance from the tower, in metres, over which the storm's foam comes. */
 const foamNear = [400, 150] as const;
 
-export type Storm = { sky: number; sea: number; foam: number; rain: number };
+/**
+ * How far the closed deck alone dims the moon's light; the rest goes as the sea rises, or the swell under the deck, dark
+ * without the storm's white water, would turn black.
+ */
+const dimmedBySky = 0.3;
+
+export type Storm = { sky: number; dimmed: number; sea: number; foam: number; rain: number };
 
 export function createStorm(): Storm {
-  return { sky: 0, sea: 0, foam: 0, rain: 0 };
+  return { sky: 0, dimmed: 0, sea: 0, foam: 0, rain: 0 };
 }
 
 /** Fills `out` with the storm at this story position. */
@@ -1169,6 +1175,7 @@ export function stormAt(position: number, out: Storm): Storm {
   out.sky = sample(stormTracks.sky, position);
   out.rain = sample(stormTracks.rain, position);
   out.sea = sample(stormTracks.sea, position);
+  out.dimmed = out.sky * lerp(dimmedBySky, 1, out.sea);
   const near = position < storm.closes[0] ? 0 : smoothstep(foamNear[0], foamNear[1], crossingDistance(position, crossingAt(position)));
   out.foam = near * sample(stormTracks.foam, position);
   return out;
@@ -1303,6 +1310,12 @@ const cloudCover: readonly Key[] = [
   [at("night", 0.5), 0.36],
 ];
 
+/**
+ * What the storm adds to the fog: three times as dense at the sea, so the beams stand out in it and the horizon goes,
+ * and lying so much lower that no more of it hangs before the deck and the moon than on a clear night.
+ */
+const stormFog = { density: 0.0012, height: -310 } as const;
+
 export type Air = { fogDensity: number; fogHeight: number; glow: number; cloudCover: number };
 
 export function createAir(): Air {
@@ -1311,8 +1324,9 @@ export function createAir(): Air {
 
 /** Fills `out` with the air at this story position. */
 export function airAt(position: number, out: Air): Air {
-  out.fogDensity = sample(fogDensity, position);
-  out.fogHeight = sample(fogHeight, position);
+  const closed = sample(stormTracks.sky, position);
+  out.fogDensity = sample(fogDensity, position) + stormFog.density * closed;
+  out.fogHeight = sample(fogHeight, position) + stormFog.height * closed;
   out.glow = sample(glow, position);
   out.cloudCover = sample(cloudCover, position);
   return out;

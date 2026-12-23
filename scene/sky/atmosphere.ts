@@ -1,5 +1,6 @@
 import { Vector2, Vector3, Vector4, type IUniform } from "three";
 import { float } from "@/lib/lighthouse/glsl";
+import { stormBearing } from "@/lib/lighthouse/sea";
 import { srgbToLinear, type Rgb } from "@/lib/palette";
 import { sample, smoothstep, type Key } from "@/lib/track";
 import { moonlightFrom, type Moon } from "@/scene/direction";
@@ -41,6 +42,11 @@ export const atmosphere = {
   /** Clouds: cover 0–1, sunlit brightness, shadowed brightness, drift time in seconds. */
   uCloud: { value: new Vector4(0, 1, 0.5, 0) },
   /**
+   * The storm's low deck in front of them (scene/direction.ts stormAt): how far it has closed, 0 to 1, and how far the
+   * wind has carried it (x, z, in metres). At 0 every expression that reads it gives its plain value exactly.
+   */
+  uDeck: { value: new Vector3() },
+  /**
    * How soft the sea and the sky are drawn behind a near part (scene/direction.ts softnessAt): the share, and the
    * device pixels the sea's detail is spread over. At 0 every expression that reads it gives its plain value exactly.
    */
@@ -81,6 +87,28 @@ const observerHeight = 2;
 /** Light coming back out of deep water, as a share of the sky's ambient (the sea's body colour in scene/sea/Sea.tsx). */
 const seaBody = [0.01, 0.024, 0.028] as const;
 
+/**
+ * The storm's deck (docs/ART_DIRECTION.md, Signature moments 7): its height in metres; the way the wind carries it (x, z;
+ * the storm's waves run before the same wind) and its speed in metres a second; the share of the eye's own way by which it
+ * passes overhead (in the flight from the ship the eye covers up to 130 m a frame, under which a deck this low would
+ * flicker); its bellies' length down the wind and width across it; the share of the sky's brightness it keeps where it
+ * hangs low; and the share of the moon's light that comes through where it is thin, by which its bellies read, with the
+ * tint that light takes on the way.
+ */
+const deck = {
+  height: 700,
+  wind: [Math.sin(stormBearing), -Math.cos(stormBearing)],
+  speed: 20,
+  passing: 0.08,
+  length: 1700,
+  width: 1200,
+  ambient: 0.28,
+  through: 0.42,
+  tint: [0.62, 0.88, 1.1],
+} as const;
+/** Under the closed deck, with the storm's sea risen, the moon's light falls to this share. */
+const underDeck = 0.42;
+
 /** Needs noiseGlsl (lib/lighthouse/noise.ts) before it. */
 export const skyGlsl = /* glsl */ `
 uniform vec3 uSunDirection;
@@ -92,6 +120,7 @@ uniform vec3 uZenith;
 uniform vec3 uGlow;
 uniform vec3 uFog;
 uniform vec4 uCloud;
+uniform vec3 uDeck;
 uniform vec3 uTrueSun;
 uniform vec4 uMoon;
 uniform vec2 uSoftness;
@@ -131,9 +160,42 @@ float skyFbm(vec2 p, int octaves) {
   return value;
 }
 
-// Two cloud layers seen along this direction from the camera: density and colour (premultiplied by density).
+// The storm's deck along this direction from the camera: its density (w) and its colour times it. It closes from
+// scattered rags into one ragged layer that lets nothing through: bellies hanging dark, paler creases between them where
+// the moon's light comes through, drawn out a little down the wind.
+vec4 skyDeck(vec3 direction, int octaves) {
+  const vec2 wind = vec2(${float(deck.wind[0])}, ${float(deck.wind[1])});
+  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  float distance = (${float(deck.height)} - cameraPosition.y) / max(direction.y, 0.02);
+  vec2 p = ${float(deck.passing)} * cameraPosition.xz + direction.xz * distance - uDeck.yz;
+  vec2 q = vec2(dot(p, wind) / ${float(deck.length)}, dot(p, vec2(-wind.y, wind.x)) / ${float(deck.width)});
+  float shape = gradientNoise(q).x;
+  float amplitude = 0.75;
+  for (int i = 1; i < 6; i++) {
+    if (i >= octaves) break;
+    q = turn * q * 2.13 + 17.1;
+    shape += amplitude * (abs(gradientNoise(q).x) - 0.2);
+    amplitude *= 0.58;
+  }
+  float edge = mix(0.6, -1.05, uDeck.x);
+  float density = smoothstep(edge, edge + 0.25, shape);
+  float thickness = smoothstep(-0.4, 0.3, shape);
+  // The sea's mirror (few octaves) is not seen through the haze, so there the deck evens out with the distance: its far
+  // bellies would be drawn as rings by every wave.
+  if (octaves < 3) thickness = mix(0.6, thickness, exp(-distance / 2500.0));
+  float through = (1.0 - thickness) * (1.0 - thickness);
+  vec3 lit = uSunLight * vec3(${deck.tint.map(float).join(", ")}) * ${float(1 / Math.PI)};
+  float forward = 0.5 + 0.5 * pow(max(dot(direction, uSunDirection), 0.0), 4.0);
+  vec3 colour = mix(uHorizon, uZenith, 0.3) * ${float(deck.ambient)} + lit * forward * mix(${float(deck.through)} * through, 0.3, 1.0 - density);
+  density *= smoothstep(0.02, 0.12, direction.y);
+  return vec4(colour * density, density);
+}
+
+// The cloud layers seen along this direction from the camera: density and colour (premultiplied by density).
 vec4 skyClouds(vec3 direction, int octaves) {
   if (uCloud.x <= 0.0 || direction.y <= 0.0) return vec4(0.0);
+  vec4 front = uDeck.x > 0.0 ? skyDeck(direction, octaves) : vec4(0.0);
+  if (front.a > 0.995) return front;
   float mu = dot(direction, uSunDirection);
   float forward = 0.5 + 0.5 * pow(max(mu, 0.0), 6.0);
   vec3 ambient = mix(uHorizon, uZenith, 0.6);
@@ -158,7 +220,8 @@ vec4 skyClouds(vec3 direction, int octaves) {
   float fade = smoothstep(0.02, 0.14, direction.y) * exp(-distance / 40000.0);
   density *= fade;
   streak *= fade * (1.0 - density);
-  return vec4(colour * density + cirrus * streak, density + streak);
+  vec4 clouds = vec4(colour * density + cirrus * streak, density + streak);
+  return uDeck.x > 0.0 ? front + (1.0 - front.a) * clouds : clouds;
 }
 
 // The moon's face at a direction on its disc: the sphere lit from the sun's side, its phase, with darker seas.
@@ -343,6 +406,13 @@ export type AtmosphereInput = {
   /** Share of the sun-side glow that survives the fog (direction.ts). */
   glow: number;
   cloudCover: number;
+  /**
+   * How far the storm's deck has closed and dims the moon's light, 0 to 1, and the storm's own time in seconds
+   * (direction.ts stormAt, stormTime).
+   */
+  deck: number;
+  dimmed: number;
+  stormTime: number;
   /** How soft the sea and the sky are drawn (direction.ts softnessAt), and the frame's height in device pixels. */
   softness: number;
   pixels: number;
@@ -505,7 +575,7 @@ export function updateAtmosphere(input: AtmosphereInput): void {
     const level = luminance * night.light;
     const above = smoothstep(-0.01, 0.01, light.y);
     const [r, g, b] = moonLevels.colour;
-    const illuminance = moonLevels.illuminance * level * above * fogTransmittance;
+    const illuminance = moonLevels.illuminance * level * above * fogTransmittance * (1 - (1 - underDeck) * input.dimmed);
     atmosphere.uSunLight.value.set(r * illuminance, g * illuminance, b * illuminance);
     const [dr, dg, db] = moonLevels.discColour;
     const disc = moonLevels.disc * level;
@@ -534,5 +604,7 @@ export function updateAtmosphere(input: AtmosphereInput): void {
   atmosphere.uFog.value.set(input.fogDensity, input.fogHeight, 0);
   const day = Math.min(Math.max((degrees + 4) / 14, 0), 1);
   atmosphere.uCloud.value.set(input.cloudCover, 0.55 + 0.5 * day, 0.28 + 0.3 * day, input.time);
+  const carried = deck.speed * input.stormTime;
+  atmosphere.uDeck.value.set(input.deck, deck.wind[0] * carried, deck.wind[1] * carried);
   projectEnvironment();
 }
