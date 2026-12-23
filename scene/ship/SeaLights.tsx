@@ -5,9 +5,11 @@ import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector3, type Mesh } from "three";
 import { seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
+import { chainExpandGlsl } from "@/scene/chain";
 import { lampColour } from "@/scene/lantern/lampLight";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { drawnAt, seaLightLook, seaLightRadiance, seaLightUniforms, updateSeaLights } from "@/scene/ship/seaLightLook";
+import { atmosphere } from "@/scene/sky/atmosphere";
 
 /** One quad a light, its corners in units of the quad's reach; the vertex shader places it and gives it its size on screen. */
 function createQuads(): BufferGeometry {
@@ -26,7 +28,12 @@ function createQuads(): BufferGeometry {
   return geometry;
 }
 
-/** A point of light over the horizon: a core that displays as lamp and a glare round it, by straight alpha over the scene. */
+/**
+ * A point of light over the horizon: a core that displays as lamp and a glare round it, by straight alpha over the scene.
+ * The chain's buffer blends it in compressed radiance (scene/chain.ts); the canvas holds what the tone mapping displayed,
+ * where the same share of the lamp's colour reads grey, so there each pixel takes the colour and the cover that show over
+ * the horizon what the chain would.
+ */
 class SeaLightMaterial extends ShaderMaterial {
   /** Half the quad's size in clip space (x, y) and the core's Gaussian width in CSS pixels over the quad's reach. */
   readonly size: Vector3;
@@ -34,7 +41,7 @@ class SeaLightMaterial extends ShaderMaterial {
   constructor() {
     const size = new Vector3(0, 0, 1);
     super({
-      uniforms: { ...seaLightUniforms, uSize: { value: size } },
+      uniforms: { ...seaLightUniforms, uSize: { value: size }, uHorizon: atmosphere.uHorizon },
       vertexShader: /* glsl */ `
         uniform vec4 uSeaLights[${seaLights.length}];
         uniform vec3 uSize;
@@ -52,9 +59,14 @@ class SeaLightMaterial extends ShaderMaterial {
       `,
       fragmentShader: /* glsl */ `
         #include <common>
+        ${chainExpandGlsl}
         uniform vec3 uSize;
+        uniform vec3 uHorizon;
         varying vec2 vCorner;
         varying float vLevel;
+        float brightest(vec3 colour) {
+          return max(colour.r, max(colour.g, colour.b));
+        }
         void main() {
           float r = length(vCorner);
           if (r >= 1.0) discard;
@@ -65,9 +77,18 @@ class SeaLightMaterial extends ShaderMaterial {
           if (alpha < 0.001) discard;
           // The glare keeps the lamp's own hue: at the core's radiance, which the tone mapping pales, it would turn orange.
           vec3 radiance = mix(vec3(${lampColour.map(float).join(", ")}), vec3(${seaLightRadiance.map(float).join(", ")}), core / alpha);
-          gl_FragColor = vec4(radiance, vLevel * alpha);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
+          float cover = vLevel * alpha;
+          #ifdef TONE_MAPPING
+            vec3 blended = mix(uHorizon / (1.0 + brightest(uHorizon)), radiance / (1.0 + brightest(radiance)), cover);
+            vec3 shown = linearToOutputTexel(vec4(toneMapping(chainExpand(blended)), 1.0)).rgb;
+            vec3 horizon = linearToOutputTexel(vec4(toneMapping(uHorizon), 1.0)).rgb;
+            float over = max(max(cover, brightest((shown - horizon) / (1.0 - horizon))), 1e-4);
+            gl_FragColor = vec4(horizon + (shown - horizon) / over, over);
+          #else
+            gl_FragColor = vec4(radiance, cover);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          #endif
         }
       `,
       transparent: true,
