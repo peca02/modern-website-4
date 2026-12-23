@@ -28,7 +28,7 @@ export const seaLightLook = {
   /** Metres from the tower over which the two other lights rise out of the haze, and the towers under all three. */
   others: [2000, 3700],
   /** How much darker than the horizon behind them those towers stand (scene/ship/Silhouettes.tsx). */
-  silhouette: 0.4,
+  silhouette: 0.25,
 } as const;
 
 /**
