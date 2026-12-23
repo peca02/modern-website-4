@@ -1,5 +1,6 @@
 import { AnchorLabels } from "@/components/AnchorLabels";
 import { Blocks } from "@/components/Blocks";
+import { CalmLine } from "@/components/CalmLine";
 import { Chapter } from "@/components/Chapter";
 import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
@@ -35,7 +36,13 @@ export default function Home() {
                   {chapters[id].title}
                 </h2>
               )}
-              <Blocks blocks={chapters[id].blocks} />
+              {id === "holdfast" ? (
+                <CalmLine>
+                  <Blocks blocks={chapters[id].blocks} />
+                </CalmLine>
+              ) : (
+                <Blocks blocks={chapters[id].blocks} />
+              )}
               {id === "courses" && (
                 <>
                   <Readings />
@@ -47,6 +54,8 @@ export default function Home() {
             </Chapter>
           ))}
         </main>
+        {/* Where phase 8's footer will stand: the last chapter leaves over a screen height, like every other. */}
+        <div aria-hidden="true" className="h-svh" />
       </ScrollStage>
     </>
   );

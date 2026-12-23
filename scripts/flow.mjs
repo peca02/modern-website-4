@@ -28,6 +28,9 @@
 //   choose; each wrong light gives its own line, on one line on a phone and without moving the title; the right one is
 //   final, keeps the focus, takes the page to the tower unless the visitor scrolls first, and holds past the story's turn; the question is over once the story has turned the ship and
 //   opens again before it; scrolling back above Landfall forgets the answer; with reduced motion it answers too.
+//   holdfast: the keeper's log line is hidden through the storm, shows from the calm on, goes again on scrolling back and
+//   never moves the title; it stays in the accessibility tree while hidden; the story reaches 11 with the page's last
+//   screen height below it, in full motion and in flow; with reduced motion the line always shows.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
@@ -875,7 +878,80 @@ async function landfallChecks(browser) {
   await stillContext.close();
 }
 
-const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, readings: readingsChecks };
+// Mirrors lib/beats.ts thresholds.calm and the last chapter's length in screen heights.
+const calm = 10.69;
+const holdfastLength = 3.25 + 0.9;
+
+/** Holdfast's log line once its fade has come to rest (or 10 s have passed), and where the title stands. */
+async function holdfastState(page, opacity) {
+  await page
+    .waitForFunction((goal) => getComputedStyle(document.querySelector("[data-calm-line]")).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
+    .catch(() => undefined);
+  return page.evaluate(() => ({
+    opacity: Number(getComputedStyle(document.querySelector("[data-calm-line]")).opacity),
+    titleTop: document.querySelector("#holdfast-title").getBoundingClientRect().top,
+    story: Number(document.documentElement.dataset.story),
+  }));
+}
+
+/** The story's bounds in the last chapter and how far the page scrolls beyond the story's end, in screen heights. */
+async function holdfastSpan(page) {
+  return page.evaluate(() => {
+    const bounds = document.documentElement.dataset.storyBounds.split(",").map(Number);
+    const screens = (pixels) => pixels / window.innerHeight;
+    return {
+      length: screens(bounds.at(-1) - bounds.at(-2)),
+      after: screens(document.documentElement.scrollHeight - window.innerHeight - bounds.at(-1)),
+    };
+  });
+}
+
+async function holdfastChecks(browser) {
+  const line = "02:10. The storm has passed. The light keeps its rhythm.";
+  const { context, page } = await open(browser);
+
+  await scrollToStory(page, 10.4);
+  const stormy = await holdfastState(page, 0);
+  check("holdfast the log line is hidden in the storm", stormy.opacity === 0, JSON.stringify(stormy));
+
+  const session = await context.newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  check("holdfast a screen reader still reads the hidden line", nodes.some((node) => !node.ignored && node.name?.value === line));
+
+  await scrollToStory(page, calm - 0.01);
+  const before = await holdfastState(page, 0);
+  await scrollToStory(page, 10.74);
+  const calmed = await holdfastState(page, 1);
+  check("holdfast the log line shows from the calm on", before.opacity === 0 && calmed.opacity === 1, `${JSON.stringify(before)}, ${JSON.stringify(calmed)}`);
+  check("holdfast the log line moves no title", Math.abs(calmed.titleTop - stormy.titleTop) < 0.5, `${stormy.titleTop} and ${calmed.titleTop}`);
+
+  await scrollToStory(page, 10.6);
+  const back = await holdfastState(page, 0);
+  check("holdfast the log line goes on scrolling back into the storm", back.opacity === 0, JSON.stringify(back));
+
+  await scrollToStory(page, 11);
+  const end = await holdfastState(page, 1);
+  const span = await holdfastSpan(page);
+  check(
+    "holdfast takes its whole length and the story reaches its end",
+    end.story === 11 && Math.abs(span.length - holdfastLength) < 0.01 && Math.abs(span.after) < 0.01 && end.titleTop < 0,
+    `${JSON.stringify(end)}, ${JSON.stringify(span)}`,
+  );
+  await context.close();
+
+  const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+  await scrollToStory(still, 10.4);
+  const stillStorm = await holdfastState(still, 1);
+  await scrollToStory(still, 11);
+  const stillEnd = await holdfastState(still, 1);
+  const stillSpan = await holdfastSpan(still);
+  check("holdfast with reduced motion the log line always shows", stillStorm.opacity === 1 && stillEnd.opacity === 1, `${JSON.stringify(stillStorm)}, ${JSON.stringify(stillEnd)}`);
+  check("holdfast in flow the story ends with the chapter, not with the page", stillEnd.story === 11 && Math.abs(stillSpan.after - 0.5) < 0.01, JSON.stringify(stillSpan));
+  await stillContext.close();
+}
+
+const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

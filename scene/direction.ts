@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -944,17 +944,15 @@ const lookShare = 0.4;
  */
 const holdfastShot: Framing = { fov: 43, shiftX: 0, shiftY: -0.01 };
 const holdfastEye = 14.9;
-const stormPasses = at("holdfast", 0.48);
-const calmIn = at("holdfast", 0.69);
 const holdfastDistance: readonly Key[] = [
   [thresholds.tower, 110],
-  [stormPasses, 104],
-  [calmIn, 120],
+  [storm.passes[0], 104],
+  [thresholds.calm, 120],
 ];
 /** How far the eye has swung round the tower from the ship's bearing, the look turning right (radians). */
 const holdfastSwing: readonly Key[] = [
   [thresholds.tower, (34 * Math.PI) / 180],
-  [stormPasses, (36 * Math.PI) / 180],
+  [storm.passes[0], (36 * Math.PI) / 180],
 ];
 
 /**
@@ -1013,6 +1011,13 @@ function crossingAt(position: number): number {
   return clamp01(1 - screensBetween(thresholds.aboard[1], position) / wayBackScreens);
 }
 
+/** The eye's distance from the tower's axis on the crossing, `way` of it toward the rail (crossingAt), and through Holdfast. */
+function crossingDistance(position: number, way: number): number {
+  if (position >= thresholds.tower) return sample(holdfastDistance, position);
+  const along = sample(position >= thresholds.aboard[1] ? crossingWayBack : crossingWayOut, way, "monotone");
+  return (shipStation.distance + crossing.near) / (1 + Math.exp(-along));
+}
+
 const shipLook: Point = { x: 0, y: 0, z: 0 };
 const shipUp: Point = { x: 0, y: 0, z: 0 };
 const shipLies: Point = { x: 0, y: 0, z: 0 };
@@ -1028,8 +1033,7 @@ function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, s
   const back = position >= thresholds.aboard[1];
   const framed = smoothstep(0, crossing.framed, way);
 
-  const along = sample(back ? crossingWayBack : crossingWayOut, way, "monotone");
-  const distance = position < thresholds.tower ? (shipStation.distance + crossing.near) / (1 + Math.exp(-along)) : sample(holdfastDistance, position);
+  const distance = crossingDistance(position, way);
   const left = Math.max(shipStation.distance - distance, 0);
   const orbit = back
     ? -shipStation.toTower - sample(holdfastSwing, position) * smoothstep(crossing.back.swings[0], crossing.back.swings[1], 1 - way)
@@ -1116,6 +1120,70 @@ export function poseAt(position: number, aspect: number, out: Pose, wound: numbe
   out.target.y += (railTarget.y - out.target.y) * weight;
   out.target.z += (railTarget.z - out.target.z) * weight;
   return out;
+}
+
+/**
+ * Holdfast's storm (docs/ART_DIRECTION.md, Signature moments 7), each part from 0 to 1 and exactly 0 before storm.closes
+ * and from the calm on (lib/beats.ts storm), a pure function of the story, so it passes backwards on scrolling back: the
+ * sky (the low deck, the fog, the dimmed moon) closes first and the rain falls from it, then the sea rises. Its foam
+ * comes only as the eye nears the tower, by distance: farther out the eye covers up to 130 m a frame in the page's own
+ * scroll from the ship, and any strong pattern under it would flicker. As it passes the rain ends first, the foam goes,
+ * the deck opens and the swell falls to the end.
+ */
+const stormTracks = {
+  sky: [
+    [storm.closes[0], 0],
+    [storm.closes[1], 1],
+    [at("holdfast", 0.5), 1],
+    [at("holdfast", 0.67), 0],
+  ],
+  rain: [
+    [at("holdfast", 0.08), 0],
+    [storm.closes[1], 1],
+    [storm.passes[0], 1],
+    [at("holdfast", 0.57), 0],
+  ],
+  sea: [
+    [storm.rises[0], 0],
+    [storm.rises[1], 1],
+    [storm.passes[0], 1],
+    [storm.passes[1], 0],
+  ],
+  /** The foam's passing alone; its coming is foamNear. */
+  foam: [
+    [storm.passes[0], 1],
+    [at("holdfast", 0.62), 0],
+  ],
+} as const satisfies Record<string, readonly Key[]>;
+/** The eye's distance from the tower, in metres, over which the storm's foam comes. */
+const foamNear = [400, 150] as const;
+
+export type Storm = { sky: number; sea: number; foam: number; rain: number };
+
+export function createStorm(): Storm {
+  return { sky: 0, sea: 0, foam: 0, rain: 0 };
+}
+
+/** Fills `out` with the storm at this story position. */
+export function stormAt(position: number, out: Storm): Storm {
+  out.sky = sample(stormTracks.sky, position);
+  out.rain = sample(stormTracks.rain, position);
+  out.sea = sample(stormTracks.sea, position);
+  const near = position < storm.closes[0] ? 0 : smoothstep(foamNear[0], foamNear[1], crossingDistance(position, crossingAt(position)));
+  out.foam = near * sample(stormTracks.foam, position);
+  return out;
+}
+
+/** Seconds the storm's own time runs on with a screen height of scroll from Holdfast's start. */
+const stormScrollSeconds = 5;
+
+/**
+ * The time the storm's waves, spray and rain live on: the scene clock, run on by the scroll and back on scrolling back.
+ * With a frozen clock only the scroll's part changes, and with reduced motion (`still`) nothing else is left, so a still
+ * is reproducible. The light's rhythm stays on the clock alone (lib/light.ts).
+ */
+export function stormTime(position: number, clock: number, still: boolean): number {
+  return (still ? 0 : clock) + stormScrollSeconds * screensBetween(at("holdfast", 0), position);
 }
 
 /**

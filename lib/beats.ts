@@ -149,6 +149,17 @@ export const layout = {
 /** Pins and smooth scroll run only when this matches. */
 export const motionQuery = `(prefers-reduced-motion: no-preference) and (min-height: ${layout.stillBelowHeight}px)`;
 
+/**
+ * Holdfast's storm (docs/ART_DIRECTION.md, Signature moments 7), as spans of the story: the sky closes first, then the
+ * sea rises; it stands whole from where the way back from the ship ends (thresholds.tower) until it passes, and then the
+ * calm holds to the end (scene/direction.ts stormAt).
+ */
+export const storm = {
+  closes: [at("holdfast", 0.02), at("holdfast", 0.25)],
+  rises: [at("holdfast", 0.18), at("holdfast", 0.31)],
+  passes: [at("holdfast", 0.48), at("holdfast", 0.69)],
+} as const;
+
 /** Time of day in hours, from the Time column of the chapter table; past 24 is after midnight. */
 const timeKeys: readonly Key[] = [
   [at("low-water", 0), 5.7],
@@ -164,7 +175,8 @@ const timeKeys: readonly Key[] = [
   [at("first-light", 0), 21.5],
   [at("landfall", 0), 22.5],
   [at("holdfast", 0), 23.5],
-  [storyEnd, 24.5],
+  // 02:10, the keeper's log line once the storm has passed; the last frame keeps its hour.
+  [storm.passes[1], 26 + 1 / 6],
 ];
 
 export function timeOfDay(position: number): number {
@@ -200,18 +212,24 @@ const tideKeys: readonly Key[] = [
   [at("night", 1), 0.7],
   [at("first-light", 1), 0.75],
   [at("landfall", 1), 0.8],
-  [at("holdfast", 0.5), 1],
-  [storyEnd, 0.75],
+  // High water through the storm; by the calm the reef lies just awash.
+  [at("holdfast", 0.35), 1],
+  [storm.passes[0], 1],
+  [storm.passes[1], 0.66],
 ];
 
 export function tide(position: number): number {
   return sample(tideKeys, position);
 }
 
-/** Sea state: the factor on every wave's height (lib/lighthouse/sea.ts). A calm dawn, a moderate swell by day. */
+/** Sea state: the factor on every wave's height (lib/lighthouse/sea.ts). A calm dawn, a moderate swell by day, the storm, a low swell after it. */
 const seaStateKeys: readonly Key[] = [
   [at("low-water", 0), 0.8],
   [at("courses", 0), 1],
+  [storm.rises[0], 1],
+  [storm.rises[1], 1.8],
+  [storm.passes[0], 1.8],
+  [storm.passes[1], 0.6],
 ];
 
 export function seaState(position: number): number {
@@ -235,6 +253,12 @@ export const climbStills = {
  * it to the chapter's end (scene/direction.ts).
  */
 export const nightStill = at("night", 0.52);
+
+/**
+ * Holdfast's two stills for reduced motion (docs/ART_DIRECTION.md, Signature moments 7; phase 12): the storm whole, and
+ * the calm after it, the last frame and the chapter's key state.
+ */
+export const holdfastStills = { storm: at("holdfast", 0.4), calm: at("holdfast", 0.74) } as const;
 
 /**
  * Each chapter's key state: the story position whose frame stands for the chapter as a still (reduced motion and
@@ -261,6 +285,8 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   "first-light": firstLightAt(firstLightWound + 0.02 * long),
   /** Landfall: at the ship's rail, the three lights over the swell and the question open, before the story turns the ship (thresholds.landfallTurn). */
   landfall: at("landfall", 0.6),
+  /** Holdfast: the calm after the storm, the last frame, the whole tower under its beams (holdfastStills.calm). */
+  holdfast: holdfastStills.calm,
 };
 
 /**
@@ -384,6 +410,8 @@ export const thresholds = {
   landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
   /** Holdfast: the way back from the ship ends here, on the whole tower. */
   tower: at("holdfast", (wayBackScreens - landfallScreens.after) / lengthOf.holdfast),
+  /** Holdfast: the storm has passed; the keeper's log line shows from here on (components/CalmLine.tsx). */
+  calm: storm.passes[1],
 } as const;
 
 /**

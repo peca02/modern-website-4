@@ -85,7 +85,8 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
             const max = ScrollTrigger.maxScroll(window);
             const starts = triggers.map((trigger, index) => (index === 0 ? 0 : trigger.start));
             const last = triggers[triggers.length - 1];
-            const end = full && last ? Math.min(last.end + window.innerHeight, max) : max;
+            // The story ends with the last chapter, not with the page: what follows it scrolls by over its last frame.
+            const end = last ? Math.min(last.end + (full ? window.innerHeight : 0), max) : max;
             const bounds = [...starts, end].map((value, index, all) =>
               index === 0 ? value : Math.max(value, (all[index - 1] ?? 0) + 1),
             );
