@@ -27,7 +27,10 @@ import { toneMapping } from "@/scene/sky/toneMapping";
 // Before any program is built (scene/Readiness.tsx compiles after mount).
 compressUnderTargets();
 
-/** The buffer's compressed radiance back to radiance (scene/chain.ts). */
+/**
+ * The buffer's compressed radiance back to radiance (scene/chain.ts). A value that is not finite turns black here: bloom
+ * would spread that one pixel over the whole frame, which would then flash black.
+ */
 class ExpandEffect extends Effect {
   constructor() {
     super(
@@ -35,7 +38,8 @@ class ExpandEffect extends Effect {
       /* glsl */ `
         ${chainExpandGlsl}
         void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-          outputColor = vec4(chainExpand(inputColor.rgb), inputColor.a);
+          bool valid = all(lessThan(abs(inputColor.rgb), vec3(1e4)));
+          outputColor = vec4(valid ? chainExpand(inputColor.rgb) : vec3(0.0), inputColor.a);
         }
       `,
       { blendFunction: BlendFunction.SRC },
