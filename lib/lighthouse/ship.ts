@@ -76,10 +76,10 @@ export function hullDeck(aft: number): number {
 export const shipEye: Readonly<Vec3> = { x: -(shipHull.halfBreadth - eyeInboard), y: shipHull.deck + eyeOverDeck, z: 0 };
 
 /**
- * How she lies now: her heading, her rise on the swell (metres), her pitch (bow up) and her roll (starboard down), in
- * radians.
+ * How she lies now: how far she has made way ahead of her station along her heading (metres), her heading, her rise on
+ * the swell (metres), her pitch (bow up) and her roll (starboard down), in radians.
  */
-export type ShipAttitude = { heading: number; heave: number; pitch: number; roll: number };
+export type ShipAttitude = { ahead: number; heading: number; heave: number; pitch: number; roll: number };
 
 /** A ship rolls near her own period, so the swell rolls her more than its slope alone would. */
 const rollGain = 2;
@@ -88,13 +88,13 @@ const sinc = (u: number) => (Math.abs(u) < 1e-4 ? 1 - (u * u) / 6 : Math.sin(u) 
 /** The slope of the plane fitted to a wave across a span, as a share of the wave's own slope; u is the wavenumber times half the span. */
 const slopeShare = (u: number) => (Math.abs(u) < 1e-2 ? 1 - (u * u) / 10 : (3 * (Math.sin(u) - u * Math.cos(u))) / (u * u * u));
 
-/** Where amidships lies on still water: she turns about the eye's station, so her turn does not carry the visitor off. */
-function amidships(heading: number, out: Vec3): Vec3 {
+/** Where amidships lies on still water: she turns about the eye's station, so her turn does not carry the visitor off, and makes way along her heading. */
+function amidships({ ahead, heading }: ShipAttitude, out: Vec3): Vec3 {
   const x = shipEye.x;
   const z = shipEye.z - shipHull.midship;
-  out.x = shipStation.x - (x * Math.cos(heading) - z * Math.sin(heading));
+  out.x = shipStation.x + ahead * Math.sin(heading) - (x * Math.cos(heading) - z * Math.sin(heading));
   out.y = 0;
-  out.z = shipStation.z - (x * Math.sin(heading) + z * Math.cos(heading));
+  out.z = shipStation.z - ahead * Math.cos(heading) - (x * Math.sin(heading) + z * Math.cos(heading));
   return out;
 }
 
@@ -110,7 +110,7 @@ export function rideWaves(out: ShipAttitude, time: number, count: number, amplit
   const { length, beam } = shipHull.waterplane;
   const aheadX = Math.sin(out.heading);
   const aheadZ = -Math.cos(out.heading);
-  const middle = amidships(out.heading, rideScratch);
+  const middle = amidships(out, rideScratch);
   let heave = 0;
   let ahead = 0;
   let starboard = 0;
@@ -150,7 +150,7 @@ export function shipTurned(x: number, y: number, z: number, attitude: ShipAttitu
 
 /** A point of the ship in the world, with still water at this height: she pitches and rolls about amidships at the waterline. */
 export function shipPoint(x: number, y: number, z: number, attitude: ShipAttitude, still: number, out: Vec3): Vec3 {
-  const middle = amidships(attitude.heading, pointScratch);
+  const middle = amidships(attitude, pointScratch);
   shipTurned(x, y, z - shipHull.midship, attitude, 1, out);
   out.x += middle.x;
   out.y += still + attitude.heave;

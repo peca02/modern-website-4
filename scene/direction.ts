@@ -993,7 +993,7 @@ function crossingAt(position: number): number {
 const shipLook: Point = { x: 0, y: 0, z: 0 };
 const shipUp: Point = { x: 0, y: 0, z: 0 };
 const shipLies: Point = { x: 0, y: 0, z: 0 };
-const riding: ShipAttitude = { heading: 0, heave: 0, pitch: 0, roll: 0 };
+const riding: ShipAttitude = { ahead: 0, heading: 0, heave: 0, pitch: 0, roll: 0 };
 
 /** Fills `out` with the camera on the crossing and at the rail, from `shot`, the frame First light's tracks end on. */
 function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, ship: ShipAttitude): Pose {
@@ -1014,6 +1014,7 @@ function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, s
 
   // Near the ship the eye moves as a point of hers would: her motion where the eye stands in her own frame.
   const rides = smoothstep(crossing.rides[0], crossing.rides[1], left);
+  riding.ahead = ship.ahead * rides;
   riding.heading = ship.heading;
   riding.heave = ship.heave * rides;
   riding.pitch = ship.pitch * rides;

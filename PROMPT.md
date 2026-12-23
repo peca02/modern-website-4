@@ -88,7 +88,7 @@ Verified with the rest of the stack (exact versions in CLAUDE.md):
 ### 3.5 Deviations from fixed rules
 
 - §9.4: in First light the camera also follows the clockwork's winding, a zoom on the weight that widens back to the whole tower by full, as a pure function of the story position and the winding; with Landfall's turn (below) the only camera moves driven by input rather than by the scroll. Proposed by Claude Code and confirmed by the owner after phase 6a, step 5 (docs/ART_DIRECTION.md, Scene and rendering, Camera and First light).
-- §9.4: in Landfall the camera stands on the ship, so it also follows her swell on the scene clock and the turn that the visitor's right answer gives her; without an answer the scroll turns her. Agreed with the plan (docs/ART_DIRECTION.md, Signature moments 6), written here in phase 7a, step 4.
+- §9.4: in Landfall the camera stands on the ship, so it also follows her swell on the scene clock and the turn that the visitor's right answer gives her; without an answer the scroll turns her. After the right answer the ship also makes way and the page scrolls itself to the tower, until the visitor takes over (the owner after phase 7a, step 4). The rest agreed with the plan (docs/ART_DIRECTION.md, Signature moments 6), written here in phase 7a, step 4.
 
 ### 3.6 Open for the planning session
 

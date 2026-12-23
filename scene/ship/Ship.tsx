@@ -426,7 +426,8 @@ export function Ship() {
     const ship = mesh.current;
     if (!ship) return;
     const eye = state.camera.position;
-    ship.visible = Math.hypot(eye.x - shipStation.x, eye.z - shipStation.z) < shownWithin;
+    const { ahead, heading } = store.ship;
+    ship.visible = Math.hypot(eye.x - shipStation.x - ahead * Math.sin(heading), eye.z - shipStation.z + ahead * Math.cos(heading)) < shownWithin;
     if (!ship.visible) return;
     const { x, y, z, at, turn } = scratch.current;
     shipTurned(1, 0, 0, store.ship, 1, x);

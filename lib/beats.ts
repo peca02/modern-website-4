@@ -346,6 +346,18 @@ export const climax = { decay: 4 } as const;
  */
 export const shipTurn = { seconds: 3 } as const;
 
+/**
+ * After that turn the ship makes way (lib/build.ts shipAheadAt): she gathers it over `gather` seconds to `speed` metres
+ * a second, sails on while the page takes the visitor to the tower, and glides to rest behind them.
+ */
+export const shipWay = { gather: 2, sail: 3, rest: 4, speed: 4 } as const;
+
+/**
+ * Once she has gathered way the page scrolls itself to the tower (thresholds.tower) over `seconds`, the share `aboard`
+ * of them for what is left of the scroll at the rail, where the camera does not move.
+ */
+export const shipPassage = { seconds: 3, aboard: 0.25 } as const;
+
 export const thresholds = {
   /** Without input the hanging stone starts lowering itself here and is set by stoneAutoSet. */
   stoneAutoStart: at("courses", 0.6),
@@ -367,6 +379,8 @@ export const thresholds = {
    */
   aboard: [aboardAt(0), aboardAt(landfallScreens.aboard)],
   landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
+  /** Holdfast: the way back from the ship ends here, on the whole tower. */
+  tower: at("holdfast", (wayBackScreens - landfallScreens.after) / lengthOf.holdfast),
 } as const;
 
 /**

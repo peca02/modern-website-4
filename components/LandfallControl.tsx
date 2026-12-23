@@ -1,20 +1,50 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { at, shipTurn, thresholds } from "@/lib/beats";
+import { at, shipPassage, shipTurn, shipWay, thresholds } from "@/lib/beats";
+import { shipWaySeconds } from "@/lib/build";
 import { landfallControl } from "@/lib/content";
-import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { gsap, motion, ScrollSmoother, useGSAP } from "@/lib/gsap";
 import { holdfastLight, seaLights } from "@/lib/light";
 import { store, type LandfallAnswer } from "@/lib/store";
+import { scrollAtStory } from "@/lib/story";
+import { sample, type Key } from "@/lib/track";
 
 const landfall = at("landfall", 0);
+
+/** What a visitor does to take the scroll back from the page. */
+const takesOver = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/** Scrolls the page to the tower as the visitor would: quickly over what is left at the rail, then the way itself. */
+function sailToTower(smoother: ScrollSmoother): gsap.core.Tween | null {
+  const from = smoother.scrollTop();
+  const to = scrollAtStory(thresholds.tower);
+  if (to <= from) return null;
+  const leaves = (scrollAtStory(thresholds.aboard[1]) - from) / (to - from);
+  const way: readonly Key[] = leaves > 0 ? [[0, 0], [shipPassage.aboard, leaves], [1, 1]] : [[0, 0], [1, 1]];
+  const scroll = { y: from };
+  let shown = Math.round(from);
+  return gsap.to(scroll, {
+    y: to,
+    duration: shipPassage.seconds,
+    ease: (share: number) => sample(way, share, "monotone"),
+    onUpdate: () => {
+      // Only where the window moves: ScrollSmoother takes a set that moves nothing as still to come and swallows the visitor's next scroll.
+      const y = Math.round(scroll.y);
+      if (y === shown) return;
+      shown = y;
+      smoother.scrollTop(y);
+    },
+  });
+}
 
 /**
  * Landfall's question (docs/ART_DIRECTION.md, Signature moments 6): which of the three lights on the horizon is
  * Holdfast. A fieldset of native radios, named by where each light stands; the rhythm that tells them apart is said
  * only to assistive technology, as each option's description. It answers from when the visitor stands at the ship's
  * rail. A wrong answer gets its line and may be changed; the right one is final and turns the ship
- * (store.interaction.shipTurn, over lib/beats.ts shipTurn). Once the story has turned her itself the question is over,
+ * (store.interaction.shipTurn, over lib/beats.ts shipTurn); then she makes way, and the page scrolls itself to the tower
+ * unless the visitor scrolls, touches or presses anything first or on the way. With reduced motion she only turns. Once the story has turned her itself the question is over,
  * until the story comes back before that; going back above Landfall forgets the answer. It writes store.interaction
  * and reads the story every frame through gsap.ticker, never React state.
  */
@@ -31,7 +61,16 @@ export function LandfallControl() {
     const { interaction } = store;
     let chosen: number | null = null;
     let shown = "";
-    let tween: gsap.core.Tween | null = null;
+    let departure: gsap.core.Timeline | null = null;
+    let passage: gsap.core.Tween | null = null;
+    let sails = false;
+
+    const stay = () => {
+      sails = false;
+      passage?.kill();
+      passage = null;
+      for (const type of takesOver) window.removeEventListener(type, stay);
+    };
 
     const stateAt = (position: number): LandfallAnswer => {
       if (chosen === holdfastLight) return "right";
@@ -54,16 +93,34 @@ export function LandfallControl() {
         interaction.shipTurn = 1;
         return;
       }
-      tween = gsap.to(interaction, { shipTurn: 1, duration: shipTurn.seconds, ease: motion().ease.flat });
+      const { flat } = motion().ease;
+      sails = true;
+      for (const type of takesOver) window.addEventListener(type, stay, { passive: true });
+      departure = gsap
+        .timeline()
+        .to(interaction, { shipTurn: 1, duration: shipTurn.seconds, ease: flat })
+        .to(interaction, { shipUnderWay: shipWaySeconds, duration: shipWaySeconds, ease: flat })
+        .call(
+          () => {
+            const smoother = ScrollSmoother.get();
+            if (sails && smoother) passage = sailToTower(smoother);
+            if (passage) passage.eventCallback("onComplete", stay);
+            else stay();
+          },
+          undefined,
+          shipTurn.seconds + shipWay.gather,
+        );
     };
 
     const tick = () => {
       const position = store.story.position;
       if (position < landfall && chosen !== null) {
-        tween?.kill();
-        tween = null;
+        stay();
+        departure?.kill();
+        departure = null;
         chosen = null;
         interaction.shipTurn = 0;
+        interaction.shipUnderWay = 0;
       }
       const answer = stateAt(position);
       interaction.landfall = answer;
@@ -87,7 +144,8 @@ export function LandfallControl() {
     tick();
     return () => {
       gsap.ticker.remove(tick);
-      tween?.kill();
+      stay();
+      departure?.kill();
       groupElement.removeEventListener("change", onChange);
     };
   });

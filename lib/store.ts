@@ -90,6 +90,8 @@ export type Store = {
     landfall: LandfallAnswer;
     /** The turn the right answer gives the ship, running evenly from 0 to 1 (lib/build.ts shipTurnAt eases it). */
     shipTurn: number;
+    /** Seconds since the ship started to make way after that turn (lib/build.ts shipAheadAt); 0 while she lies still. */
+    shipUnderWay: number;
   };
   /**
    * The lens's turn on the scene clock (lib/light.ts advanceLens, called by the Director every frame): its angle from
@@ -136,11 +138,11 @@ export const store: Store = {
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
-  interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0 },
+  interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0, shipUnderWay: 0 },
   lens: { angle: 0, time: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },
-  ship: { turn: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
+  ship: { turn: 0, ahead: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
   sound: { enabled: false },
   motion: "full",
   clock: { time: 0, frozen: false },

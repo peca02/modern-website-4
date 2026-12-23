@@ -1,4 +1,4 @@
-import { at, build, thresholds } from "@/lib/beats";
+import { at, build, shipWay, thresholds } from "@/lib/beats";
 import { beamCount, storeys, treads } from "@/lib/lighthouse/interior";
 import { lanternParts, lensRingOrder, lensRings } from "@/lib/lighthouse/lantern";
 import { boards, items } from "@/lib/lighthouse/rooms";
@@ -116,6 +116,18 @@ export function shipTurnAt(position: number, visitor: number, still: boolean): n
   const [from, to] = thresholds.landfallTurn;
   const story = still ? (position >= to ? 1 : 0) : smoothstep(from, to, position);
   return Math.max(smoothstep(0, 1, visitor), story);
+}
+
+/** How long the ship makes way after the right answer, from rest to rest, seconds. */
+export const shipWaySeconds = shipWay.gather + shipWay.sail + shipWay.rest;
+
+/** How far the ship has made way after this many seconds of it, metres: gathering speed evenly, sailing, gliding to rest. */
+export function shipAheadAt(seconds: number): number {
+  const { gather, sail, rest, speed } = shipWay;
+  const gathering = clamp01(seconds / gather);
+  const resting = clamp01((seconds - gather - sail) / rest);
+  const sailing = Math.min(Math.max(seconds - gather, 0), sail);
+  return speed * ((gather * gathering * gathering) / 2 + sailing + rest * resting * (1 - resting / 2));
 }
 
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */

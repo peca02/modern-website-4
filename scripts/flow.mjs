@@ -26,7 +26,7 @@
 //   landfall: "Which one is Holdfast?" is disabled until the ship's rail is reached; the group is named by the question
 //   and each option described by its light's rhythm; Tab, Space, the arrow keys, a click on an option's text and a tap
 //   choose; each wrong light gives its own line, on one line on a phone and without moving the title; the right one is
-//   final, keeps the focus and holds past the story's turn; the question is over once the story has turned the ship and
+//   final, keeps the focus, takes the page to the tower unless the visitor scrolls first, and holds past the story's turn; the question is over once the story has turned the ship and
 //   opens again before it; scrolling back above Landfall forgets the answer; with reduced motion it answers too.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
@@ -705,6 +705,8 @@ async function readingsChecks(browser) {
 const landfallLength = 1.8 + 1.895 + 0.455;
 const aboard = 9 + 1.8 / landfallLength;
 const landfallTurn = [9 + (1.8 + 1.44) / landfallLength, 9 + (1.8 + 1.8625) / landfallLength];
+// Mirrors lib/beats.ts thresholds.tower: the way back from the ship ends here.
+const tower = 10 + (1.8 - 0.455) / (3.25 + 0.9);
 const landfallLines = {
   occulting: "That light burns, then goes dark. Count again.",
   group: "That light flashes twice. Count again.",
@@ -825,6 +827,25 @@ async function landfallChecks(browser) {
   await page.getByText("The light on the right", { exact: true }).click();
   got = await waitForLandfall(page, 2, landfallLines.right, latched);
   check("landfall a click on the right light latches", got.ok, got.detail);
+
+  // The ship turns and gathers way, then the page scrolls itself to the tower.
+  await page
+    .waitForFunction((goal) => Math.abs(Number(document.documentElement.dataset.story) - goal) < 0.003, tower, { polling: 100, timeout: 30_000 })
+    .catch(() => undefined);
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall the right answer takes the page to the tower", Math.abs(got.state.story - tower) < 0.003 && got.ok, got.detail);
+
+  // Its last moments would fight the scroll back; after them the page answers a single scroll again.
+  await page.waitForTimeout(500);
+  await scrollToStory(page, 8.95);
+  await scrollToStory(page, 9.6);
+  await page.getByText("The light on the right", { exact: true }).click();
+  await waitForLandfall(page, 2, landfallLines.right, latched);
+  await page.mouse.wheel(0, -60);
+  // The passage would be over 8 s after the answer: nothing on the page tells that it will not come, so wait past it.
+  await page.waitForTimeout(9_000);
+  got = await waitForLandfall(page, 2, landfallLines.right, latched);
+  check("landfall a visitor who scrolls first keeps the scroll", got.ok && got.state.story > 9.58 && got.state.story < 9.6, got.detail);
   await context.close();
 
   {
