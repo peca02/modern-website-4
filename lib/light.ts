@@ -199,17 +199,18 @@ const apart = (9.5 * Math.PI) / 180;
 /**
  * The three lights on Landfall's horizon (docs/ART_DIRECTION.md, Signature moments 6), from left to right as the ship
  * first sees them: an occulting light, a group of two flashes, and Holdfast, whose flashes are the lens's turn. They
- * look alike; only the rhythm tells them apart (scripts/check-lights.mjs).
+ * look alike; only the rhythm tells them apart (scripts/check-lights.mjs). The two others lie so far off that on every
+ * screen shape both stand out of the frame, on its right, when the way out starts and come in over its edge.
  */
 export const seaLights: readonly SeaLight[] = [
   {
     rhythm: `Oc ${other.occultingPeriod}s`,
-    position: besideHoldfast(2 * apart, 5200),
+    position: besideHoldfast(2 * apart, 10000),
     seen: (time) => occultingSeen(time, other.dark, other.occultingPeriod),
   },
   {
     rhythm: `Fl(${other.group}) ${other.groupPeriod}s`,
-    position: besideHoldfast(apart, 6000),
+    position: besideHoldfast(apart, 6500),
     seen: (time) => groupSeen(time, other.group, other.spacing, other.groupPeriod),
   },
   {

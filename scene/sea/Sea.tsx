@@ -168,6 +168,8 @@ class SeaMaterial extends ShaderMaterial {
           // and everything standing in front keep the plain fog.
           float haze = fogDepth(-view, distance);
           colour = mix(skyHorizon(-view), colour, exp(-1.5 * uSoftness.x * haze * haze));
+          // In Landfall the hazed sea stands a little darker than the sky, so the horizon shows and carries its towers.
+          colour -= skyHorizon(-view) * (uFarSea * (1.0 - exp(-haze)));
           gl_FragColor = vec4(colour, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

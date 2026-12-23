@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, type Mesh } from "three";
+import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector2, type Mesh } from "three";
 import { tide } from "@/lib/beats";
 import { seaLights } from "@/lib/light";
 import { float, vec2Array } from "@/lib/lighthouse/glsl";
@@ -11,6 +11,7 @@ import { shipStation } from "@/lib/lighthouse/ship";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { baseLevel, towerRadius } from "@/lib/lighthouse/tower";
 import { store } from "@/lib/store";
+import { smoothstep } from "@/lib/track";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { drawnAt, othersShare, seaLightLook } from "@/scene/ship/seaLightLook";
 import { atmosphere } from "@/scene/sky/atmosphere";
@@ -67,29 +68,36 @@ function createOutlines(): BufferGeometry {
 
 /** A tower as one dark shape in the haze: the horizon's colour, a little darker, laid over what stands behind it by its share. */
 class SilhouetteMaterial extends ShaderMaterial {
-  /** How far the silhouettes have come out of the haze (0 to 1), and still water's height, which cuts their foot. */
-  readonly share = { value: 0 };
+  /** How far the two others (x) and Holdfast's (y) show, 0 to 1. */
+  readonly shares = { value: new Vector2() };
+  /** Still water's height, which cuts their foot. */
   readonly still = { value: 0 };
+  /** Metres from the eye at which they are drawn on the line of sight. */
+  readonly distance = { value: drawnAt };
 
   constructor() {
     super({
       vertexShader: /* glsl */ `
         ${vec2Array("places", seaLights.map(({ position: [x, , z] }) => [x, z]))}
         uniform float uStill;
+        uniform float uDistance;
+        uniform vec2 uShares;
+        varying float vShare;
         void main() {
+          vShare = position.z < ${float(seaLights.length - 1.5)} ? uShares.x : uShares.y;
           vec2 place = places[int(position.z + 0.5)];
           vec2 sight = normalize(place - cameraPosition.xz);
           vec2 ground = place + vec2(-sight.y, sight.x) * position.x;
           vec3 point = vec3(ground.x, max(position.y, uStill), ground.y);
-          gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + ${float(drawnAt)} * normalize(point - cameraPosition), 1.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + uDistance * normalize(point - cameraPosition), 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         #include <common>
         uniform vec3 uHorizon;
-        uniform float uShare;
+        varying float vShare;
         void main() {
-          gl_FragColor = vec4(uHorizon * ${float(1 - seaLightLook.silhouette)}, uShare);
+          gl_FragColor = vec4(uHorizon * ${float(1 - seaLightLook.silhouette)}, vShare);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -97,7 +105,7 @@ class SilhouetteMaterial extends ShaderMaterial {
       transparent: true,
       depthWrite: false,
     });
-    this.uniforms = { uHorizon: atmosphere.uHorizon, uShare: this.share, uStill: this.still };
+    this.uniforms = { uHorizon: atmosphere.uHorizon, uShares: this.shares, uStill: this.still, uDistance: this.distance };
   }
 }
 
@@ -108,6 +116,15 @@ declare module "@react-three/fiber" {
     silhouetteMaterial: ThreeElement<typeof SilhouetteMaterial>;
   }
 }
+
+/**
+ * While the eye is this near the tower, in metres, the two others pass behind it: they are drawn just beyond it, before
+ * its glass, the dust and the beams. The eye is still so high then that no sea on the line of sight cuts them. Farther
+ * out, nothing stands before them but the ship.
+ */
+const behindWithin = 1700;
+const behindOrder = 2;
+const overOrder = glassRenderOrder.glazing + 3;
 
 /**
  * A tower under each of the three lights on Landfall's horizon (docs/ART_DIRECTION.md, Signature moments 6), mounted from
@@ -121,15 +138,23 @@ export function Silhouettes() {
   const material = useRef<SilhouetteMaterial>(null);
 
   useFrame((state) => {
-    const share = othersShare(state.camera.position);
-    if (mesh.current) mesh.current.visible = share > 0;
+    const eye = state.camera.position;
+    const fromTower = Math.hypot(eye.x, eye.z);
+    const others = othersShare(eye);
+    const [from, to] = seaLightLook.holdfast;
+    const behind = fromTower < behindWithin;
+    if (mesh.current) {
+      mesh.current.visible = others > 0;
+      mesh.current.renderOrder = behind ? behindOrder : overOrder;
+    }
     if (!material.current) return;
-    material.current.share.value = share;
+    material.current.shares.value.set(others, smoothstep(from, to, fromTower));
     material.current.still.value = tideHeight(tide(store.story.position));
+    material.current.distance.value = behind ? fromTower + 20 : drawnAt;
   });
 
   return (
-    <mesh ref={mesh} geometry={geometry} frustumCulled={false} renderOrder={glassRenderOrder.glazing + 3}>
+    <mesh ref={mesh} geometry={geometry} frustumCulled={false} renderOrder={overOrder}>
       <silhouetteMaterial ref={material} />
     </mesh>
   );

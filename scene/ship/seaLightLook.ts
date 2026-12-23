@@ -1,6 +1,8 @@
 import { Vector4, type IUniform, type Vector3 } from "three";
+import { thresholds } from "@/lib/beats";
 import { seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
+import { towerRadius } from "@/lib/lighthouse/tower";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
 import { beamLook } from "@/scene/lantern/beams";
@@ -10,8 +12,8 @@ import { inverseToneMap, toneMapping } from "@/scene/sky/toneMapping";
 /**
  * The three lights on Landfall's horizon (lib/light.ts seaLights) as the ship sees them, all drawn alike: their levels,
  * from the scene clock and the lens's turn, for the points on the horizon (scene/ship/SeaLights.tsx) and for their
- * glints on the swell (scene/sea/Sea.tsx). They come in as the camera backs away from the tower: Holdfast's point as its
- * lens shrinks to one and its beams fade for the far eye, the other two out of the haze.
+ * glints on the swell (scene/sea/Sea.tsx). Holdfast's point comes in as its lens shrinks to one and its beams fade for
+ * the far eye; the other two are lit before they enter the frame.
  */
 
 /** The look of a light from the ship, in CSS pixels on a screen lookHeight high, growing with the screen (by eye). */
@@ -25,8 +27,21 @@ export const seaLightLook = {
   reach: 60,
   /** Each light's intensity for the glints on the sea (by eye, like the lamp's own light set apart from its display). */
   glint: 0.016,
-  /** Metres from the tower over which the two other lights rise out of the haze, and the towers under all three. */
-  others: [2000, 3700],
+  /**
+   * Metres from the tower over which the two other lights and their towers appear: on the way out while both still stand
+   * out of the frame, on the way back into the haze (the last frame looks toward them).
+   */
+  others: { out: [91, 97], back: [2000, 3700] },
+  /** Metres from the tower over which Holdfast's silhouette takes the real tower's place. */
+  holdfast: [2000, 3700],
+  /**
+   * How much darker than the horizon the hazed far sea stands in Landfall, so the sea has an edge for the towers to stand
+   * on, and the metres from the tower over which it darkens.
+   */
+  farSea: 0.2,
+  farSeaFrom: [90, 250],
+  /** The core's half-width in radians, over which the tower hides a light that passes behind it. */
+  coreAngle: 0.0017,
   /** How much darker than the horizon behind them those towers stand (scene/ship/Silhouettes.tsx). */
   silhouette: 0.25,
 } as const;
@@ -38,9 +53,22 @@ export const seaLightLook = {
  */
 export const drawnAt = 60;
 
-/** How far the eye has gone from the tower, 0 to 1, for the two other lights and the towers to stand out of the haze. */
+/** How far the two other lights and their towers show, 0 to 1. */
 export function othersShare(eye: Vector3): number {
-  return smoothstep(seaLightLook.others[0], seaLightLook.others[1], Math.hypot(eye.x, eye.z));
+  const [from, to] = store.story.position < thresholds.aboard[1] ? seaLightLook.others.out : seaLightLook.others.back;
+  return smoothstep(from, to, Math.hypot(eye.x, eye.z));
+}
+
+/** The share of a light at `light` that the Anvil's tower leaves to the eye: 0 while it stands behind the shaft. */
+function clearOfTower(eye: Vector3, light: Vector4): number {
+  const x = light.x - eye.x;
+  const z = light.z - eye.z;
+  const along = -(eye.x * x + eye.z * z) / (x * x + z * z);
+  if (along <= 0 || along >= 1) return 1;
+  const aside = Math.hypot(eye.x + along * x, eye.z + along * z);
+  const core = seaLightLook.coreAngle * Math.hypot(eye.x, eye.z);
+  const shaft = towerRadius(eye.y + along * (light.y - eye.y));
+  return smoothstep(shaft - core, shaft + core, aside);
 }
 
 /** The lamp colour's radiance through the inverse of the tone mapping: a light's core displays as lamp. */
@@ -51,21 +79,25 @@ export const seaLightUniforms = {
   uSeaLightsShown: { value: 0 },
   /** Each light's place in the world and what the ship sees of it now (0 to 1). */
   uSeaLights: { value: seaLights.map(({ position: [x, y, z] }) => new Vector4(x, y, z, 0)) },
+  /** How much darker than the horizon the hazed far sea stands (seaLightLook.farSea), 0 outside Landfall. */
+  uFarSea: { value: 0 },
 } satisfies Record<string, IUniform>;
 
 /** Sets the lights for this frame as the eye sees them, after the Director has turned the lens and posed the camera. */
 export function updateSeaLights(eye: Vector3): boolean {
   const distance = Math.hypot(eye.x, eye.z);
-  const shown = distance > beamLook.far[0];
+  const others = othersShare(eye);
+  const shown = distance > beamLook.far[0] || others > 0;
+  seaLightUniforms.uFarSea.value = seaLightLook.farSea * smoothstep(seaLightLook.farSeaFrom[0], seaLightLook.farSeaFrom[1], distance);
   seaLightUniforms.uSeaLightsShown.value = shown ? 1 : 0;
   if (!shown) return false;
   const bearing = Math.atan2(eye.z, eye.x);
   const holdfast = smoothstep(beamLook.far[0], beamLook.far[1], distance);
-  const others = othersShare(eye);
   seaLights.forEach((light, k) => {
     const uniform = seaLightUniforms.uSeaLights.value[k];
-    const share = k === seaLights.length - 1 ? holdfast * store.lamp.level : others;
-    if (uniform) uniform.w = light.seen(store.clock.time, store.lens.angle, bearing) * share;
+    if (!uniform) return;
+    const share = k === seaLights.length - 1 ? holdfast * store.lamp.level : others * clearOfTower(eye, uniform);
+    uniform.w = light.seen(store.clock.time, store.lens.angle, bearing) * share;
   });
   return true;
 }
@@ -76,6 +108,7 @@ export function updateSeaLights(eye: Vector3): boolean {
  */
 export const seaLightsGlsl = /* glsl */ `
 uniform float uSeaLightsShown;
+uniform float uFarSea;
 uniform vec4 uSeaLights[${seaLights.length}];
 
 vec3 seaLightGlint(vec3 world, vec3 normal, vec3 view, float nDotV, float alpha2) {
