@@ -1181,6 +1181,14 @@ export function stormAt(position: number, out: Storm): Storm {
   return out;
 }
 
+/**
+ * 1 where the beams are seen from Holdfast's camera, low before the tower (scene/lantern/beams.ts beamLook.below), 0 before
+ * it. It turns while the eye is still kilometres off, where no beam shows (beamLook.far), so the change is unseen.
+ */
+export function beamsFromBelow(position: number): number {
+  return position > storm.closes[0] ? 1 : 0;
+}
+
 /** Seconds the storm's own time runs on with a screen height of scroll from Holdfast's start. */
 const stormScrollSeconds = 5;
 

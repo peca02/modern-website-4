@@ -21,6 +21,7 @@ import { joint } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { chainExpandGlsl } from "@/scene/chain";
 import { ironArrival } from "@/scene/direction";
+import { beamsUniforms } from "@/scene/lantern/beams";
 import { jointBits } from "@/scene/lantern/lanternGeometry";
 import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
 import { flameGlsl, lampUniforms } from "@/scene/lantern/lampLight";
@@ -312,7 +313,7 @@ class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMateria
 class TopGlassMaterial extends ShaderMaterial {
   constructor() {
     super({
-      uniforms: { ...atmosphere, ...topUniforms, ...lanternLightUniforms, ...glassUniforms, ...lampUniforms },
+      uniforms: { ...atmosphere, ...topUniforms, ...lanternLightUniforms, ...glassUniforms, ...lampUniforms, uBeamBelow: beamsUniforms.uBeamBelow },
       vertexShader: /* glsl */ `
         attribute vec4 aPart;
         uniform float uStory;
@@ -357,6 +358,7 @@ class TopGlassMaterial extends ShaderMaterial {
         varying vec3 vGlassNormal;
         varying vec3 vGlassAxis;
         varying vec2 vGlassLook;
+        uniform vec3 uBeamBelow;
         void main() {
           if (screenDoorHidden(vGlassLook.x)) discard;
           vec3 p = vGlassWorld;
@@ -380,6 +382,8 @@ class TopGlassMaterial extends ShaderMaterial {
           if (ring >= 0) {
             float fresnel = glassFresnel(cosine);
             vec3 light = fresnel * reflected + sun + (1.0 - fresnel) * lensTransmitted(ring, p, vGlassRest, vGlassAxis, n, -toEye);
+            // From Holdfast's camera the lens's own glass shows the light it spills to every side (scene/lantern/beams.ts).
+            if (uBeamBelow.z > 0.0) light += uLampFlame * (uBeamBelow.z / lampFlameFull.y * (0.3 + 0.7 * (1.0 - cosine)));
             own = 1.0 - (1.0 - fresnel) * lensBehindShare;
             behind = (1.0 - fresnel) * lensBehind;
             // The fog in front of the glass veils its own light, in the share it covers; the copy carries its own.

@@ -7,7 +7,7 @@ import { highestCrest } from "@/lib/lighthouse/sea";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
-import { createStorm, stormAt } from "@/scene/direction";
+import { beamsFromBelow, createStorm, stormAt } from "@/scene/direction";
 import { atmosphere } from "@/scene/sky/atmosphere";
 import { lampColour } from "@/scene/lantern/lampLight";
 
@@ -22,7 +22,8 @@ import { lampColour } from "@/scene/lantern/lampLight";
  * is constant, so a few samples hold it near the lens as far away. It is lit with the flame's level, so the beams
  * catch, flicker and die with the lamp, and turn with the lens. Where the HDR chain runs the light is added to the
  * buffer's compressed values just before their expansion, so bloom sees it, clipped against the scene's depth
- * (scene/Post.tsx); elsewhere three cones drawn from inside add it to the canvas (scene/lantern/Beams.tsx).
+ * (scene/Post.tsx); elsewhere three cones drawn from inside add it to the canvas (scene/lantern/Beams.tsx). In Holdfast
+ * the haze round the lantern also takes what the lens spills to every side (beamLook.below).
  */
 
 /** The beams' look (by eye, judged in First light's frames). */
@@ -57,6 +58,15 @@ export const beamLook = {
    * three lights, which only their rhythm tells apart.
    */
   far: [400, 1500],
+  /**
+   * From Holdfast's camera, low before the tower (scene/direction.ts beamsFromBelow): the eye never stands in a beam, so
+   * the lens would stay dark under beams that begin at the glazing with a blunt foot. There the haze round the lantern
+   * takes the light the lens spills to every side: its intensity, in the beams' units, and the metres over which it dies
+   * away (its plain fall with the distance would tint the whole night frame brown); the lens's glass shows the same spill
+   * as a radiance of its own (scene/lantern/topMaterials.ts), brightest where its rings turn away from the eye; and each
+   * beam fades in over its first metres, out of that glow.
+   */
+  below: { glow: 110, reach: 8, foot: 2, glass: 0.75 },
   /** Samples of the integral along each ray, per beam. */
   samples: 8,
 } as const;
@@ -70,6 +80,11 @@ export const beamsUniforms = {
   uBeamAxes: { value: [new Vector3(1, 0, 0), new Vector3(1, 0, 0), new Vector3(1, 0, 0)] },
   /** The haze's scattering at the focal plane (per metre) and the clear air near the eye (from, to, metres from it). */
   uBeamAir: { value: new Vector3() },
+  /**
+   * From Holdfast's camera (beamLook.below): the spill's intensity, the length of the beams' foot and the spill in the
+   * lens's glass, which fades for the far eye as the beams do; 0 elsewhere.
+   */
+  uBeamBelow: { value: new Vector3() },
   /** The height fog (atmosphere.uFog): density at its base, height scale, base height. */
   uBeamFog: atmosphere.uFog,
   /** The eye, the camera's world matrix and its projection's inverse, for the chain's pass, which reconstructs each ray. */
@@ -89,6 +104,7 @@ export const beamsGlsl = /* glsl */ `
 uniform vec3 uBeamLight;
 uniform vec3 uBeamAxes[3];
 uniform vec3 uBeamAir;
+uniform vec3 uBeamBelow;
 uniform vec3 uBeamFog;
 
 const vec3 beamFocus = vec3(${float(focus.x)}, ${float(focus.y)}, ${float(focus.z)});
@@ -164,6 +180,7 @@ float beamScatter(vec3 origin, vec3 direction, float far, vec3 axis) {
     float s = dot(p, axis);
     float rho = sqrt(max(dot(p, p) - s * s, 0.0));
     float profile = 1.0 - smoothstep(${float(beamLook.edge)}, 1.0, rho / (s * beamTan));
+    if (uBeamBelow.y > 0.0) profile *= smoothstep(0.0, uBeamBelow.y, s - beamFrom);
     float depth = uBeamAir.x * (s - beamApex) + beamFogDepth(origin, direction, t);
     sum += beamPhase(-sin(phi)) * profile * exp(-depth) * smoothstep(uBeamAir.y, uBeamAir.z, t);
   }
@@ -177,9 +194,20 @@ float beamLit(vec3 origin, vec3 direction, float far, vec3 axis) {
   return min(light, ${float(beamLook.hold[0])}) + over / (1.0 + over / ${float(beamLook.hold[1] - beamLook.hold[0])});
 }
 
+// The light the lens spills to every side, scattered toward origin by the haze round the lantern, per unit of uBeamLight.
+float beamSpill(vec3 origin, vec3 direction, float far) {
+  if (uBeamBelow.x <= 0.0) return 0.0;
+  vec3 q = origin - beamFocus;
+  float closest = -dot(direction, q);
+  float h = length(q + closest * direction);
+  float seen = atan(far - closest, h + 0.01) + atan(closest, h + 0.01);
+  return uBeamBelow.x * uBeamAir.x * seen / sqrt(h * h + 0.8) * exp(-h / ${float(beamLook.below.reach)} - beamFogDepth(origin, direction, max(closest, 0.0)));
+}
+
 vec3 beamsAlong(vec3 origin, vec3 direction, float far) {
   float light = 0.0;
   for (int k = 0; k < 3; k++) light += beamLit(origin, direction, far, uBeamAxes[k]);
+  light += beamSpill(origin, direction, far);
   return uBeamLight * light;
 }
 `;
@@ -199,7 +227,8 @@ const storm = createStorm();
 export function updateBeams(camera: Camera): void {
   const eye = beamsUniforms.uBeamEye.value.setFromMatrixPosition(camera.matrixWorld);
   const distance = eye.distanceTo(focus);
-  const level = store.lamp.level * (1 - smoothstep(beamLook.far[0], beamLook.far[1], distance));
+  const near = 1 - smoothstep(beamLook.far[0], beamLook.far[1], distance);
+  const level = store.lamp.level * near;
   const [r, g, b] = lampColour;
   beamsUniforms.uBeamLight.value.set(r * level, g * level, b * level);
   panelAxes(store.lens.angle, axes).forEach((angle, k) => {
@@ -212,5 +241,7 @@ export function updateBeams(camera: Camera): void {
   beamsUniforms.uBeamProjectionInverse.value.copy(camera.projectionMatrixInverse);
   const still = tideHeight(store.tide);
   const { position } = store.story;
+  const below = beamsFromBelow(position);
+  beamsUniforms.uBeamBelow.value.set(beamLook.below.glow * below, beamLook.below.foot * below, beamLook.below.glass * below * near);
   beamsUniforms.uBeamSea.value.set(still, still + highestCrest(seaState(position), stormAt(position, storm).sea), 0);
 }

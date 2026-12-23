@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector3, type Mesh } from "three";
+import { AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, ShaderMaterial, SphereGeometry, Vector3, type Mesh } from "three";
 import { beam, beamApex, panelAxes } from "@/lib/light";
 import { lamp } from "@/lib/lighthouse/lantern";
 import { store } from "@/lib/store";
-import { beamsGlsl, beamsLit, beamsUniforms, updateBeams } from "@/scene/lantern/beams";
+import { beamLook, beamsGlsl, beamsLit, beamsUniforms, updateBeams } from "@/scene/lantern/beams";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { atmosphere } from "@/scene/sky/atmosphere";
 
@@ -52,6 +52,11 @@ function createCone(): BufferGeometry {
   return geometry;
 }
 
+/** A ball round the lantern that holds all of the lens's spill (beamLook.below: a thousandth is left at its edge). */
+function createBall(): BufferGeometry {
+  return new SphereGeometry(4 * beamLook.below.reach, 32, 16);
+}
+
 /**
  * One beam's light on the canvas, where no HDR chain runs (scene/Post.tsx carries it there): drawn from inside its
  * cone, behind which the scene's depth hides it, its floor kept above the sea's crests, with the ray's part inside
@@ -86,7 +91,9 @@ class BeamMaterial extends ShaderMaterial {
         void main() {
           vec3 direction = normalize(vBeamWorld - cameraPosition);
           float far = direction.y < -1e-6 ? max((uBeamSea.x - cameraPosition.y) / direction.y, 0.0) : 1e9;
-          vec3 radiance = uBeamLight * beamLit(cameraPosition, direction, far, uBeamAxis);
+          // The ball round the lantern (its axis nought) carries the lens's spill alone.
+          float light = dot(uBeamAxis, uBeamAxis) > 0.5 ? beamLit(cameraPosition, direction, far, uBeamAxis) : beamSpill(cameraPosition, direction, far);
+          vec3 radiance = uBeamLight * light;
           #ifdef TONE_MAPPING
             vec3 shown = linearToOutputTexel(vec4(toneMapping(uHorizon + radiance), 1.0)).rgb;
             gl_FragColor = vec4(shown - linearToOutputTexel(vec4(toneMapping(uHorizon), 1.0)).rgb, 1.0);
@@ -120,10 +127,13 @@ const axes: number[] = [];
 /**
  * The three beams (scene/lantern/beams.ts): sets their uniforms every frame, after the Director has posed the camera,
  * advanced the lamp and turned the lens; where no HDR chain runs it draws them as three cones at the focus turned
- * along the panels' axes, mounted from the start (compiled with the rest) and hidden while the lamp is dark.
+ * along the panels' axes, and in Holdfast the lens's spill round the lantern as a ball, mounted from the start (compiled
+ * with the rest) and hidden while the lamp is dark.
  */
 export function Beams({ chain }: { chain: boolean }) {
   const [geometry] = useState(createCone);
+  const [ball] = useState(createBall);
+  const spill = useRef<Mesh>(null);
   const cones = useRef<(Mesh | null)[]>([]);
   const materials = useRef<(BeamMaterial | null)[]>([]);
 
@@ -140,6 +150,7 @@ export function Beams({ chain }: { chain: boolean }) {
       }
       materials.current[k]?.axis.set(Math.cos(angle), 0, Math.sin(angle));
     });
+    if (spill.current) spill.current.visible = lit && beamsUniforms.uBeamBelow.value.x > 0;
   });
 
   if (chain) return null;
@@ -162,6 +173,9 @@ export function Beams({ chain }: { chain: boolean }) {
           />
         </mesh>
       ))}
+      <mesh ref={spill} geometry={ball} frustumCulled={false} renderOrder={beamsRenderOrder}>
+        <beamMaterial axis-x={0} />
+      </mesh>
     </group>
   );
 }
