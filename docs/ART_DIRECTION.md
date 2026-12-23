@@ -32,7 +32,7 @@ A decision about look, motion, voice or behavior is written here in the same com
 - The text pair switches from chart-ink to lamp when the page colour's relative luminance falls below about 0.19, where both pairs have equal contrast (the night: variant).
 - Behind text sits a soft scrim (always in dusk frames, elsewhere as the readability fallback). Its colour is the current page colour moved in lightness just far enough that the current pair keeps 4.5:1 against it (lighter under chart-ink, darker under lamp), because at dusk the page colour is a mid grey-blue (relative luminance about 0.14–0.26) against which neither pair reaches 4.5:1.
 - A dark page with one saturated accent is intentional: the night is the second half of the story, night-water is clearly blue, and the accent marks only the light.
-- Scene: by day the sky and fog at the horizon behind the text column match sea-fog; by night the sky and sea at the horizon match night-water; the lamp's emissive colour is lamp; granite is the base of the stone's albedo.
+- Scene: by day the sky and fog at the horizon behind the text column match sea-fog; by night the sky and sea at the horizon match night-water (in Landfall the far sea stands a little darker, so the horizon shows: Signature moments 6); the lamp's emissive colour is lamp; granite is the base of the stone's albedo.
 - Not: a cream or beige page; a neutral or near-black night; the accent as a fill of large areas, in a gradient or anywhere in the scene; a second accent hue.
 
 ## Typography
