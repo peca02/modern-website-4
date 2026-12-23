@@ -2,17 +2,20 @@
 //
 //   node scripts/check-waves.mjs
 //
-// Evaluates the offset of 64 grid points (near the reef and out to the horizon) at three times, for each
-// tier's wave count and two sea states, once in JavaScript (double precision) and once in headless Chromium:
+// Evaluates the offset of 128 grid points (64 from the reef out to the horizon and 64 within 45 m of the tower, where the
+// storm's crests grow) at three times, for each tier's wave count, two sea states and three strengths of the storm (its
+// own time running ahead of the clock's), once in JavaScript (double precision) and once in headless Chromium:
 // the generated GLSL renders each sample into an RGBA32F target (WebGL 2 with EXT_color_buffer_float), read
-// back with readPixels as floats. Fails when an offset differs by more than 1 mm or a normal component by more
-// than 1e-3, or when a value is not finite. Run it after any change to the waves or their GLSL.
+// back with readPixels as floats. Fails when an offset differs by more than 1 mm (3 mm in the storm) or a normal component
+// by more than 1e-3, or when a value is not finite. Run it after any change to the waves or their GLSL.
 import { chromium } from "playwright";
 import { tiers } from "../lib/quality.ts";
-import { seaGlsl, seaNormal, seaOffset, waveCount, wavePhases } from "../lib/lighthouse/sea.ts";
+import { seaGlsl, seaNormal, seaOffset, stormPhases, stormWaveCount, waveCount, wavePhases } from "../lib/lighthouse/sea.ts";
 import { difference } from "./lib/difference.mjs";
 
 const offsetTolerance = 0.001;
+/** The storm's crests stand up to 15 m over still water, and SwiftShader's sine and cosine are up to 1.9e-4 off (measured). */
+const stormOffsetTolerance = 0.003;
 const normalTolerance = 0.001;
 
 const points = [];
@@ -22,14 +25,28 @@ for (let i = 0; i < 64; i += 1) {
   const angle = i * 2.399963;
   points.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
 }
+for (let i = 0; i < 64; i += 1) {
+  const radius = 45 * Math.sqrt((i + 0.5) / 64);
+  const angle = 1 + i * 2.399963;
+  points.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
+}
 const times = [0, 37.31, 611.97];
 const counts = [...new Set(Object.values(tiers).map((tier) => tier.waves))];
 const amplitudes = [1, 2];
+const strengths = [0, 0.5, 1];
+/** The storm's time runs this far ahead of the clock's, in seconds, as the scroll carries it on. */
+const stormAhead = 8.3;
 
 const rows = [];
 for (const time of times) {
   for (const count of counts) {
-    for (const amplitude of amplitudes) rows.push({ time, count, amplitude, phases: Array.from(wavePhases(time, new Float32Array(waveCount))) });
+    for (const amplitude of amplitudes) {
+      for (const strength of strengths) {
+        const storm = { strength, time: time + stormAhead };
+        const phases = Array.from(wavePhases(time, new Float32Array(waveCount)));
+        rows.push({ time, count, amplitude, storm, phases, stormPhases: Array.from(stormPhases(storm.time, new Float32Array(stormWaveCount))) });
+      }
+    }
   }
 }
 
@@ -101,6 +118,8 @@ try {
           gl.uniform1fv(gl.getUniformLocation(program, "uSeaPhase"), row.phases);
           gl.uniform1i(gl.getUniformLocation(program, "uSeaWaves"), row.count);
           gl.uniform1f(gl.getUniformLocation(program, "uSeaAmplitude"), row.amplitude);
+          gl.uniform1f(gl.getUniformLocation(program, "uStormSea"), row.storm.strength);
+          gl.uniform1fv(gl.getUniformLocation(program, "uStormPhase"), row.stormPhases);
           gl.viewport(0, index, width, 1);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         });
@@ -120,15 +139,18 @@ const [offsets, normals] = gpu;
 const offset = { x: 0, y: 0, z: 0 };
 const normal = { x: 0, y: 0, z: 0 };
 let worstOffset = { delta: 0 };
+let worstStormOffset = { delta: 0 };
 let worstNormal = { delta: 0 };
 rows.forEach((row, r) => {
   points.forEach(([x, z], p) => {
     const i = (r * points.length + p) * 4;
-    seaOffset(x, z, row.time, row.count, row.amplitude, offset);
+    seaOffset(x, z, row.time, row.count, row.amplitude, row.storm, offset);
     const offsetDelta = difference([offset.x, offset.y, offset.z], offsets.slice(i, i + 3));
-    if (offsetDelta > worstOffset.delta) worstOffset = { delta: offsetDelta, x, z, ...row };
+    if (row.storm.strength > 0) {
+      if (offsetDelta > worstStormOffset.delta) worstStormOffset = { delta: offsetDelta, x, z, ...row };
+    } else if (offsetDelta > worstOffset.delta) worstOffset = { delta: offsetDelta, x, z, ...row };
 
-    seaNormal(x, z, row.time, row.count, row.amplitude, normal);
+    seaNormal(x, z, row.time, row.count, row.amplitude, row.storm, normal);
     const normalDelta = difference([normal.x, normal.y, normal.z], normals.slice(i, i + 3));
     if (normalDelta > worstNormal.delta) worstNormal = { delta: normalDelta, x, z, ...row };
   });
@@ -137,14 +159,15 @@ rows.forEach((row, r) => {
 const describe = (worst) =>
   worst.x === undefined
     ? ""
-    : ` at (${worst.x.toFixed(1)}, ${worst.z.toFixed(1)}) m, t ${worst.time} s, ${worst.count} waves, sea state ${worst.amplitude}`;
+    : ` at (${worst.x.toFixed(1)}, ${worst.z.toFixed(1)}) m, t ${worst.time} s, ${worst.count} waves, sea state ${worst.amplitude}, storm ${worst.storm.strength}`;
 const samples = rows.length * points.length;
-console.log(`waves: ${samples} samples (${points.length} points, ${times.length} times, wave counts ${counts.join(", ")}, sea states ${amplitudes.join(", ")})`);
+console.log(`waves: ${samples} samples (${points.length} points, ${times.length} times, wave counts ${counts.join(", ")}, sea states ${amplitudes.join(", ")}, storm ${strengths.join(", ")})`);
 console.log(`waves: largest offset difference ${(worstOffset.delta * 1000).toFixed(4)} mm${describe(worstOffset)}`);
+console.log(`waves: largest offset difference in the storm ${(worstStormOffset.delta * 1000).toFixed(4)} mm${describe(worstStormOffset)}`);
 console.log(`waves: largest normal difference ${worstNormal.delta.toExponential(2)}${describe(worstNormal)}`);
-const failed = worstOffset.delta > offsetTolerance || worstNormal.delta > normalTolerance;
+const failed = worstOffset.delta > offsetTolerance || worstStormOffset.delta > stormOffsetTolerance || worstNormal.delta > normalTolerance;
 if (failed) {
-  console.error(`waves: FAIL (offsets within ${offsetTolerance * 1000} mm and normals within ${normalTolerance} required)`);
+  console.error(`waves: FAIL (offsets within ${offsetTolerance * 1000} mm, in the storm ${stormOffsetTolerance * 1000} mm, and normals within ${normalTolerance} required)`);
   process.exit(1);
 }
 console.log("waves: JavaScript and GLSL agree");

@@ -3,20 +3,24 @@ import type { CSMPatchMap } from "three-custom-shader-material/vanilla";
 import { seaState } from "@/lib/beats";
 import { float } from "@/lib/lighthouse/glsl";
 import { reefTop, strataThickness } from "@/lib/lighthouse/reef";
+import { highestCrest } from "@/lib/lighthouse/sea";
 import { highWater, meanSeaLevel, tideHeight } from "@/lib/lighthouse/tide";
-import { wetLine } from "@/scene/direction";
+import { createStorm, stormAt, wetLine } from "@/scene/direction";
 import { handLampFragmentGlsl, handLampParsGlsl } from "@/scene/handLamp";
 import { lampFragmentGlsl, lampParsGlsl } from "@/scene/lantern/lampLight";
 
 /** How far above still water the swell keeps the rock wet, in metres at a sea state of 1. */
 const splash = 1.1;
+/** The storm whole reaches this many times as high again, as its crests stand to the swell's. */
+const stormSplash = highestCrest(0, 1) / highestCrest(1, 0);
+const storm = createStorm();
 
 /**
  * The water rockSurface reads, into `out`: still water at this tide level (0–1), the wet line the tide left (counting
  * only what it did after `since`, the story position at which a face was cut), and the swell's reach above still water.
  */
 export function rockWater(position: number, tideLevel: number, since: number, out: Vector3): Vector3 {
-  return out.set(tideHeight(tideLevel), wetLine(position, since), splash * seaState(position));
+  return out.set(tideHeight(tideLevel), wetLine(position, since), splash * (seaState(position) + stormSplash * stormAt(position, storm).sea));
 }
 
 /**

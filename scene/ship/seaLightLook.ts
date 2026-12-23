@@ -1,4 +1,5 @@
 import { Vector4, type IUniform, type Vector3 } from "three";
+import { at, thresholds } from "@/lib/beats";
 import { holdfastLight, seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { towerRadius } from "@/lib/lighthouse/tower";
@@ -28,7 +29,8 @@ export const seaLightLook = {
   glint: 0.016,
   /**
    * Metres from the tower over which the two other lights and their towers appear, while both still stand out of the
-   * frame; on the way back the camera swings them out over its left edge before the eye comes near the tower.
+   * frame; on the way back the camera swings them out over its left edge before the eye comes near the tower, and through
+   * the storm and the calm they are put out (othersOut).
    */
   others: [91, 97],
   /** Metres from the tower over which Holdfast's silhouette takes the real tower's place. */
@@ -52,9 +54,16 @@ export const seaLightLook = {
  */
 export const drawnAt = 60;
 
-/** How far the two other lights and their towers show, 0 to 1. */
-export function othersShare(eye: Vector3): number {
-  return smoothstep(seaLightLook.others[0], seaLightLook.others[1], Math.hypot(eye.x, eye.z));
+/**
+ * The end of the way back, over which the two others go out: every screen shape has lost them by its start, and the
+ * storm's steep waves would throw their light far into the frame.
+ */
+const othersOut = [at("holdfast", 0.29), thresholds.tower] as const;
+
+/** How far the two other lights and their towers show at this story position, 0 to 1. */
+export function othersShare(eye: Vector3, position: number): number {
+  const near = smoothstep(seaLightLook.others[0], seaLightLook.others[1], Math.hypot(eye.x, eye.z));
+  return near * (1 - smoothstep(othersOut[0], othersOut[1], position));
 }
 
 /** The share of a light at `light` that the Anvil's tower leaves to the eye: 0 while it stands behind the shaft. */
@@ -84,7 +93,7 @@ export const seaLightUniforms = {
 /** Sets the lights for this frame as the eye sees them, after the Director has turned the lens and posed the camera. */
 export function updateSeaLights(eye: Vector3): boolean {
   const distance = Math.hypot(eye.x, eye.z);
-  const others = othersShare(eye);
+  const others = othersShare(eye, store.story.position);
   const shown = distance > beamLook.far[0] || others > 0;
   seaLightUniforms.uFarSea.value = seaLightLook.farSea * smoothstep(seaLightLook.farSeaFrom[0], seaLightLook.farSeaFrom[1], distance);
   seaLightUniforms.uSeaLightsShown.value = shown ? 1 : 0;

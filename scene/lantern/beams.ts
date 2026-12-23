@@ -1,11 +1,13 @@
 import { Matrix4, Vector3, type Camera, type IUniform } from "three";
+import { seaState } from "@/lib/beats";
 import { beam, beamApex, panelAxes } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { lamp } from "@/lib/lighthouse/lantern";
-import { waves } from "@/lib/lighthouse/sea";
+import { highestCrest } from "@/lib/lighthouse/sea";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
+import { createStorm, stormAt } from "@/scene/direction";
 import { atmosphere } from "@/scene/sky/atmosphere";
 import { lampColour } from "@/scene/lantern/lampLight";
 
@@ -60,9 +62,6 @@ export const beamLook = {
 } as const;
 
 const focus = new Vector3(lamp.focus[0], lamp.focus[1], lamp.focus[2]);
-
-/** The highest the sea's crests reach above still water at full sea state: the canvas cones keep above it. */
-const crest = waves.reduce((sum, wave) => sum + wave.amplitude, 0);
 
 export const beamsUniforms = {
   /** The lamp colour times the flame's level (linear); 0 while the lamp is dark. */
@@ -191,10 +190,11 @@ export function beamsLit(): boolean {
 }
 
 const axes: number[] = [];
+const storm = createStorm();
 
 /**
- * Sets the beams' uniforms for this frame from the store (the flame's level, the lens's turn, the tide) and
- * the camera, after the Director has posed it and written the atmosphere.
+ * Sets the beams' uniforms for this frame from the store (the flame's level, the lens's turn, the tide, the
+ * swell and the storm) and the camera, after the Director has posed it and written the atmosphere.
  */
 export function updateBeams(camera: Camera): void {
   const eye = beamsUniforms.uBeamEye.value.setFromMatrixPosition(camera.matrixWorld);
@@ -211,5 +211,6 @@ export function updateBeams(camera: Camera): void {
   beamsUniforms.uBeamCameraWorld.value.copy(camera.matrixWorld);
   beamsUniforms.uBeamProjectionInverse.value.copy(camera.projectionMatrixInverse);
   const still = tideHeight(store.tide);
-  beamsUniforms.uBeamSea.value.set(still, still + crest, 0);
+  const { position } = store.story;
+  beamsUniforms.uBeamSea.value.set(still, still + highestCrest(seaState(position), stormAt(position, storm).sea), 0);
 }

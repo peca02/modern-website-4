@@ -4,12 +4,14 @@ import { useState, useRef } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import { ShaderMaterial, Vector2 } from "three";
 import { seaState } from "@/lib/beats";
+import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { reefGlsl } from "@/lib/lighthouse/reef";
-import { seaGlsl, waveCount, wavePhases } from "@/lib/lighthouse/sea";
+import { seaGlsl, stormBearing, stormPhases, stormWaveCount, waveCount, wavePhases } from "@/lib/lighthouse/sea";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { createStorm, stormAt, stormTime } from "@/scene/direction";
 import { drawOrder } from "@/scene/drawOrder";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
@@ -29,6 +31,9 @@ class SeaMaterial extends ShaderMaterial {
         uSeaPhase: { value: new Float32Array(waveCount) },
         uSeaWaves: { value: waveCount },
         uSeaAmplitude: { value: 1 },
+        uStormSea: { value: 0 },
+        uStormFoam: { value: 0 },
+        uStormPhase: { value: new Float32Array(stormWaveCount) },
         uSeaLevel: { value: 0 },
         uGridCentre: { value: new Vector2() },
         uTime: { value: 0 },
@@ -67,6 +72,7 @@ class SeaMaterial extends ShaderMaterial {
         varying float vCrest;
 
         uniform float uTime;
+        uniform float uStormFoam;
         uniform vec3 uSection;
         ${sectionClosedGlsl}
         ${screenDoorGlsl}
@@ -77,7 +83,8 @@ class SeaMaterial extends ShaderMaterial {
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
           vec2 slope = vec2(0.0);
           float wavelength = 1.3;
-          float height = 0.03;
+          // The storm's wind roughens the water.
+          float height = 0.03 * (1.0 + 1.6 * uStormSea);
           mat2 turn = mat2(0.6, -0.8, 0.8, 0.6);
           vec2 drift = vec2(0.9, 0.35);
           for (int i = 0; i < 4; i++) {
@@ -106,6 +113,32 @@ class SeaMaterial extends ShaderMaterial {
           return smoothstep(1.0 - coverage - spread, 1.0 - coverage + 0.3 + spread, pattern) * coverage;
         }
 
+        // The storm's white water at a grid point: its cover (x), how thick it lies (y, its brightness) and the air beaten
+        // into the water under it (z). The wind runs toward the storm's bearing and draws the foam out in threads down it;
+        // thin foam is a grey veil, thick foam white, torn into lace near the eye, with dark water between. cover is what
+        // the crests and the reef already make, crest the height over still water, still the depth of still water and depth
+        // the water's own now: the great waves break over the reef, churn round the tower and drain white off the rock.
+        vec3 stormFoam(vec2 p, float footprint, float cover, float crest, float still, float depth) {
+          const vec2 wind = vec2(${float(Math.sin(stormBearing))}, ${float(-Math.cos(stormBearing))});
+          vec2 q = vec2(dot(p, wind), dot(p, vec2(-wind.y, wind.x)));
+          float broad = gradientNoise(vec2(q.x * 0.016, q.y * 0.05) + 2.3).x;
+          float thread = gradientNoise(vec2(q.x * 0.07, q.y * 0.42 + 3.0 * broad) - 5.1).x;
+          float fineKeep = 1.0 - smoothstep(0.2, 0.8, footprint);
+          float laceKeep = 1.0 - smoothstep(0.06, 0.3, footprint);
+          float fine = fineKeep > 0.0 ? fineKeep * gradientNoise(vec2(q.x * 0.6, q.y * 1.5 + 1.2 * thread) + 7.7).x : 0.0;
+          float lace = laceKeep > 0.0 ? laceKeep * (0.22 - abs(gradientNoise(vec2(q.x * 1.6, q.y * 2.7) + 0.7 * fine - 3.3).x)) : 0.0;
+          float keep = 1.0 - smoothstep(0.8, 2.4, footprint);
+          float surf = (1.0 - smoothstep(3.0, 11.0, still)) * smoothstep(-2.0, 5.0, crest);
+          float churned = 1.0 - smoothstep(8.0, 30.0, length(p) + 14.0 * broad);
+          float wash = 1.0 - smoothstep(0.5, 5.0, depth);
+          float tops = smoothstep(1.5, 6.0, crest);
+          cover = clamp(0.28 + 0.55 * broad + 0.3 * tops + 0.5 * max(max(surf, churned), wash) + 0.45 * cover, 0.0, 1.0);
+          float pattern = 0.5 + keep * (0.75 * thread + 0.5 * fine + 0.7 * lace);
+          float white = smoothstep(1.0 - cover, 1.45 - cover, pattern);
+          float air = cover * smoothstep(-0.5, 0.5, thread + 0.5 * fine);
+          return vec3(white, 0.25 + 0.75 * smoothstep(0.35, 0.95, pattern), air);
+        }
+
         void main() {
           // Drawn soft behind a near part (uSoftness), a pixel covers more of the sea, so the short waves fade.
           float footprint = max(length(fwidth(vGrid)), 1e-3) * (1.0 + uSoftness.y);
@@ -127,7 +160,14 @@ class SeaMaterial extends ShaderMaterial {
           vec3 reflected = skyRadiance(mirrored, cloudward, 2);
 
           // Light into the water body and back out: dark and blue-green in deep water, lighter over the reef.
-          vec3 ambient = mix(uHorizon, uZenith, 0.45) + uSunLight * max(uSunDirection.y, 0.0) * ${(1 / Math.PI).toFixed(6)};
+          float lit = max(uSunDirection.y, 0.0);
+          vec3 deep = vec3(0.010, 0.024, 0.028);
+          // The storm beats air into the water, so its body is paler, and its steep faces take the light each their own way.
+          if (uStormSea > 0.0) {
+            lit = mix(lit, max(dot(normal, uSunDirection), 0.0), uStormSea);
+            deep = mix(deep, vec3(0.032, 0.060, 0.071), uStormSea);
+          }
+          vec3 ambient = mix(uHorizon, uZenith, 0.45) + uSunLight * lit * ${(1 / Math.PI).toFixed(6)};
           // Where the section has cut the reef away, the water is open sea. The reef's hold fades in over a metre and
           // a half behind the plane: a pixel is shaded once at its centre, so near the cut its samples on the cut-away
           // side would take the reef's foam from a centre just behind the plane. As the tower closes at the end of Rooms
@@ -139,7 +179,7 @@ class SeaMaterial extends ShaderMaterial {
           if (!screenDoorHidden(uSectionClosed)) held = 1.0;
           if (dot(vWorld.xz, vWorld.xz) < 6400.0 && held > 0.0) depth = mix(50.0, vWorld.y - reefHeight(vWorld.xz), held);
           float shallow = exp(-max(depth, 0.0) / 1.6);
-          vec3 body = ambient * mix(vec3(0.010, 0.024, 0.028), vec3(0.055, 0.085, 0.075), shallow);
+          vec3 body = ambient * mix(deep, vec3(0.055, 0.085, 0.075), shallow);
 
           // The sun's glint, widened by the slopes too fine to draw.
           vec3 halfway = normalize(uSunDirection + view);
@@ -164,9 +204,19 @@ class SeaMaterial extends ShaderMaterial {
           float coverage = clamp(max(max(crests, breaking), swash), 0.0, 1.0);
           // The white water of Landfall's ship under way.
           if (uWake > 0.0) coverage = max(coverage, wakeFoam(vGrid));
-          float white = foam(vGrid, coverage);
+          // The storm's foam takes this one's place, so the whole storm costs one lookup of noise more, near the eye alone.
+          float white = uStormFoam < 1.0 ? foam(vGrid, coverage) * (1.0 - uStormFoam) : 0.0;
+          vec3 thick = vec3(1.0);
+          if (uStormFoam > 0.0) {
+            vec3 torn = stormFoam(vGrid, footprint, coverage, vCrest, still, depth);
+            float share = uStormFoam * torn.x;
+            // Thin foam lets the water's blue through.
+            thick = mix(vec3(1.0), mix(vec3(0.2, 0.31, 0.37), vec3(1.0), torn.y), share / max(white + share, 1e-4));
+            white += share;
+            colour += ambient * vec3(0.05, 0.085, 0.095) * (uStormFoam * torn.z * (1.0 - fresnel));
+          }
           vec3 foamLight = 0.75 * (mix(uHorizon, uZenith, 0.35) + uSunLight * max(dot(normal, uSunDirection), 0.0) * ${(1 / Math.PI).toFixed(6)});
-          colour = mix(colour, foamLight, white);
+          colour = mix(colour, foamLight * thick, white);
 
           colour = applyFog(colour, vWorld);
           // Drawn soft, the far sea takes more haze, so the horizon behind a near part is no sharp line; the near sea
@@ -194,10 +244,11 @@ declare module "@react-three/fiber" {
   }
 }
 
-/** The sea: Gerstner waves on a grid that follows the camera to the horizon, at the tide's level. */
+/** The sea: Gerstner waves on a grid that follows the camera to the horizon, at the tide's level, and Holdfast's storm on it. */
 export function Sea() {
   const [geometry] = useState(createSeaGrid);
   const material = useRef<SeaMaterial>(null);
+  const weather = useRef(createStorm());
 
   useFrame((state) => {
     const uniforms = material.current?.uniforms;
@@ -206,7 +257,12 @@ export function Sea() {
     uniforms.uGridCentre.value.set(Math.round(x / gridStep) * gridStep, Math.round(z / gridStep) * gridStep);
     wavePhases(store.clock.time, uniforms.uSeaPhase.value);
     uniforms.uSeaWaves.value = tiers[store.tier].waves;
-    uniforms.uSeaAmplitude.value = seaState(store.story.position);
+    const { position } = store.story;
+    uniforms.uSeaAmplitude.value = seaState(position);
+    const storm = stormAt(position, weather.current);
+    uniforms.uStormSea.value = storm.sea;
+    uniforms.uStormFoam.value = storm.foam;
+    stormPhases(stormTime(position, store.clock.time, store.motion === "still"), uniforms.uStormPhase.value);
     uniforms.uSeaLevel.value = tideHeight(store.tide);
     uniforms.uTime.value = store.clock.time;
   });

@@ -140,7 +140,7 @@ export function Silhouettes() {
   useFrame((state) => {
     const eye = state.camera.position;
     const fromTower = Math.hypot(eye.x, eye.z);
-    const others = othersShare(eye);
+    const others = othersShare(eye, store.story.position);
     const [from, to] = seaLightLook.holdfast;
     const behind = fromTower < behindWithin;
     if (mesh.current) {
