@@ -22,6 +22,7 @@ import { advanceShip } from "@/scene/ship/ride";
 import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
+import { updateBreaks } from "@/scene/storm/breaks";
 import { createShadowState, sunShadowUniforms, updateSunShadow } from "@/scene/sunShadow";
 import { updateShaftLight } from "@/scene/tower/shaftLight";
 
@@ -122,6 +123,7 @@ export function Director() {
 
     updateSection(store.story.position);
     updateShaftLight(store.story.position);
+    updateBreaks();
 
     const weather = stormAt(store.story.position, storm.current);
     const conditions = airAt(store.story.position, air.current);
