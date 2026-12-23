@@ -43,6 +43,9 @@ const plates = { every: 4.5, first: 3, rivet: 0.012, proud: 0.005, pitch: 0.11 }
 /** The fill on faces the moon does not reach, as shares of its light: everywhere, and more low over the moonlit deck. */
 const fill = { all: 0.13, deck: 0.12 } as const;
 
+/** Her frame in the world this frame (x to starboard, y up from the waterline, z aft), for what flies off her (scene/ship/Spray.tsx). */
+export const shipFrame = new Matrix4();
+
 const shipUniforms = {
   /** Unit vector toward the light in the ship's frame. */
   uShipLight: { value: new Vector3(0, 1, 0) },
@@ -414,7 +417,7 @@ declare module "@react-three/fiber" {
  * Metres from the eye's station within which the ship is drawn. The camera comes aboard and leaves looking at the tower,
  * so she stands behind it until it is within her 17 m of deck ahead of the station.
  */
-const shownWithin = 40;
+export const shownWithin = 40;
 
 /** Mounted from the start, so its program compiles with the rest, and drawn only while the eye is near her. */
 export function Ship() {
@@ -436,6 +439,7 @@ export function Ship() {
     shipPoint(0, 0, 0, store.ship, tideHeight(store.tide), at);
     ship.matrix.makeBasis(x, y, z).setPosition(at);
     ship.matrixWorldNeedsUpdate = true;
+    shipFrame.copy(ship.matrix);
     shipUniforms.uShipTurn.value.setFromMatrix4(ship.matrix);
     const light = shipUniforms.uShipLight.value;
     light.copy(atmosphere.uSunDirection.value).applyMatrix4(turn.makeBasis(x, y, z).transpose());

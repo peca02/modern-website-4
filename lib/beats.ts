@@ -348,9 +348,10 @@ export const shipTurn = { seconds: 3 } as const;
 
 /**
  * After that turn the ship makes way (lib/build.ts shipAheadAt): she gathers it over `gather` seconds to `speed` metres
- * a second, sails on while the page takes the visitor to the tower, and glides to rest behind them.
+ * a second, her bow rising by `lift` radians, sails on while the page takes the visitor to the tower, and glides to
+ * rest behind them.
  */
-export const shipWay = { gather: 2, sail: 3, rest: 4, speed: 4 } as const;
+export const shipWay = { gather: 2, sail: 3, rest: 4, speed: 10, lift: (3.5 * Math.PI) / 180 } as const;
 
 /**
  * Once she has gathered way the page scrolls itself to the tower (thresholds.tower) over `seconds`, the share `aboard`

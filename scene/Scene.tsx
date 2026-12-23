@@ -27,6 +27,7 @@ import { Weight } from "@/scene/tower/Weight";
 import { Reef } from "@/scene/reef/Reef";
 import { SeaLights } from "@/scene/ship/SeaLights";
 import { Ship } from "@/scene/ship/Ship";
+import { Spray } from "@/scene/ship/Spray";
 import { Silhouettes } from "@/scene/ship/Silhouettes";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
@@ -125,6 +126,7 @@ export function Scene() {
       <Beams chain={chain} />
       <Flash chain={chain} />
       <Ship />
+      <Spray />
       <Silhouettes />
       <SeaLights />
       <Post chain={chain} />

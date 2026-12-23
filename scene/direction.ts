@@ -971,6 +971,8 @@ const crossing = {
   descent: 20,
   /** From this far to this near, in metres, the eye takes the ship's own motion, so it passes over her rail as she moves. */
   rides: [80, 15],
+  /** Over these metres it takes the way she has made since the visitor's right answer (store.ship.ahead). */
+  carries: [400, 15],
 } as const;
 /** The logarithm above, this many metres short of the rail. */
 const crossingLog = (left: number) => Math.log((shipStation.distance - left) / (left + crossing.near));
@@ -1014,7 +1016,6 @@ function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, s
 
   // Near the ship the eye moves as a point of hers would: her motion where the eye stands in her own frame.
   const rides = smoothstep(crossing.rides[0], crossing.rides[1], left);
-  riding.ahead = ship.ahead * rides;
   riding.heading = ship.heading;
   riding.heave = ship.heave * rides;
   riding.pitch = ship.pitch * rides;
@@ -1029,6 +1030,11 @@ function crossingPose(position: number, aspect: number, out: Pose, shot: Shot, s
     out.eye.y = shipLies.y;
     out.eye.z += shipLies.z - (shipStation.z - Math.cos(shipStation.toTower) * left);
   }
+
+  // The way she has made carries the eye along, let go over a longer stretch, so the eye never falls back over her bow.
+  const carried = ship.ahead * smoothstep(crossing.carries[0], crossing.carries[1], left);
+  out.eye.x += carried * Math.sin(ship.heading);
+  out.eye.z -= carried * Math.cos(ship.heading);
 
   // The look: at the tower, turned to the rail's look as she lies now, by a share of her pitch and roll.
   const railLook = ship.heading + shipCourse.look - shipCourse.heading;

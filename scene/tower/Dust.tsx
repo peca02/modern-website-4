@@ -8,6 +8,7 @@ import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { closingStone, ringStoneOutline, stonePoint, type Vec3 } from "@/lib/lighthouse/tower";
 import { mixOklab, rgbOf, srgbToLinear } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
+import { generator } from "@/lib/random";
 import { store } from "@/lib/store";
 import { closingSet } from "@/scene/direction";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -29,18 +30,6 @@ const dustUniforms = {
   uBufferHeight: { value: 1 },
   uDustAlbedo: { value: new Vector3(dustAlbedo[0], dustAlbedo[1], dustAlbedo[2]) },
 } satisfies Record<string, IUniform>;
-
-/** A small deterministic generator, so the puff is the same every time. */
-function generator(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Where the dust leaves the joints: the outline of the stone's top, and the bed joint along its outer face. */
 function createDust(): BufferGeometry {

@@ -130,6 +130,12 @@ export function shipAheadAt(seconds: number): number {
   return speed * ((gather * gathering * gathering) / 2 + sailing + rest * resting * (1 - resting / 2));
 }
 
+/** Her speed then, as a share of shipWay.speed: 0 at rest, 1 while she sails. */
+export function shipSpeedAt(seconds: number): number {
+  const { gather, sail, rest } = shipWay;
+  return clamp01(seconds / gather) * (1 - clamp01((seconds - gather - sail) / rest));
+}
+
 /** Every stone but the closing one, in the order they are set, with the weight laid up to and including each. */
 const setOrder = stones
   .filter((stone) => stone.id !== closingStone.id)

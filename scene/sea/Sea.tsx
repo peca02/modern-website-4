@@ -14,6 +14,7 @@ import { drawOrder } from "@/scene/drawOrder";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
 import { seaLightUniforms, seaLightsGlsl } from "@/scene/ship/seaLightLook";
+import { wakeGlsl, wakeUniforms } from "@/scene/ship/wake";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
@@ -33,6 +34,7 @@ class SeaMaterial extends ShaderMaterial {
         uTime: { value: 0 },
         ...sectionUniforms,
         ...seaLightUniforms,
+        ...wakeUniforms,
       },
       vertexShader: /* glsl */ `
         ${seaGlsl}
@@ -69,6 +71,7 @@ class SeaMaterial extends ShaderMaterial {
         ${sectionClosedGlsl}
         ${screenDoorGlsl}
         ${seaLightsGlsl}
+        ${wakeGlsl}
 
         // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
@@ -159,6 +162,8 @@ class SeaMaterial extends ShaderMaterial {
           float breaking = smoothstep(2.4, 0.5, still) * smoothstep(0.05, 0.55, vCrest);
           float swash = smoothstep(0.45, 0.05, depth);
           float coverage = clamp(max(max(crests, breaking), swash), 0.0, 1.0);
+          // The white water of Landfall's ship under way.
+          if (uWake > 0.0) coverage = max(coverage, wakeFoam(vGrid));
           float white = foam(vGrid, coverage);
           vec3 foamLight = 0.75 * (mix(uHorizon, uZenith, 0.35) + uSunLight * max(dot(normal, uSunDirection), 0.0) * ${(1 / Math.PI).toFixed(6)});
           colour = mix(colour, foamLight, white);
