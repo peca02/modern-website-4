@@ -1,29 +1,26 @@
-import type { ChapterId } from "@/lib/beats";
+import type { ChapterId, RoomId } from "@/lib/beats";
+import type { Figures } from "@/lib/figures";
 import type { Character } from "@/lib/light";
 
 export const site = {
   name: "Holdfast",
   title: "Holdfast: a light on the Anvil",
   description:
-    "Holdfast builds lights on rocks the sea covers. Follow one tower on the Anvil, course by course, from bare rock to its first night.",
+    "Holdfast builds lights on rocks the sea covers. One tower on the Anvil, built course by course, from bare rock to its first night.",
   storyLine:
     "Everything on this rock gives way except what is made to hold: stone locked into stone, and a light that keeps its rhythm.",
 } as const;
 
-/** text: the engineer (roman); log: the keeper (italic); reading: a live reading (italic, tabular figures). */
-export type Block = { readonly kind: "text" | "log" | "reading"; readonly text: string };
-
-export type ChapterCopy = { readonly title: string; readonly blocks: readonly Block[] };
-
 export const hero = {
   wordmark: site.name,
   line: site.storyLine,
-  reading: "Tide 4.6 m above chart datum, falling",
+  /** The tide's live reading: its height above chart datum, and whether it still falls or low water stands. */
+  tide: (metres: number, low: boolean) => `Tide ${metres.toFixed(1)} m above chart datum, ${low ? "low water" : "falling"}`,
 } as const;
 
 /**
  * "Lower the stone" (chapter 3): its label and the reading it gives, which is also its value text for assistive
- * technology; the heights come from the model. Temporary wording until phase 8.
+ * technology; the heights come from the model.
  */
 export const stoneControl = {
   label: "Lower the stone",
@@ -32,7 +29,7 @@ export const stoneControl = {
   set: "Set in its seat",
 } as const;
 
-/** "Wind the clockwork" (components/CrankControl.tsx): its label and its value text, which the reading repeats. Temporary wording until phase 8. */
+/** "Wind the clockwork" (components/CrankControl.tsx): its label and its value text, which the reading repeats. */
 export const crankControl = {
   label: "Wind the clockwork",
   wound: (percent: number) => (percent <= 0 ? "Clockwork run down" : percent >= 100 ? "Clockwork fully wound" : `Clockwork wound ${percent} percent`),
@@ -41,7 +38,7 @@ export const crankControl = {
 /**
  * Landfall's question (components/LandfallControl.tsx): the options name the lights by where they stand, from left to
  * right (lib/light.ts seaLights), and only assistive technology is told their rhythms, which a sighted visitor counts.
- * Each answer's line keeps to one line at 375 px. Temporary wording until phase 8.
+ * Each answer's line keeps to one line at 375 px.
  */
 export const landfallControl = {
   question: "Three lights on the horizon. Which one is Holdfast?",
@@ -55,11 +52,15 @@ export const landfallControl = {
   right: "That is Holdfast. The bow turns to safe water.",
 } as const;
 
-const countWords = ["No", "One", "Two", "Three", "Four"] as const;
+const countWords = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"] as const;
 const timesWords = ["never", "once", "twice", "three times", "four times"] as const;
 
 function countWord(count: number): string {
   return countWords[count] ?? String(count);
+}
+
+function lowerCount(count: number): string {
+  return countWord(count).toLowerCase();
 }
 
 function timesWord(count: number): string {
@@ -73,8 +74,7 @@ function grouped(value: number): string {
 
 /**
  * The readings in Courses (components/Readings.tsx): each term and its value, from the model (lib/build.ts
- * readingsAt). The range is the geographic range, never the nominal range of the notation. Temporary wording until
- * phase 8.
+ * readingsAt). The range is the geographic range, never the nominal range of the notation.
  */
 export const readings = {
   top: { term: "Top of the work", value: (metres: number) => `${Math.abs(metres).toFixed(1)} m ${metres < 0 ? "below" : "above"} high water` },
@@ -96,7 +96,7 @@ export const lightLabel = {
     `Fl(${group}) W ${period}s ${Math.round(elevation)}m ${range}M`,
 } as const;
 
-/** Labels that point at the build (lib/beats.ts anchorSpans), with numbers from the model. Temporary wording until phase 8. */
+/** Labels that point at the build (lib/beats.ts anchorSpans), with numbers from the model. */
 export const anchorLabels = {
   bed: (depth: number) => `Bed, cut ${depth.toFixed(2)} m into the gneiss`,
   firstCourse: (count: number) => `First course, ${count} stones`,
@@ -115,73 +115,121 @@ export const anchorLabels = {
   weight: (kilograms: number) => `Weight, ${(kilograms / 1000).toFixed(1)} t`,
 } as const;
 
-/** Temporary copy for phase 0; the final copy is written in phase 8. */
-export const chapters: Readonly<Record<ChapterId, ChapterCopy>> = {
-  "low-water": { title: "Low water", blocks: [] },
-  foundation: {
-    title: "Foundation",
-    blocks: [
-      { kind: "text", text: "We cut the bed into the flat top of the reef, where the gneiss is sound." },
-      { kind: "text", text: "The first course is set into the bed while the sea is out. Each stone weighs about three tonnes." },
-      { kind: "log", text: "07:58. The flood comes back over the work. We wait on the ledge." },
-    ],
-  },
-  courses: {
-    title: "Courses",
-    blocks: [
-      {
-        kind: "text",
-        text: "Each stone is dovetailed to its neighbours and doweled to the course below. Nothing here is held by mortar alone.",
-      },
-    ],
-  },
-  shaft: {
-    title: "The shaft",
-    blocks: [
-      {
-        kind: "text",
-        text: "Above the solid base the tower turns hollow: a spiral stair, a tube for the clockwork weight, and windows set away from the weather.",
-      },
-    ],
-  },
-  rooms: {
-    title: "Rooms",
-    blocks: [
-      { kind: "log", text: "13:10. The kitchen range is lit. Smoke finds the flue on the first try." },
-      { kind: "log", text: "15:40. The bunks are curved to the wall. The bedroom smells of new pine." },
-    ],
-  },
-  lantern: {
-    title: "Lantern and lens",
-    blocks: [
-      {
-        kind: "text",
-        text: "We build the lens ring by ring around the lamp: three bullseye panels, refracting prisms around them, reflecting prisms above and below.",
-      },
-    ],
-  },
-  climb: {
-    title: "The climb",
-    blocks: [
-      { kind: "log", text: "19:52. Up the stair with the hand lamp. The windows show the sea going grey." },
-      { kind: "log", text: "20:05. Into the lens. Every prism holds a piece of the lamp." },
-    ],
-  },
-  night: {
-    title: "Night",
-    blocks: [{ kind: "text", text: "The tower stands finished and dark." }],
-  },
-  "first-light": {
-    title: "First light",
-    blocks: [{ kind: "text", text: "The clockwork turns the lens once every 15 seconds. Three panels give three flashes." }],
-  },
-  landfall: {
-    title: "Landfall",
-    // Its text is the question's legend (landfallControl).
-    blocks: [],
-  },
-  holdfast: {
-    title: "Holdfast",
-    blocks: [{ kind: "log", text: "02:10. The storm has passed. The light keeps its rhythm." }],
-  },
+export const chapterTitles: Readonly<Record<ChapterId, string>> = {
+  "low-water": "Low water",
+  foundation: "Foundation",
+  courses: "Courses",
+  shaft: "The shaft",
+  rooms: "Rooms",
+  lantern: "Lantern and lens",
+  climb: "The climb",
+  night: "Night",
+  "first-light": "First light",
+  landfall: "Landfall",
+  holdfast: "Holdfast",
 };
+
+export const roomTitles: Readonly<Record<RoomId, string>> = {
+  store: "The store",
+  kitchen: "The kitchen",
+  bedroom: "The bedroom",
+  sitting: "The sitting room",
+  watch: "The watch room",
+};
+
+/**
+ * A line of a chapter (components/Line.tsx). text: the engineer (roman); log: the keeper (italic), whose hour is the
+ * story's at the line's moment (lib/beats.ts moments) and never stands here. The figures come from the model.
+ */
+export type LineCopy = { readonly kind: "text" | "log"; readonly text: (figures: Figures) => string };
+
+export const lines = {
+  bed: {
+    kind: "text",
+    text: ({ bed }) =>
+      `A spring tide gives us ${Math.round(bed.minutes)} minutes down here. In them we cut the bed: ${bed.breadth.toFixed(1)} m across, level, ${bed.depth.toFixed(2)} m into the gneiss.`,
+  },
+  "first-course": {
+    kind: "text",
+    text: ({ firstCourse: { stones, lightest, heaviest } }) =>
+      `We set the first course while the sea is out: ${stones} stones, ${lightest.toFixed(1)} to ${heaviest.toFixed(1)} t each.`,
+  },
+  flood: { kind: "log", text: () => "The sea comes back over the work. Nothing moves." },
+
+  joints: {
+    kind: "text",
+    text: () => "Each stone is dovetailed to its neighbours and doweled to the course below. Nothing here is held by mortar alone.",
+  },
+
+  wall: {
+    kind: "text",
+    text: ({ wall }) =>
+      `Above ${wall.solidCourses} solid courses we build the tower hollow. The wall is ${wall.atDoor.toFixed(1)} m thick at the door and ${wall.atTop.toFixed(2)} m under the gallery, because the sea strikes hardest low down.`,
+  },
+  stair: {
+    kind: "text",
+    text: ({ shaft }) =>
+      `${shaft.treads} iron treads climb the wall. The tube on the axis, ${shaft.tube.toFixed(1)} m tall, is for the clockwork’s weight. All ${lowerCount(shaft.windows)} windows look away from the weather.`,
+  },
+
+  rooms: {
+    kind: "text",
+    text: ({ rooms }) =>
+      `${countWord(rooms.count)} rooms, one above another, each ${rooms.breadth.toFixed(1)} m across. Coal, water and oil stand on the floors below them.`,
+  },
+  "store-log": {
+    kind: "log",
+    text: ({ rooms }) => `${countWord(rooms.casks)} casks and ${lowerCount(rooms.crates)} crates. They have to last until a boat can land.`,
+  },
+  "kitchen-log": { kind: "log", text: () => "The range is lit. Smoke finds the flue on the first try." },
+  "bedroom-log": { kind: "log", text: () => "The bunks are curved to the wall. So is anyone who sleeps in them." },
+  "sitting-log": {
+    kind: "log",
+    text: ({ rooms }) => `${countWord(rooms.armchairs)} armchairs and a table. The wind goes round the tower and finds no corner.`,
+  },
+  "watch-log": { kind: "log", text: () => "The desk stands under the north window. The barometer beside it is already falling." },
+  closing: { kind: "text", text: () => "The wall closes over the rooms. From the sea none of them shows." },
+
+  gallery: {
+    kind: "text",
+    text: ({ gallery }) => `The gallery stands ${gallery.toFixed(1)} m above high water. On it goes the lantern: bronze, glass and a copper dome.`,
+  },
+  lens: {
+    kind: "text",
+    text: ({ lens }) =>
+      `We build the lens ring by ring round the lamp. ${countWord(lens.panels)} bullseye panels, ${lens.rings} rings of prisms to each, bend its light into ${lowerCount(lens.panels)} level beams.`,
+  },
+
+  "climb-door": { kind: "log", text: () => "In through the door with the hand lamp. Behind the wall the wind stops." },
+  "climb-stair": { kind: "log", text: ({ shaft }) => `${shaft.treads} treads. One hand on the rail, one on the lamp.` },
+  "climb-window": { kind: "log", text: () => "A window. The sea has gone grey." },
+  "climb-kitchen": { kind: "log", text: () => "The kitchen is still warm. The bunks are made and cold." },
+  "climb-sitting": { kind: "log", text: ({ rooms }) => `${countWord(rooms.armchairs)} armchairs. Nobody has sat in them yet.` },
+  "climb-watch": { kind: "log", text: () => "The watch room. The barometer is still falling." },
+  "climb-lens": { kind: "log", text: () => "Past the clockwork, into the lens. Every prism holds its own piece of the dusk." },
+
+  dark: {
+    kind: "text",
+    text: ({ stones }) => `The tower is finished and dark. ${grouped(stones)} stones, and no ship can see one of them.`,
+  },
+
+  winding: {
+    kind: "text",
+    text: ({ weight }) =>
+      `A weight of ${weight.tonnes.toFixed(1)} t rests at the foot of the tube. Winding lifts it ${Math.round(weight.travel)} m. As it falls again, it turns the lens.`,
+  },
+  rhythm: {
+    kind: "text",
+    text: ({ lens }) =>
+      `${countWord(lens.panels)} white flashes every ${lens.turn} seconds. The chart writes it Fl(${lens.panels})\u00A0W\u00A0${lens.turn}s, and a ship knows the tower by it.`,
+  },
+
+  offing: { kind: "text", text: () => "From the sea a tower is only its light, and a light is only its rhythm." },
+
+  calm: { kind: "log", text: () => "The storm has passed. The light keeps its rhythm." },
+} as const satisfies Readonly<Record<string, LineCopy>>;
+
+export type LineId = keyof typeof lines;
+
+/** Every line in the page's order. */
+export const lineIds = Object.keys(lines).filter((id): id is LineId => id in lines);

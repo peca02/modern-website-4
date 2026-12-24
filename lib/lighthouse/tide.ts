@@ -19,3 +19,14 @@ export function tideHeight(level: number): number {
 export function tideLevelAt(height: number): number {
   return (height - lowWater) / (highWater - lowWater);
 }
+
+/** Minutes from one high water to the next: half a lunar day. */
+const tidePeriod = 745.2;
+
+/**
+ * Minutes a spring tide leaves this height clear of still water at one low water: a cosine tide between the springs
+ * stands above the level acos(2 · level − 1) / π of its period.
+ */
+export function minutesClear(height: number): number {
+  return tidePeriod * (1 - Math.acos(2 * tideLevelAt(height) - 1) / Math.PI);
+}

@@ -7,6 +7,10 @@
 // state on <html> or on an element, never for a fixed time. Exits with 1 when any check fails.
 //
 // The checks so far (phase 2 starts this script; phase 12 completes it with PROMPT.md §9.10):
+//   lines: each line of the chapters' text shows at its moment (lib/beats.ts moments, read from there) and only then,
+//   down the page and back up, none over another where they take turns, without moving the title; every chapter's text
+//   fits one screen; the served HTML holds every line under one h1, ten h2 and five h3; the hero's tide reading falls to
+//   low water; with reduced motion every line shows, one under another.
 //   stone: "Lower the stone" waits until the stone hangs; it follows the stone as it lowers itself and sets itself by
 //   the chapter's end without input; arrow keys, Page Down, Home and End move it (down lowers, Home sets) and it never
 //   holds the stone higher than the story has lowered it; a pointer drag and a touch drag lower it without scrolling
@@ -37,8 +41,11 @@
 //   hidden without it.
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
+import "./lib/alias.mjs";
 import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
+
+const { chapterIds, chapterLength, moments, thresholds } = await import("../lib/beats.ts");
 
 function parseArgs(argv) {
   const args = { only: null, port: 3101, reuse: false };
@@ -888,10 +895,10 @@ const calm = holdfastAt(0.69);
 /** Holdfast's log line once its fade has come to rest (or 10 s have passed), and where the title stands. */
 async function holdfastState(page, opacity) {
   await page
-    .waitForFunction((goal) => getComputedStyle(document.querySelector("[data-calm-line]")).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
+    .waitForFunction((goal) => getComputedStyle(document.querySelector('[data-moment="calm"]')).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
     .catch(() => undefined);
   return page.evaluate(() => ({
-    opacity: Number(getComputedStyle(document.querySelector("[data-calm-line]")).opacity),
+    opacity: Number(getComputedStyle(document.querySelector('[data-moment="calm"]')).opacity),
     titleTop: document.querySelector("#holdfast-title").getBoundingClientRect().top,
     story: Number(document.documentElement.dataset.story),
   }));
@@ -910,7 +917,7 @@ async function holdfastSpan(page) {
 }
 
 async function holdfastChecks(browser) {
-  const line = "02:10. The storm has passed. The light keeps its rhythm.";
+  const line = ["02:10", ". The storm has passed. The light keeps its rhythm."];
   const { context, page } = await open(browser);
 
   await scrollToStory(page, holdfastAt(0.4));
@@ -920,7 +927,7 @@ async function holdfastChecks(browser) {
   const session = await context.newCDPSession(page);
   const { nodes } = await session.send("Accessibility.getFullAXTree");
   await session.detach();
-  check("holdfast a screen reader still reads the hidden line", nodes.some((node) => !node.ignored && node.name?.value === line));
+  check("holdfast a screen reader still reads the hidden line", line.every((part) => nodes.some((node) => !node.ignored && node.name?.value.trim() === part.trim())));
 
   await scrollToStory(page, calm - 0.01);
   const before = await holdfastState(page, 0);
@@ -954,7 +961,133 @@ async function holdfastChecks(browser) {
   await stillContext.close();
 }
 
-const suites = { stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
+/** Which lines should show at a story position: inside their moments, and First light's by the keeper's winding. */
+function linesDue(position) {
+  const wound = position >= thresholds.crankAutoWound;
+  return Object.fromEntries(
+    Object.entries(moments).map(([id, [from, to]]) => {
+      const inState = id === "winding" ? !wound : id === "rhythm" ? wound : true;
+      return [id, position >= from && position < to && inState];
+    }),
+  );
+}
+
+/** Waits until every line shows or hides as it should (or 10 s have passed) and returns those that do not, and any that stand over one another. */
+async function linesAstray(page, due) {
+  return page
+    .waitForFunction(
+      (goal) => Array.from(document.querySelectorAll("[data-moment]")).every((line) => getComputedStyle(line).opacity === (goal[line.dataset.moment] ? "1" : "0")),
+      due,
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined)
+    .then(() =>
+      page.evaluate((goal) => {
+        const lines = Array.from(document.querySelectorAll("[data-moment]"));
+        const wrong = lines.filter((line) => getComputedStyle(line).opacity !== (goal[line.dataset.moment] ? "1" : "0")).map((line) => line.dataset.moment);
+        // A room's log line keeps its own state while its room is hidden.
+        const hidden = (line) => getComputedStyle(line).opacity === "0" || (line.parentElement?.closest("[data-moment]") ? hidden(line.parentElement.closest("[data-moment]")) : false);
+        const shown = lines.filter((line) => !hidden(line)).map((line) => ({ line, box: line.getBoundingClientRect() }));
+        const over = shown.flatMap(({ line, box }, i) =>
+          shown
+            .slice(i + 1)
+            .filter((other) => !line.contains(other.line) && !other.line.contains(line) && other.box.top < box.bottom - 1 && box.top < other.box.bottom - 1)
+            .map((other) => `${line.dataset.moment} over ${other.line.dataset.moment}`),
+        );
+        return [...wrong, ...over];
+      }, due),
+    );
+}
+
+async function linesChecks(browser) {
+  // The HTML as served: one h1, an h2 for every other chapter, h3 inside, and every line in it.
+  const html = await (await fetch(`http://localhost:${args.port}/`)).text();
+  const headings = Array.from(html.matchAll(/<h([1-6])[ >]/g), ([, level]) => Number(level));
+  const counts = [1, 2, 3].map((level) => headings.filter((heading) => heading === level).length);
+  check(
+    "lines the served HTML has one h1, ten h2, five h3 and skips no level",
+    counts.join() === "1,10,5" && headings.length === 16 && headings.every((level, i) => i === 0 || level <= headings[i - 1] + 1),
+    headings.join(""),
+  );
+  const served = Object.keys(moments).filter((id) => !html.includes(`data-moment="${id}"`));
+  check("lines every line stands in the served HTML", served.length === 0, served.join(", "));
+
+  // Every line at its moment, and only then: in the middle of its span while its chapter's text is held, and just
+  // before the first line of a place that has one, on the way down and back up.
+  const middles = Object.entries(moments).flatMap(([, [from, to]]) => {
+    if (!Number.isFinite(from)) return [];
+    const chapter = Math.floor(from);
+    const length = chapterLength[chapterIds[chapter]];
+    return [(from + Math.min(to, chapter + (length - 1) / length)) / 2, from - 0.004];
+  });
+  const down = [...middles, 6.05, 8.3, 8.75].sort((a, b) => a - b);
+  const walk = async (positions) => {
+    const { context, page } = await open(browser);
+    const astray = [];
+    for (const position of positions) {
+      await scrollToStory(page, position);
+      const story = Number(await page.getAttribute("html", "data-story"));
+      const wrong = await linesAstray(page, linesDue(story));
+      if (wrong.length > 0) astray.push(`${story}: ${wrong.join(", ")}`);
+    }
+    await context.close();
+    return astray;
+  };
+  const third = Math.ceil(down.length / 3);
+  const [first, second, last, back] = await Promise.all([
+    walk(down.slice(0, third)),
+    walk(down.slice(third, 2 * third)),
+    walk(down.slice(2 * third)),
+    // Wound full, the clockwork stays full until the story is back above First light.
+    walk([8.75, 7.9, 6.4, 6.05, 4.3, 4.05, 1.5]),
+  ]);
+  const astray = [...first, ...second, ...last];
+  check(`lines each shows at its moment and only then, none over another (${down.length} positions)`, astray.length === 0, astray.join("; "));
+  check("lines they go and come again on scrolling back", back.length === 0, back.join("; "));
+
+  // The rooms take turns under a title that stays where it is, on a phone too; every column fits its screen.
+  const screens = [[1440, 900], [375, 812], [1024, 768], [1024, 560]];
+  await Promise.all(screens.map(async ([width, height]) => {
+    const { context, page } = await open(browser, { viewport: { width, height } });
+    const titleTop = () => page.locator("#rooms-title").evaluate((element) => element.getBoundingClientRect().top);
+    await scrollToStory(page, 4.05);
+    const tops = [await titleTop()];
+    await scrollToStory(page, 4.4);
+    tops.push(await titleTop());
+    check(`lines the rooms move no title at ${width} x ${height}`, Math.abs(tops[0] - tops[1]) < 0.5, tops.join(" and "));
+    // Measured in its chapter, which is one screen tall while pinned.
+    const tall = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("[data-text-column]")).flatMap((column) => {
+        const chapter = column.closest("[data-chapter]");
+        const top = column.getBoundingClientRect().top - chapter.getBoundingClientRect().top;
+        return top < 0 || top + column.offsetHeight > window.innerHeight ? [`${chapter.dataset.chapter} from ${Math.round(top)}, ${column.offsetHeight} tall`] : [];
+      }),
+    );
+    check(`lines every chapter's text fits one screen at ${width} x ${height}`, tall.length === 0, tall.join(", "));
+    await context.close();
+  }));
+
+  // The hero's tide reading follows the story and says when low water stands.
+  const { context, page } = await open(browser);
+  const tide = () => page.locator("[data-tide-reading]").textContent();
+  const start = await tide();
+  await scrollToStory(page, 0.9);
+  const low = await tide();
+  check("the tide reading falls with the story to low water", start === "Tide 3.6 m above chart datum, falling" && low === "Tide 0.7 m above chart datum, low water", `${start}; ${low}`);
+  await context.close();
+
+  const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+  const all = Object.fromEntries(Object.keys(moments).map((id) => [id, true]));
+  const stillAstray = [];
+  for (const position of [0, 4.3, 8.8]) {
+    await scrollToStory(still, position);
+    stillAstray.push(...(await linesAstray(still, all)));
+  }
+  check("lines with reduced motion all show, one under another", stillAstray.length === 0, stillAstray.join(", "));
+  await stillContext.close();
+}
+
+const suites = { lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

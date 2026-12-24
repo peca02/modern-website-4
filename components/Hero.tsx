@@ -1,6 +1,7 @@
+import { TideReading } from "@/components/TideReading";
 import { hero } from "@/lib/content";
 
-/** Chapter 1's heading: the wordmark and the story line, the page's one h1. */
+/** Chapter 1's heading: the wordmark and the story line, the page's one h1, over the tide's live reading. */
 export function Hero() {
   return (
     <>
@@ -8,7 +9,7 @@ export function Hero() {
         <span className="type-display">{hero.wordmark}</span>
         <span className="type-title max-w-measure">{hero.line}</span>
       </h1>
-      <p className="type-reading">{hero.reading}</p>
+      <TideReading />
     </>
   );
 }

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { chapterPlacement, type ChapterId, type Placement } from "@/lib/beats";
 
+/** Lines break without leaving a single word on the last one; centred lines break evenly. */
 const placementClass: Readonly<Record<Placement, string>> = {
-  side: "col-span-full self-end md:col-span-9 wide:col-span-5 wide:self-center",
-  centre: "col-span-full items-center self-center text-center md:col-span-8 md:col-start-3",
-  bottom: "col-span-full self-end md:col-span-9 wide:col-span-5",
-  closing: "col-span-full items-center self-end text-center md:col-span-8 md:col-start-3",
+  side: "col-span-full self-end text-pretty md:col-span-9 wide:col-span-5 wide:self-center",
+  centre: "col-span-full items-center self-center text-center text-balance md:col-span-8 md:col-start-3",
+  bottom: "col-span-full self-end text-pretty md:col-span-9 wide:col-span-5",
+  closing: "col-span-full items-center self-end text-center text-balance md:col-span-8 md:col-start-3",
 };
 
 /** Room under the text: at the bottom of a wide screen it stands clear of the light label below it (lib/textColumns.ts). */

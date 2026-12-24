@@ -212,13 +212,16 @@ export function nightMix(hours: number): number {
   return smoothstep(dusk.start, dusk.end, h);
 }
 
+/** The tide has stopped falling here: low water stands, and the hero's reading says so (components/TideReading.tsx). */
+export const lowWaterStands = at("low-water", 0.8);
+
 /**
  * Tide level: 0 at low water, 1 at high water. High water stands 0.6 of a chapter before the story starts, so the
  * first frame finds the tide already falling at speed, with the reef's crown awash.
  */
 const tideKeys: readonly Key[] = [
   [at("low-water", -0.6), 1],
-  [at("low-water", 0.8), 0.06],
+  [lowWaterStands, 0.06],
   [at("foundation", 0.55), 0.05],
   [at("foundation", 0.75), 0.85],
   [at("foundation", 0.93), 0.06],
@@ -429,7 +432,7 @@ export const thresholds = {
   landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
   /** Holdfast: the way back from the ship ends here, on the whole tower. */
   tower: holdfastAt(stormWhole),
-  /** Holdfast: the storm has passed; the keeper's log line shows from here on (components/CalmLine.tsx). */
+  /** Holdfast: the storm has passed; the keeper's log line shows from here on (moments.calm). */
   calm: storm.passes[1],
 } as const;
 
@@ -494,3 +497,87 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile), at the latest when the chapter's text starts to leave. */
   weight: [thresholds.crankEnabled, firstLightAt(firstLightWound + 0.05 * long)],
 };
+
+/** The five rooms, from the lowest up (lib/lighthouse/interior.ts storeyIds). */
+export const roomIds = ["store", "kitchen", "bedroom", "sitting", "watch"] as const;
+
+export type RoomId = (typeof roomIds)[number];
+
+/** A line, a room or a question that shows only while the scene shows what it speaks of. */
+export type MomentId =
+  | RoomId
+  | `${RoomId}-log`
+  | "first-course"
+  | "flood"
+  | "stair"
+  | "rooms"
+  | "closing"
+  | "lens"
+  | "climb-title"
+  | "climb-door"
+  | "climb-stair"
+  | "climb-window"
+  | "climb-kitchen"
+  | "climb-sitting"
+  | "climb-watch"
+  | "climb-lens"
+  | "dark"
+  | "winding"
+  | "rhythm"
+  | "offing"
+  | "question"
+  | "calm";
+
+const before = Number.NEGATIVE_INFINITY;
+const onward = Number.POSITIVE_INFINITY;
+
+/**
+ * When each line shows (docs/ART_DIRECTION.md, Layout and framing; components/Moment.tsx): from the first story position
+ * to the second. A pinned chapter's text leaves over its last screen height, so a line that is read in place starts
+ * before that. In a place where lines take turns (Rooms, The climb, First light, Landfall) the first shows already
+ * while the chapter comes in and the last leaves with it; elsewhere a line joins those above it and stays. A log line's
+ * hour is the story's at its start.
+ */
+export const moments: Readonly<Record<MomentId, readonly [from: number, to: number]>> = {
+  "first-course": [build.firstCourse.span[0], onward],
+  /** The flood covers the first course (tide). */
+  flood: [at("foundation", 0.65), onward],
+  stair: [anchorSpans.stair[0], onward],
+  rooms: [before, roomsAt(0.1)],
+  /** Each room from while its floor is laid until the next one's; its log line once the item its label names is set. */
+  store: [roomsAt(0.1), roomsAt(0.27)],
+  "store-log": [anchorSpans.casks[0], onward],
+  kitchen: [roomsAt(0.27), roomsAt(0.45)],
+  "kitchen-log": [anchorSpans.range[0], onward],
+  bedroom: [roomsAt(0.45), roomsAt(0.62)],
+  "bedroom-log": [anchorSpans.bunks[0], onward],
+  sitting: [roomsAt(0.62), roomsAt(0.79)],
+  "sitting-log": [anchorSpans.armchairs[0], onward],
+  watch: [roomsAt(0.79), roomsAt(1.06)],
+  "watch-log": [anchorSpans.desk[0], onward],
+  /** The tower's other half fades in (towerClosing). */
+  closing: [roomsAt(1.06), onward],
+  lens: [build.lantern.lens.span[0], onward],
+  /** The title until the rail camera takes over at the door (climbStills.door), then a line for each place it passes (scene/direction.ts). */
+  "climb-title": [before, at("climb", 0.14)],
+  "climb-door": [at("climb", 0.14), at("climb", 0.24)],
+  "climb-stair": [at("climb", 0.25), at("climb", 0.33)],
+  "climb-window": [at("climb", 0.335), at("climb", 0.465)],
+  "climb-kitchen": [at("climb", 0.475), at("climb", 0.645)],
+  "climb-sitting": [at("climb", 0.66), at("climb", 0.745)],
+  "climb-watch": [at("climb", 0.755), at("climb", 0.825)],
+  "climb-lens": [at("climb", 0.835), onward],
+  /** The whole tower stands in the frame, coming down from the lantern. */
+  dark: [at("night", 0.2), onward],
+  /** These two follow the winding, not the story alone (components/Moment.tsx shownWhile). */
+  winding: [before, onward],
+  rhythm: [before, onward],
+  offing: [before, at("landfall", 0.4)],
+  /** Just before the visitor stands at the rail, where it can be answered (thresholds.aboard). */
+  question: [at("landfall", 0.415), onward],
+  calm: [thresholds.calm, onward],
+};
+
+export function isMomentId(value: string): value is MomentId {
+  return value in moments;
+}

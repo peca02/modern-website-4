@@ -1,19 +1,22 @@
 import { AnchorLabels } from "@/components/AnchorLabels";
-import { Blocks } from "@/components/Blocks";
-import { CalmLine } from "@/components/CalmLine";
 import { Chapter } from "@/components/Chapter";
+import { ChapterTitle } from "@/components/ChapterTitle";
 import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Hero } from "@/components/Hero";
 import { LandfallControl } from "@/components/LandfallControl";
 import { LightLabel } from "@/components/LightLabel";
+import { Line } from "@/components/Line";
+import { Moment } from "@/components/Moment";
 import { Readings } from "@/components/Readings";
+import { Room } from "@/components/Room";
 import { SceneLayer } from "@/components/SceneLayer";
 import { ScrollStage } from "@/components/ScrollStage";
 import { StoneControl } from "@/components/StoneControl";
 import { StoreSync } from "@/components/StoreSync";
-import { chapterIds } from "@/lib/beats";
-import { chapters } from "@/lib/content";
+import { Turns } from "@/components/Turns";
+import { roomIds } from "@/lib/beats";
+import { chapterTitles } from "@/lib/content";
 
 export default function Home() {
   return (
@@ -27,32 +30,77 @@ export default function Home() {
           <Chapter id="low-water">
             <Hero />
           </Chapter>
-          {chapterIds.slice(1).map((id) => (
-            <Chapter key={id} id={id}>
-              {id === "first-light" ? (
-                <FirstLightTitle id={`${id}-title`}>{chapters[id].title}</FirstLightTitle>
-              ) : (
-                <h2 id={`${id}-title`} className="type-display">
-                  {chapters[id].title}
-                </h2>
-              )}
-              {id === "holdfast" ? (
-                <CalmLine>
-                  <Blocks blocks={chapters[id].blocks} />
-                </CalmLine>
-              ) : (
-                <Blocks blocks={chapters[id].blocks} />
-              )}
-              {id === "courses" && (
-                <>
-                  <Readings />
-                  <StoneControl />
-                </>
-              )}
-              {id === "first-light" && <CrankControl />}
-              {id === "landfall" && <LandfallControl />}
-            </Chapter>
-          ))}
+          <Chapter id="foundation">
+            <ChapterTitle id="foundation" />
+            <Line id="bed" />
+            <Line id="first-course" />
+            <Line id="flood" />
+          </Chapter>
+          <Chapter id="courses">
+            <ChapterTitle id="courses" />
+            <Line id="joints" />
+            <Readings />
+            <StoneControl />
+          </Chapter>
+          <Chapter id="shaft">
+            <ChapterTitle id="shaft" />
+            <Line id="wall" />
+            <Line id="stair" />
+          </Chapter>
+          <Chapter id="rooms">
+            <ChapterTitle id="rooms" />
+            <Turns>
+              <Line id="rooms" />
+              {roomIds.map((id) => (
+                <Room key={id} id={id} />
+              ))}
+              <Line id="closing" />
+            </Turns>
+          </Chapter>
+          <Chapter id="lantern">
+            <ChapterTitle id="lantern" />
+            <Line id="gallery" />
+            <Line id="lens" />
+          </Chapter>
+          <Chapter id="climb">
+            <Turns centred>
+              <Moment id="climb-title">
+                <ChapterTitle id="climb" />
+              </Moment>
+              <Line id="climb-door" />
+              <Line id="climb-stair" />
+              <Line id="climb-window" />
+              <Line id="climb-kitchen" />
+              <Line id="climb-sitting" />
+              <Line id="climb-watch" />
+              <Line id="climb-lens" />
+            </Turns>
+          </Chapter>
+          <Chapter id="night">
+            <ChapterTitle id="night" />
+            <Line id="dark" />
+          </Chapter>
+          <Chapter id="first-light">
+            <FirstLightTitle id="first-light-title">{chapterTitles["first-light"]}</FirstLightTitle>
+            <Turns>
+              <Line id="winding" />
+              <Line id="rhythm" />
+            </Turns>
+            <CrankControl />
+          </Chapter>
+          <Chapter id="landfall">
+            <ChapterTitle id="landfall" />
+            <Turns>
+              <Line id="offing" />
+              <Moment id="question">
+                <LandfallControl />
+              </Moment>
+            </Turns>
+          </Chapter>
+          <Chapter id="holdfast">
+            <ChapterTitle id="holdfast" />
+            <Line id="calm" />
+          </Chapter>
         </main>
         {/* Where phase 8's footer will stand: the last chapter leaves over a screen height, like every other. */}
         <div aria-hidden="true" className="h-svh" />

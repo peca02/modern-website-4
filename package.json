@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . && node scripts/check-palette.mjs",
+    "lint": "eslint . && node scripts/check-palette.mjs && node scripts/check-copy.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
