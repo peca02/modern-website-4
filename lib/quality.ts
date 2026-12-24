@@ -11,7 +11,7 @@ export type Tier = {
   refraction: "scene" | "environment";
   /** Shadow map size in texels; 0 means contact shading instead. */
   shadowMapSize: number;
-  /** Share of the particle count: the dust, the ship's spray, the storm's rain. */
+  /** Share of the particle count: the dust, the ship's spray, the storm's rain and spindrift. */
   particles: number;
   /** Share of the storm's spray, which every tier keeps. */
   spray: number;
