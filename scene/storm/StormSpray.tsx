@@ -10,12 +10,11 @@ import { towerProfileGlsl } from "@/lib/lighthouse/tower";
 import { tiers } from "@/lib/quality";
 import { generator } from "@/lib/random";
 import { store } from "@/lib/store";
-import { chainExpandGlsl, chainOverGlsl } from "@/scene/chain";
 import { beamsGlsl, beamsUniforms } from "@/scene/lantern/beams";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { breakUniforms } from "@/scene/storm/breaks";
-import { createSprayField, sprayTiles } from "@/scene/storm/sprayField";
+import { sprayField, sprayFragment, sprayTiles } from "@/scene/storm/sprayField";
 import { sprayLightGlsl } from "@/scene/storm/sprayLight";
 
 /**
@@ -91,7 +90,7 @@ function createSpray(): InstancedBufferGeometry {
 class StormSprayMaterial extends ShaderMaterial {
   constructor() {
     super({
-      uniforms: { ...atmosphere, ...beamsUniforms, ...sprayUniforms, uSprayField: { value: createSprayField() } },
+      uniforms: { ...atmosphere, ...beamsUniforms, ...sprayUniforms, uSprayField: { value: sprayField() } },
       vertexShader: /* glsl */ `
         #include <common>
         attribute vec4 aSeed;
@@ -253,35 +252,7 @@ class StormSprayMaterial extends ShaderMaterial {
           vLight = applyFog(sprayLight(p, shade), p);
         }
       `,
-      fragmentShader: /* glsl */ `
-        #include <common>
-        ${chainExpandGlsl}
-        ${chainOverGlsl}
-        uniform sampler2D uSprayField;
-        uniform vec3 uHorizon;
-        varying vec2 vField;
-        varying vec2 vCorner;
-        varying vec4 vLook;
-        varying float vEdge;
-        varying vec3 vLight;
-        void main() {
-          // Water at this point while the field outlasts the clump's age. A clump keeps one colour to its edge, or each
-          // would show its own outline in the white of the others.
-          float lasts = texture2D(uSprayField, vField).r;
-          float water = smoothstep(vLook.x - vEdge, vLook.x + vEdge, lasts);
-          float drop = smoothstep(0.0, 0.6, 1.0 - dot(vCorner, vCorner)) * vLook.w;
-          float cover = vLook.y * mix(0.9 * drop, 0.9 * water, vLook.z);
-          if (cover < 0.01) discard;
-          vec3 colour = vLight * mix(1.0, 0.7 + 0.6 * lasts, vLook.z);
-          #ifdef TONE_MAPPING
-            gl_FragColor = chainOver(colour, cover, uHorizon);
-          #else
-            gl_FragColor = vec4(colour, cover);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          #endif
-        }
-      `,
+      fragmentShader: sprayFragment,
       transparent: true,
       depthWrite: false,
     });

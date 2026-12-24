@@ -2,6 +2,7 @@ import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilte
 import { gradientNoise } from "@/lib/lighthouse/noise";
 import { generator } from "@/lib/random";
 import { smoothstep } from "@/lib/track";
+import { chainExpandGlsl, chainOverGlsl } from "@/scene/chain";
 
 /** The field's tiles across and down, and a tile's side in texels: a clump of spray is a few dozen pixels on screen. */
 export const sprayTiles = [4, 2] as const;
@@ -14,9 +15,9 @@ const dropRadius = [0.025, 0.075] as const;
  * Thrown water, drawn by a threshold (scene/storm/StormSpray.tsx): how long the water lasts at each point of a clump, 0
  * outside it to 1. A low threshold shows one torn body with frayed ends, a rising one tears holes in it and then leaves
  * threads and drops, so spray comes apart as water does and never fades as smoke does. Its threads run along x, the
- * way the clump flies. One tile a clump, made once at mount; the mipmaps smooth it far off.
+ * way the clump flies. One tile a clump; the mipmaps smooth it far off.
  */
-export function createSprayField(): DataTexture {
+function createSprayField(): DataTexture {
   const [across, down] = sprayTiles;
   const width = across * side;
   const data = new Uint8Array(width * down * side);
@@ -57,3 +58,46 @@ export function createSprayField(): DataTexture {
   texture.needsUpdate = true;
   return texture;
 }
+
+let made: DataTexture | null = null;
+
+/** The field, made once at mount and shared by everything cut from it. */
+export function sprayField(): DataTexture {
+  made ??= createSprayField();
+  return made;
+}
+
+/**
+ * The fragment shader of what is cut from the field (StormSpray.tsx, Spindrift.tsx). The vertex shader gives vField, the
+ * place in the field; vLook, the threshold, the cover, how far the field shows rather than a plain drop, and the drop's
+ * own cover; vEdge, the threshold's softness, never above it; and vLight, the light in radiance with the fog.
+ */
+export const sprayFragment = /* glsl */ `
+  #include <common>
+  ${chainExpandGlsl}
+  ${chainOverGlsl}
+  uniform sampler2D uSprayField;
+  uniform vec3 uHorizon;
+  varying vec2 vField;
+  varying vec2 vCorner;
+  varying vec4 vLook;
+  varying float vEdge;
+  varying vec3 vLight;
+  void main() {
+    // Water at this point while the field outlasts the clump's age. A clump keeps one colour to its edge, or each
+    // would show its own outline in the white of the others.
+    float lasts = texture2D(uSprayField, vField).r;
+    float water = smoothstep(vLook.x - vEdge, vLook.x + vEdge, lasts);
+    float drop = smoothstep(0.0, 0.6, 1.0 - dot(vCorner, vCorner)) * vLook.w;
+    float cover = vLook.y * mix(0.9 * drop, 0.9 * water, vLook.z);
+    if (cover < 0.01) discard;
+    vec3 colour = vLight * mix(1.0, 0.7 + 0.6 * lasts, vLook.z);
+    #ifdef TONE_MAPPING
+      gl_FragColor = chainOver(colour, cover, uHorizon);
+    #else
+      gl_FragColor = vec4(colour, cover);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    #endif
+  }
+`;
