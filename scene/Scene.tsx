@@ -32,6 +32,7 @@ import { Silhouettes } from "@/scene/ship/Silhouettes";
 import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { toneMapping } from "@/scene/sky/toneMapping";
+import { Rain } from "@/scene/storm/Rain";
 import { StormSpray } from "@/scene/storm/StormSpray";
 import { WallWater } from "@/scene/storm/WallWater";
 import { Works } from "@/scene/Works";
@@ -131,6 +132,7 @@ export function Scene() {
       <Spray />
       <WallWater />
       <StormSpray />
+      <Rain />
       <Silhouettes />
       <SeaLights />
       <Post chain={chain} />
