@@ -21,23 +21,40 @@ export const breakUniforms = {
 const breaks = createBreaks();
 const storm = createStorm();
 
+/**
+ * The storm each break in the list struck in, by its id: how far its sea had risen and how high still water stood. What a
+ * wave has thrown falls on its own time, so as the storm passes with the scroll the water in the air keeps its height.
+ */
+const struckIn = new Map<number, { sea: number; still: number }>();
+
 /** The golden ratio's fraction, whose multiples spread evenly: neighbouring breaks get numbers far apart. */
 const golden = 0.618034;
 
-/** Written once a frame by the Director. A break grows and falls with the storm's sea; without it nothing is searched. */
+/**
+ * Written once a frame by the Director. A break is as strong as the storm's sea was when it struck; one that strikes as the
+ * sea falls is the smaller, and in the calm the last one's water still comes down before nothing is searched any more.
+ * While the sea rises a break rises with it, also on scrolling back. Nothing is remembered before the storm, with a
+ * frozen clock or with reduced motion (store.storm.set): a break then follows the sea of the moment, so a still does
+ * not depend on the way to it.
+ */
 export function updateBreaks(): void {
-  const { position } = store.story;
-  const { sea } = stormAt(position, storm);
-  if (sea <= 0) {
+  const { sea } = stormAt(store.story.position, storm);
+  const { set } = store.storm;
+  if (!set) struckIn.clear();
+  if (sea <= 0 && struckIn.size === 0) {
     breakUniforms.uBreaks.value.forEach((entry) => entry.setZ(0));
     return;
   }
-  const still = tideHeight(store.tide);
+  const now = { sea, still: tideHeight(store.tide) };
   breaksAt(waveTime(), breaks).forEach((entry, k) => {
+    let struck = struckIn.get(entry.id) ?? now;
+    if (sea >= struck.sea) struck = now;
+    if (set && entry.height > 0 && struck.sea > 0) struckIn.set(entry.id, struck);
     const number = entry.id * golden;
-    breakUniforms.uBreaks.value[k]?.set(entry.age, entry.speed * Math.sqrt(sea), entry.strength * sea, number - Math.floor(number));
-    breakUniforms.uBreakTops.value[k] = still + entry.height * sea;
+    breakUniforms.uBreaks.value[k]?.set(entry.age, entry.speed * Math.sqrt(struck.sea), entry.strength * struck.sea, number - Math.floor(number));
+    breakUniforms.uBreakTops.value[k] = struck.still + entry.height * struck.sea;
   });
+  for (const id of struckIn.keys()) if (!breaks.some((entry) => entry.height > 0 && entry.id === id)) struckIn.delete(id);
 }
 
 /**
