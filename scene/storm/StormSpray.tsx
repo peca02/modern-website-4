@@ -126,8 +126,9 @@ class StormSprayMaterial extends ShaderMaterial {
         }
 
         // Where a clump thrown from a place at a speed is after t seconds: gravity, the air's drag and the wind it carries,
-        // and pushed out round the tower.
-        vec3 flown(vec3 from, vec3 speed, float drag, float gust, float t) {
+        // and pushed out round the tower. w is how clear of the wall it flies: what the wind drives straight at the tower
+        // would whip round it, so it goes over into the water on the wall (scene/storm/WallWater.tsx) instead.
+        vec4 flown(vec3 from, vec3 speed, float drag, float gust, float t) {
           float e = (1.0 - exp(-drag * t)) / drag;
           vec3 settled = vec3(wind.x * gust, -9.81 / drag, wind.y * gust);
           vec3 p = from + settled * t + (speed - settled) * e;
@@ -135,7 +136,7 @@ class StormSprayMaterial extends ShaderMaterial {
           float o = outline(p.y);
           float pushed = sqrt(sqrt(r * r * r * r + o * o * o * o));
           p.xz *= pushed / r;
-          return p;
+          return vec4(p, smoothstep(0.22, 0.5, r / max(o, 0.1)));
         }
 
         void main() {
@@ -208,8 +209,10 @@ class StormSprayMaterial extends ShaderMaterial {
           if (t <= 0.0 || t >= life) return;
           float age = t / life;
           float gust = ${float(sprayLook.wind)} * (0.75 + 0.5 * aMore.x);
-          vec3 p = flown(from, speed, drag, gust, t);
-          vec3 before = flown(from, speed, drag, gust, max(t - 0.03, 0.0));
+          vec4 now = flown(from, speed, drag, gust, t);
+          if (now.w <= 0.0) return;
+          vec3 p = now.xyz;
+          vec3 before = flown(from, speed, drag, gust, max(t - 0.03, 0.0)).xyz;
           vec3 moving = (p - before) / max(min(t, 0.03), 1e-3);
 
           // A body swells as it tears, a thread thins, and both are drawn out along their flight by as much as they move in
@@ -238,9 +241,9 @@ class StormSprayMaterial extends ShaderMaterial {
 
           // How torn it is, how much of it shows, and whether it is large enough on screen for the field to show in it.
           float torn = mix(0.1, 1.05, age * age * (3.0 - 2.0 * age));
-          float cover = min(wide / drawn, 1.0) * (1.0 - smoothstep(${float(sprayLook.far[1])}, ${float(sprayLook.far[0])}, distance));
+          float cover = now.w * (fine ? 1.0 : 1.0 - 0.3 * smoothstep(0.3, 0.8, age)) * min(wide / drawn, 1.0) * (1.0 - smoothstep(${float(sprayLook.far[1])}, ${float(sprayLook.far[0])}, distance));
           float detail = drop ? 0.0 : smoothstep(1.8, 4.0, drawn * metre);
-          vEdge = fine ? 0.09 : mix(0.24, 0.09, smoothstep(0.15, 0.5, age));
+          vEdge = fine ? 0.09 : mix(0.24, 0.13, smoothstep(0.15, 0.6, age));
           // The threshold stays an edge above nothing, or the quad's empty corners would show.
           vLook = vec4(max(torn, vEdge + 0.02), cover, detail, 1.0 - smoothstep(0.6, 1.0, age));
 
@@ -269,7 +272,7 @@ class StormSprayMaterial extends ShaderMaterial {
           float drop = smoothstep(0.0, 0.6, 1.0 - dot(vCorner, vCorner)) * vLook.w;
           float cover = vLook.y * mix(0.9 * drop, 0.9 * water, vLook.z);
           if (cover < 0.01) discard;
-          vec3 colour = vLight * mix(1.0, 0.82 + 0.4 * lasts, vLook.z);
+          vec3 colour = vLight * mix(1.0, 0.7 + 0.6 * lasts, vLook.z);
           #ifdef TONE_MAPPING
             gl_FragColor = chainOver(colour, cover, uHorizon);
           #else
