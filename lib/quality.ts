@@ -11,8 +11,10 @@ export type Tier = {
   refraction: "scene" | "environment";
   /** Shadow map size in texels; 0 means contact shading instead. */
   shadowMapSize: number;
-  /** Share of the particle count; the storm's spray runs on every tier. */
+  /** Share of the particle count: the dust, the ship's spray, the storm's rain. */
   particles: number;
+  /** Share of the storm's spray, which every tier keeps. */
+  spray: number;
   post: { bloom: boolean; grain: boolean; vignette: boolean };
 };
 
@@ -26,6 +28,7 @@ export const tiers: Readonly<Record<TierName, Tier>> = {
     refraction: "scene",
     shadowMapSize: 2048,
     particles: 1,
+    spray: 1,
     post: { bloom: true, grain: true, vignette: true },
   },
   medium: {
@@ -35,6 +38,7 @@ export const tiers: Readonly<Record<TierName, Tier>> = {
     refraction: "environment",
     shadowMapSize: 1024,
     particles: 0.75,
+    spray: 0.75,
     post: { bloom: true, grain: false, vignette: false },
   },
   low: {
@@ -44,6 +48,7 @@ export const tiers: Readonly<Record<TierName, Tier>> = {
     refraction: "environment",
     shadowMapSize: 0,
     particles: 0.4,
+    spray: 0.5,
     post: { bloom: false, grain: false, vignette: false },
   },
   minimal: {
@@ -53,6 +58,7 @@ export const tiers: Readonly<Record<TierName, Tier>> = {
     refraction: "environment",
     shadowMapSize: 0,
     particles: 0,
+    spray: 0.25,
     post: { bloom: false, grain: false, vignette: false },
   },
 };

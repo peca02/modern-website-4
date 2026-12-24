@@ -21,6 +21,27 @@ export const chainExpandGlsl = /* glsl */ `
   }
 `;
 
+/**
+ * chainOver(radiance, cover, horizon): the colour and the cover by which the canvas shows a transparent light over the
+ * horizon as the chain would. The chain's buffer blends compressed radiance; the canvas holds what the tone mapping
+ * displayed, where the same share of a warm light reads grey. For a fragment shader that tone-maps (TONE_MAPPING), after
+ * `#include <common>` and chainExpandGlsl.
+ */
+export const chainOverGlsl = /* glsl */ `
+  #ifdef TONE_MAPPING
+    float chainBrightest(vec3 colour) {
+      return max(colour.r, max(colour.g, colour.b));
+    }
+    vec4 chainOver(vec3 radiance, float cover, vec3 horizon) {
+      vec3 blended = mix(horizon / (1.0 + chainBrightest(horizon)), radiance / (1.0 + chainBrightest(radiance)), cover);
+      vec3 shown = linearToOutputTexel(vec4(toneMapping(chainExpand(blended)), 1.0)).rgb;
+      vec3 behind = linearToOutputTexel(vec4(toneMapping(horizon), 1.0)).rgb;
+      float over = max(max(cover, chainBrightest((shown - behind) / (1.0 - behind))), 1e-4);
+      return vec4(behind + (shown - behind) / over, over);
+    }
+  #endif
+`;
+
 const compressed = /* glsl */ `
 #if defined( TONE_MAPPING )
 	gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );

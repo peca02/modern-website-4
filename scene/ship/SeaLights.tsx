@@ -5,7 +5,7 @@ import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector3, type Mesh } from "three";
 import { seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
-import { chainExpandGlsl } from "@/scene/chain";
+import { chainExpandGlsl, chainOverGlsl } from "@/scene/chain";
 import { lampColour } from "@/scene/lantern/lampLight";
 import { glassRenderOrder } from "@/scene/lantern/topMaterials";
 import { drawnAt, seaLightLook, seaLightRadiance, seaLightUniforms, updateSeaLights } from "@/scene/ship/seaLightLook";
@@ -60,13 +60,11 @@ class SeaLightMaterial extends ShaderMaterial {
       fragmentShader: /* glsl */ `
         #include <common>
         ${chainExpandGlsl}
+        ${chainOverGlsl}
         uniform vec3 uSize;
         uniform vec3 uHorizon;
         varying vec2 vCorner;
         varying float vLevel;
-        float brightest(vec3 colour) {
-          return max(colour.r, max(colour.g, colour.b));
-        }
         void main() {
           float r = length(vCorner);
           if (r >= 1.0) discard;
@@ -79,11 +77,7 @@ class SeaLightMaterial extends ShaderMaterial {
           vec3 radiance = mix(vec3(${lampColour.map(float).join(", ")}), vec3(${seaLightRadiance.map(float).join(", ")}), core / alpha);
           float cover = vLevel * alpha;
           #ifdef TONE_MAPPING
-            vec3 blended = mix(uHorizon / (1.0 + brightest(uHorizon)), radiance / (1.0 + brightest(radiance)), cover);
-            vec3 shown = linearToOutputTexel(vec4(toneMapping(chainExpand(blended)), 1.0)).rgb;
-            vec3 horizon = linearToOutputTexel(vec4(toneMapping(uHorizon), 1.0)).rgb;
-            float over = max(max(cover, brightest((shown - horizon) / (1.0 - horizon))), 1e-4);
-            gl_FragColor = vec4(horizon + (shown - horizon) / over, over);
+            gl_FragColor = chainOver(radiance, cover, uHorizon);
           #else
             gl_FragColor = vec4(radiance, cover);
             #include <tonemapping_fragment>
