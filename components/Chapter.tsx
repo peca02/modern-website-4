@@ -9,6 +9,25 @@ const placementClass: Readonly<Record<Placement, string>> = {
   closing: "col-span-full items-center self-end text-center text-balance md:col-span-8 md:col-start-3",
 };
 
+/**
+ * The text's colour over the live scene, by what stands behind it (docs/ART_DIRECTION.md, Page tone and palette):
+ * chart-ink over fog and sky, lamp over the sea and by night. Without the scene it follows the page (night:).
+ */
+const overSea = "scene-live:text-lamp";
+const textColour: Readonly<Record<ChapterId, string>> = {
+  "low-water": "",
+  foundation: `${overSea} wide:scene-live:text-chart-ink`,
+  courses: overSea,
+  shaft: overSea,
+  rooms: overSea,
+  lantern: overSea,
+  climb: overSea,
+  night: overSea,
+  "first-light": overSea,
+  landfall: overSea,
+  holdfast: overSea,
+};
+
 /** Room under the text: at the bottom of a wide screen it stands clear of the light label below it (lib/textColumns.ts). */
 const roomBelow: Readonly<Record<Placement, string>> = {
   side: "py-20",
@@ -26,7 +45,7 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
   return (
     <section id={id} data-chapter={id} aria-labelledby={`${id}-title`} className="relative">
       <div className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:h-svh`}>
-        <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]}`}>
+        <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]} ${textColour[id]}`}>
           {children}
         </div>
       </div>

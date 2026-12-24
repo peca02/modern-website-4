@@ -12,6 +12,7 @@ import { Readings } from "@/components/Readings";
 import { Room } from "@/components/Room";
 import { SceneLayer } from "@/components/SceneLayer";
 import { ScrollStage } from "@/components/ScrollStage";
+import { Scrim } from "@/components/Scrim";
 import { StoneControl } from "@/components/StoneControl";
 import { StoreSync } from "@/components/StoreSync";
 import { Turns } from "@/components/Turns";
@@ -23,6 +24,7 @@ export default function Home() {
     <>
       <StoreSync />
       <SceneLayer />
+      <Scrim />
       <AnchorLabels />
       <LightLabel />
       <ScrollStage>

@@ -91,7 +91,7 @@ export function LightLabel() {
       ref={root}
       aria-hidden="true"
       data-light-label=""
-      className="pointer-events-none invisible fixed bottom-margin left-margin flex items-center gap-2 opacity-0"
+      className="pointer-events-none invisible fixed bottom-margin left-margin flex items-center gap-2 opacity-0 scene-live:text-lamp"
     >
       <FlareMark className="h-5 w-auto fill-light" />
       <span ref={reading} className="type-reading">

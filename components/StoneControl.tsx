@@ -129,7 +129,7 @@ export function StoneControl() {
       <div
         ref={box}
         data-stone-control=""
-        className="relative h-28 w-10 shrink-0 touch-none border border-current has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-light has-enabled:cursor-ns-resize has-enabled:hover:inset-ring-1 has-enabled:active:translate-y-px"
+        className="relative h-28 w-10 shrink-0 touch-none border border-current has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-current has-enabled:cursor-ns-resize has-enabled:hover:inset-ring-1 has-enabled:active:translate-y-px"
       >
         <div ref={fill} className="absolute inset-0 origin-top bg-light" style={{ transform: "scaleY(0)" }} />
         <div className="absolute inset-x-0 top-0 bottom-0.5">

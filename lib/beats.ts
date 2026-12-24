@@ -581,3 +581,64 @@ export const moments: Readonly<Record<MomentId, readonly [from: number, to: numb
 export function isMomentId(value: string): value is MomentId {
   return value in moments;
 }
+
+/** The scrims behind the text (components/Scrim.tsx): fog, the page colour, under chart-ink; deeper water, night-water, under lamp. */
+export const scrimTones = ["fog", "water"] as const;
+
+export type ScrimTone = (typeof scrimTones)[number];
+
+/**
+ * Each scrim's strength over the story where it is whole, by the screen's shape: just enough that the text over it reads
+ * (docs/ART_DIRECTION.md, Page tone and palette). They change where one chapter's text gives way to the next one's.
+ */
+export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimTone, readonly Key[]>>>> = {
+  wide: {
+    fog: [
+      [at("low-water", 0.3), 0],
+      [at("low-water", 0.6), 0.45],
+      [at("foundation", 0.75), 0.45],
+      [at("courses", 0), 0],
+    ],
+    water: [
+      [at("foundation", 0.7), 0],
+      // The surf and the reef pass behind the readings and the control.
+      [at("courses", 0), 0.7],
+      [at("courses", 0.9), 0.7],
+      [at("shaft", 0.2), 0.62],
+      [at("shaft", 0.9), 0.62],
+      [at("rooms", 0.1), 0.55],
+      [at("lantern", 0.05), 0.6],
+      // The camera levels out and the bright evening sky comes behind the text.
+      [at("lantern", 0.3), 0.85],
+      [at("lantern", 0.85), 0.85],
+      [at("climb", 0.1), 0],
+    ],
+  },
+  portrait: {
+    fog: [
+      [at("low-water", 0.3), 0.5],
+      [at("low-water", 0.7), 0],
+    ],
+    water: [
+      [at("low-water", 0.6), 0],
+      [at("foundation", 0), 0.55],
+      [at("foundation", 0.7), 0.5],
+      // The tower's sunlit side stands behind the text.
+      [at("courses", 0), 0.9],
+      [at("courses", 0.75), 0.9],
+      [at("shaft", 0), 0.75],
+      [at("shaft", 0.9), 0.75],
+      [at("rooms", 0.1), 0.55],
+      [at("lantern", 0.15), 0.6],
+      [at("lantern", 0.9), 0.55],
+      [at("climb", 0.1), 0.15],
+      [at("night", 0.95), 0.2],
+      // The zoom brings the tower's foot and the moonlit foam behind the text.
+      [at("first-light", 0.1), 0.6],
+      [at("first-light", 0.9), 0.6],
+      [at("landfall", 0.05), 0.2],
+      [at("landfall", 0.95), 0.2],
+      [at("holdfast", 0.1), 0],
+    ],
+  },
+};

@@ -16,19 +16,19 @@ const doorHeight = (courses[door.course + door.courses - 1]?.top ?? 0) - (course
 export function AnchorLabels() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-      <AnchorLabel id="bed" text={anchorLabels.bed(bedDepth)} />
-      <AnchorLabel id="first-course" text={anchorLabels.firstCourse(firstCourseStones.length)} />
-      <AnchorLabel id="door" text={anchorLabels.door(doorHeight)} />
-      <AnchorLabel id="stair" text={anchorLabels.stair(treads.length)} />
-      <AnchorLabel id="weight-tube" text={anchorLabels.weightTube(tubeLength)} />
-      <AnchorLabel id="windows" text={anchorLabels.windows(windows.length)} />
+      <AnchorLabel id="bed" ground="pale-portrait" text={anchorLabels.bed(bedDepth)} />
+      <AnchorLabel id="first-course" ground="pale" text={anchorLabels.firstCourse(firstCourseStones.length)} />
+      <AnchorLabel id="door" ground="pale" text={anchorLabels.door(doorHeight)} />
+      <AnchorLabel id="stair" ground="pale" text={anchorLabels.stair(treads.length)} />
+      <AnchorLabel id="weight-tube" ground="pale" text={anchorLabels.weightTube(tubeLength)} />
+      <AnchorLabel id="windows" ground="pale" text={anchorLabels.windows(windows.length)} />
       <AnchorLabel id="casks" text={anchorLabels.casks(countIn("store", "cask"))} />
       <AnchorLabel id="range" text={anchorLabels.range(rangeSize.width)} />
       <AnchorLabel id="bunks" text={anchorLabels.bunks(bunk.length)} />
       <AnchorLabel id="armchairs" text={anchorLabels.armchairs(countIn("sitting", "armchair"))} />
       <AnchorLabel id="desk" text={anchorLabels.desk(deskSize.width)} />
-      <AnchorLabel id="bullseye" text={anchorLabels.bullseye(lens.panels)} />
-      <AnchorLabel id="prism-ring" text={anchorLabels.prismRing(panelRings)} />
+      <AnchorLabel id="bullseye" ground="pale" text={anchorLabels.bullseye(lens.panels)} />
+      <AnchorLabel id="prism-ring" ground="pale" text={anchorLabels.prismRing(panelRings)} />
       <AnchorLabel id="clockwork" text={anchorLabels.clockwork(lens.turn)} />
       <AnchorLabel id="weight" text={anchorLabels.weight(weightMass)} />
     </div>
