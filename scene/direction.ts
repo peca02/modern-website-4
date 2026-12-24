@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, layout, nightMix, nightStill, roomsAt, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
+import { at, build, chapterIds, chapterLength, climax, climbStills, holdfastAt, layout, nightMix, nightStill, roomsAt, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -1134,14 +1134,14 @@ const stormTracks = {
   sky: [
     [storm.closes[0], 0],
     [storm.closes[1], 1],
-    [at("holdfast", 0.5), 1],
-    [at("holdfast", 0.67), 0],
+    [holdfastAt(0.5), 1],
+    [holdfastAt(0.67), 0],
   ],
   rain: [
-    [at("holdfast", 0.08), 0],
+    [holdfastAt(0.08), 0],
     [storm.closes[1], 1],
     [storm.passes[0], 1],
-    [at("holdfast", 0.57), 0],
+    [holdfastAt(0.57), 0],
   ],
   sea: [
     [storm.rises[0], 0],
@@ -1152,7 +1152,7 @@ const stormTracks = {
   /** The foam's passing alone; its coming is foamNear. */
   foam: [
     [storm.passes[0], 1],
-    [at("holdfast", 0.62), 0],
+    [holdfastAt(0.62), 0],
   ],
 } as const satisfies Record<string, readonly Key[]>;
 /** The eye's distance from the tower, in metres, over which the storm's foam comes. */
@@ -1412,8 +1412,8 @@ export function wetLine(position: number, since = -Infinity): number {
  */
 const rainWetTo = 56;
 const rainWet: readonly Key[] = [
-  [at("holdfast", 0.08), 0],
-  [at("holdfast", 0.2), rainWetTo],
+  [holdfastAt(0.08), 0],
+  [holdfastAt(0.2), rainWetTo],
 ];
 
 export function rainLine(position: number): number {

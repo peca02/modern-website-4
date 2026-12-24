@@ -708,8 +708,12 @@ async function readingsChecks(browser) {
 const landfallLength = 1.8 + 1.895 + 0.455;
 const aboard = 9 + 1.8 / landfallLength;
 const landfallTurn = [9 + (1.8 + 1.44) / landfallLength, 9 + (1.8 + 1.8625) / landfallLength];
-// Mirrors lib/beats.ts thresholds.tower: the way back from the ship ends here.
-const tower = 10 + (1.8 - 0.455) / (3.25 + 0.9);
+// Mirrors lib/beats.ts holdfastAt: a fraction of the last chapter's base length, and from where the storm starts to pass
+// everything 0.55 screen heights later.
+const holdfastLength = 3.25 + 0.9 + 0.55;
+const holdfastAt = (fraction) => 10 + (fraction * (3.25 + 0.9) + (fraction < 0.48 ? 0 : 0.55)) / holdfastLength;
+// thresholds.tower: the way back from the ship ends here.
+const tower = holdfastAt((1.8 - 0.455) / (3.25 + 0.9));
 const landfallLines = {
   occulting: "That light burns, then goes dark. Count again.",
   group: "That light flashes twice. Count again.",
@@ -878,9 +882,8 @@ async function landfallChecks(browser) {
   await stillContext.close();
 }
 
-// Mirrors lib/beats.ts thresholds.calm and the last chapter's length in screen heights.
-const calm = 10.69;
-const holdfastLength = 3.25 + 0.9;
+// Mirrors lib/beats.ts thresholds.calm.
+const calm = holdfastAt(0.69);
 
 /** Holdfast's log line once its fade has come to rest (or 10 s have passed), and where the title stands. */
 async function holdfastState(page, opacity) {
@@ -910,7 +913,7 @@ async function holdfastChecks(browser) {
   const line = "02:10. The storm has passed. The light keeps its rhythm.";
   const { context, page } = await open(browser);
 
-  await scrollToStory(page, 10.4);
+  await scrollToStory(page, holdfastAt(0.4));
   const stormy = await holdfastState(page, 0);
   check("holdfast the log line is hidden in the storm", stormy.opacity === 0, JSON.stringify(stormy));
 
@@ -921,12 +924,12 @@ async function holdfastChecks(browser) {
 
   await scrollToStory(page, calm - 0.01);
   const before = await holdfastState(page, 0);
-  await scrollToStory(page, 10.74);
+  await scrollToStory(page, holdfastAt(0.74));
   const calmed = await holdfastState(page, 1);
   check("holdfast the log line shows from the calm on", before.opacity === 0 && calmed.opacity === 1, `${JSON.stringify(before)}, ${JSON.stringify(calmed)}`);
   check("holdfast the log line moves no title", Math.abs(calmed.titleTop - stormy.titleTop) < 0.5, `${stormy.titleTop} and ${calmed.titleTop}`);
 
-  await scrollToStory(page, 10.6);
+  await scrollToStory(page, holdfastAt(0.6));
   const back = await holdfastState(page, 0);
   check("holdfast the log line goes on scrolling back into the storm", back.opacity === 0, JSON.stringify(back));
 
@@ -941,7 +944,7 @@ async function holdfastChecks(browser) {
   await context.close();
 
   const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
-  await scrollToStory(still, 10.4);
+  await scrollToStory(still, holdfastAt(0.4));
   const stillStorm = await holdfastState(still, 1);
   await scrollToStory(still, 11);
   const stillEnd = await holdfastState(still, 1);

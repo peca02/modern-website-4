@@ -48,10 +48,11 @@ const landfallScreens = { wayOut: 1.8, aboard: 1.895, turn: [1.44, 1.8625], afte
 /**
  * The way back from the ship's rail to the tower (scene/direction.ts), in screen heights: it starts in Landfall's
  * `after` and runs on into Holdfast, which is long plus the 0.9 by which the owner had the way made twice as slow after
- * phase 7a, step 4, so nothing else changes length.
+ * phase 7a, step 4, so nothing else changes length, and the 0.55 by which the storm then stands whole for 1.2 instead of
+ * 0.65 (phase 7c, step 6e): a visitor who only scrolls has time to see it break.
  */
 export const wayBackScreens = 1.8;
-const holdfastAdded = 0.9;
+const holdfastScreens = { base: long + 0.9, storm: 0.55 } as const;
 const lengthOf = {
   short: 1.5,
   medium: 2.25,
@@ -60,7 +61,7 @@ const lengthOf = {
   longClosing: roomsScreens.furnished + roomsScreens.closing + roomsScreens.change,
   firstLight: firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper + firstLightScreens.after,
   landfall: landfallScreens.wayOut + landfallScreens.aboard + landfallScreens.after,
-  holdfast: long + holdfastAdded,
+  holdfast: holdfastScreens.base + holdfastScreens.storm,
 } as const;
 
 export const chapterLength: Readonly<Record<ChapterId, number>> = {
@@ -103,6 +104,18 @@ function firstLightAt(screens: number): number {
 /** The story position this many screen heights of scroll after the arrival at the ship's rail in Landfall. */
 function aboardAt(screens: number): number {
   return at("landfall", (landfallScreens.wayOut + screens) / lengthOf.landfall);
+}
+
+/** The share of Holdfast's base length at which the storm starts to pass. */
+const stormPasses = 0.48;
+
+/**
+ * The story position of a fraction of Holdfast's base length: the way in and the storm's coming keep their scroll offset
+ * from the chapter's start, and from where the storm starts to pass everything follows after the length it was given.
+ */
+export function holdfastAt(fraction: number): number {
+  const added = fraction < stormPasses ? 0 : holdfastScreens.storm;
+  return at("holdfast", (fraction * holdfastScreens.base + added) / lengthOf.holdfast);
 }
 
 /** Where the keeper has wound the clockwork full, in screen heights into First light. */
@@ -155,10 +168,14 @@ export const motionQuery = `(prefers-reduced-motion: no-preference) and (min-hei
  * calm holds to the end (scene/direction.ts stormAt).
  */
 export const storm = {
-  closes: [at("holdfast", 0.02), at("holdfast", 0.25)],
-  rises: [at("holdfast", 0.18), at("holdfast", 0.31)],
-  passes: [at("holdfast", 0.48), at("holdfast", 0.69)],
+  closes: [holdfastAt(0.02), holdfastAt(0.25)],
+  rises: [holdfastAt(0.18), holdfastAt(0.31)],
+  passes: [holdfastAt(stormPasses), holdfastAt(0.69)],
 } as const;
+
+/** Holdfast's hours run evenly over its base length to 02:10 at the calm; while the storm stands they run slower. */
+const holdfastHour = (fraction: number) => 23.5 + ((26 + 1 / 6 - 23.5) * fraction) / 0.69;
+const stormWhole = (wayBackScreens - landfallScreens.after) / holdfastScreens.base;
 
 /** Time of day in hours, from the Time column of the chapter table; past 24 is after midnight. */
 const timeKeys: readonly Key[] = [
@@ -174,9 +191,11 @@ const timeKeys: readonly Key[] = [
   [at("night", 0), 20.6],
   [at("first-light", 0), 21.5],
   [at("landfall", 0), 22.5],
-  [at("holdfast", 0), 23.5],
+  [at("holdfast", 0), holdfastHour(0)],
+  [holdfastAt(stormWhole), holdfastHour(stormWhole)],
+  [storm.passes[0], holdfastHour(stormPasses)],
   // 02:10, the keeper's log line once the storm has passed; the last frame keeps its hour.
-  [storm.passes[1], 26 + 1 / 6],
+  [storm.passes[1], holdfastHour(0.69)],
 ];
 
 export function timeOfDay(position: number): number {
@@ -213,7 +232,7 @@ const tideKeys: readonly Key[] = [
   [at("first-light", 1), 0.75],
   [at("landfall", 1), 0.8],
   // High water through the storm; by the calm the reef lies just awash.
-  [at("holdfast", 0.35), 1],
+  [holdfastAt(0.35), 1],
   [storm.passes[0], 1],
   [storm.passes[1], 0.66],
 ];
@@ -258,7 +277,7 @@ export const nightStill = at("night", 0.52);
  * Holdfast's two stills for reduced motion (docs/ART_DIRECTION.md, Signature moments 7; phase 12): the storm whole, and
  * the calm after it, the last frame and the chapter's key state.
  */
-export const holdfastStills = { storm: at("holdfast", 0.4), calm: at("holdfast", 0.74) } as const;
+export const holdfastStills = { storm: holdfastAt(0.4), calm: holdfastAt(0.74) } as const;
 
 /**
  * Each chapter's key state: the story position whose frame stands for the chapter as a still (reduced motion and
@@ -409,7 +428,7 @@ export const thresholds = {
   aboard: [aboardAt(0), aboardAt(landfallScreens.aboard)],
   landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
   /** Holdfast: the way back from the ship ends here, on the whole tower. */
-  tower: at("holdfast", (wayBackScreens - landfallScreens.after) / lengthOf.holdfast),
+  tower: holdfastAt(stormWhole),
   /** Holdfast: the storm has passed; the keeper's log line shows from here on (components/CalmLine.tsx). */
   calm: storm.passes[1],
 } as const;

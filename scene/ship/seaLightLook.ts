@@ -1,5 +1,5 @@
 import { Vector4, type IUniform, type Vector3 } from "three";
-import { at, thresholds } from "@/lib/beats";
+import { holdfastAt, thresholds } from "@/lib/beats";
 import { holdfastLight, seaLights } from "@/lib/light";
 import { float } from "@/lib/lighthouse/glsl";
 import { towerRadius } from "@/lib/lighthouse/tower";
@@ -58,7 +58,7 @@ export const drawnAt = 60;
  * The end of the way back, over which the two others go out: every screen shape has lost them by its start, and the
  * storm's steep waves would throw their light far into the frame.
  */
-const othersOut = [at("holdfast", 0.29), thresholds.tower] as const;
+const othersOut = [holdfastAt(0.29), thresholds.tower] as const;
 
 /** How far the two other lights and their towers show at this story position, 0 to 1. */
 export function othersShare(eye: Vector3, position: number): number {
