@@ -6,9 +6,9 @@ import { stormTime } from "@/scene/direction";
 /**
  * Seconds of the clock from where the storm's sea starts to rise, the eye still 2 km off, to the first great crest at the
  * tower, over and above what the scroll to the tower adds: about what the page's own passage from the ship takes over
- * the rest of the way, so the water strikes the tower a quarter of a second after it has stopped.
+ * the rest of the way, so the water strikes the tower as it stops.
  */
-const strikesAfter = 0.9;
+const strikesAfter = 0.65;
 
 /**
  * Lets a great wave break on the tower as the visitor comes to it (docs/ART_DIRECTION.md, Signature moments 7). The
