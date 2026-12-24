@@ -23,6 +23,7 @@ import { updateSection } from "@/scene/section";
 import { atmosphere, updateAtmosphere } from "@/scene/sky/atmosphere";
 import { toneMapping } from "@/scene/sky/toneMapping";
 import { updateBreaks } from "@/scene/storm/breaks";
+import { advanceStormWaves } from "@/scene/storm/waves";
 import { createShadowState, sunShadowUniforms, updateSunShadow } from "@/scene/sunShadow";
 import { updateShaftLight } from "@/scene/tower/shaftLight";
 
@@ -123,6 +124,7 @@ export function Director() {
 
     updateSection(store.story.position);
     updateShaftLight(store.story.position);
+    advanceStormWaves(store.storm, store.story.position, store.clock.time, instant);
     updateBreaks();
 
     const weather = stormAt(store.story.position, storm.current);

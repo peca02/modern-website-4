@@ -3,7 +3,8 @@ import { float } from "@/lib/lighthouse/glsl";
 import { breakCount, breaksAt, createBreaks, stormWind } from "@/lib/lighthouse/storm";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { store } from "@/lib/store";
-import { createStorm, stormAt, stormTime } from "@/scene/direction";
+import { createStorm, stormAt } from "@/scene/direction";
+import { waveTime } from "@/scene/storm/waves";
 
 /**
  * The storm's breaks as this frame shows them (lib/lighthouse/storm.ts), the newest first, for everything a wave throws
@@ -32,7 +33,7 @@ export function updateBreaks(): void {
     return;
   }
   const still = tideHeight(store.tide);
-  breaksAt(stormTime(position, store.clock.time, store.motion === "still"), breaks).forEach((entry, k) => {
+  breaksAt(waveTime(), breaks).forEach((entry, k) => {
     const number = entry.id * golden;
     breakUniforms.uBreaks.value[k]?.set(entry.age, entry.speed * Math.sqrt(sea), entry.strength * sea, number - Math.floor(number));
     breakUniforms.uBreakTops.value[k] = still + entry.height * sea;

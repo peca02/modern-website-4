@@ -1193,9 +1193,10 @@ export function beamsFromBelow(position: number): number {
 const stormScrollSeconds = 5;
 
 /**
- * The time the storm's waves, spray and rain live on: the scene clock, run on by the scroll and back on scrolling back.
+ * The time the storm lives on, its deck, waves and rain: the scene clock, run on by the scroll and back on scrolling back.
  * With a frozen clock only the scroll's part changes, and with reduced motion (`still`) nothing else is left, so a still
- * is reproducible. The light's rhythm stays on the clock alone (lib/light.ts).
+ * is reproducible. Its waves take it shifted, so that a great one breaks as the visitor arrives (scene/storm/waves.ts
+ * waveTime). The light's rhythm stays on the clock alone (lib/light.ts).
  */
 export function stormTime(position: number, clock: number, still: boolean): number {
   return (still ? 0 : clock) + stormScrollSeconds * screensBetween(at("holdfast", 0), position);

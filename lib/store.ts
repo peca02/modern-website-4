@@ -115,6 +115,11 @@ export type Store = {
    * 0 to 1, by the visitor or the story, and how she lies on the swell (lib/lighthouse/ship.ts), level with reduced motion.
    */
   ship: ShipAttitude & { turn: number };
+  /**
+   * The storm's waves (scene/storm/waves.ts advanceStormWaves, called by the Director every frame): the seconds their time
+   * is shifted by so that a great one breaks as the visitor arrives, and whether that is set.
+   */
+  storm: { shift: number; set: boolean };
   sound: {
     enabled: boolean;
   };
@@ -143,6 +148,7 @@ export const store: Store = {
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },
   ship: { turn: 0, ahead: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
+  storm: { shift: 0, set: false },
   sound: { enabled: false },
   motion: "full",
   clock: { time: 0, frozen: false },

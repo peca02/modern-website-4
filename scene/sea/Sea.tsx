@@ -11,7 +11,7 @@ import { seaGlsl, stormBearing, stormPhases, stormWaveCount, waveCount, wavePhas
 import { tideHeight } from "@/lib/lighthouse/tide";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
-import { createStorm, stormAt, stormTime } from "@/scene/direction";
+import { createStorm, stormAt } from "@/scene/direction";
 import { drawOrder } from "@/scene/drawOrder";
 import { createSeaGrid, gridGrowth } from "@/scene/sea/seaGrid";
 import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
@@ -19,6 +19,7 @@ import { seaLightUniforms, seaLightsGlsl } from "@/scene/ship/seaLightLook";
 import { wakeGlsl, wakeUniforms } from "@/scene/ship/wake";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { breakUniforms, breakWashGlsl } from "@/scene/storm/breaks";
+import { waveTime } from "@/scene/storm/waves";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /** The grid follows the camera in steps of this many metres, so it does not swim under it. */
@@ -266,7 +267,7 @@ export function Sea() {
     const storm = stormAt(position, weather.current);
     uniforms.uStormSea.value = storm.sea;
     uniforms.uStormFoam.value = storm.foam;
-    stormPhases(stormTime(position, store.clock.time, store.motion === "still"), uniforms.uStormPhase.value);
+    stormPhases(waveTime(), uniforms.uStormPhase.value);
     uniforms.uSeaLevel.value = tideHeight(store.tide);
     uniforms.uTime.value = store.clock.time;
   });

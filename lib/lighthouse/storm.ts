@@ -33,6 +33,14 @@ const throws = { least: 14, more: 19, over: 2.6 } as const;
 
 /** The crests are searched for on a grid of this many seconds, so each is found the same from any later time. */
 const step = 0.5;
+/**
+ * A great crest stands this high at the strike, so its spray goes over the gallery, and the crest that follows it at least
+ * this high: two or three such come together about once a minute, never more than about 200 s apart.
+ */
+const great = { crest: 7, next: 5 } as const;
+/** The follower comes within this many seconds, and a great crest is looked for this far ahead. */
+const follows = 12;
+const ahead = 300;
 /** Seconds back from now within which the breaks are searched. */
 const memory = 40;
 
@@ -127,4 +135,25 @@ export function breaksAt(time: number, out: Break[]): Break[] {
     entry.id = 0;
   }
   return out;
+}
+
+/** The moment of the first great crest from this moment of the storm's time on that another high one follows (great). */
+export function nextGreatCrest(time: number): number {
+  let lastGreat = Number.NEGATIVE_INFINITY;
+  let n = Math.ceil(time / step) + 1;
+  const last = n + Math.ceil(ahead / step);
+  let before = heightAt((n - 1) * step);
+  let here = heightAt(n * step);
+  for (; n < last; n += 1) {
+    const after = heightAt((n + 1) * step);
+    if (here > great.next - 0.5 && here > before && here >= after) {
+      const crest = crestBetween((n - 1) * step, (n + 1) * step);
+      const height = heightAt(crest);
+      if (height >= great.next && crest - lastGreat < follows) return lastGreat;
+      if (height >= great.crest) lastGreat = crest;
+    }
+    before = here;
+    here = after;
+  }
+  return time;
 }
