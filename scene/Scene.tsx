@@ -33,6 +33,7 @@ import { Sea } from "@/scene/sea/Sea";
 import { Sky } from "@/scene/sky/Sky";
 import { toneMapping } from "@/scene/sky/toneMapping";
 import { StormSpray } from "@/scene/storm/StormSpray";
+import { WallWater } from "@/scene/storm/WallWater";
 import { Works } from "@/scene/Works";
 import type { TierName } from "@/types/quality";
 
@@ -128,6 +129,7 @@ export function Scene() {
       <Flash chain={chain} />
       <Ship />
       <Spray />
+      <WallWater />
       <StormSpray />
       <Silhouettes />
       <SeaLights />

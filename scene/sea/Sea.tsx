@@ -18,6 +18,7 @@ import { sectionClosedGlsl, sectionUniforms } from "@/scene/section";
 import { seaLightUniforms, seaLightsGlsl } from "@/scene/ship/seaLightLook";
 import { wakeGlsl, wakeUniforms } from "@/scene/ship/wake";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
+import { breakUniforms, breakWashGlsl } from "@/scene/storm/breaks";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /** The grid follows the camera in steps of this many metres, so it does not swim under it. */
@@ -40,6 +41,7 @@ class SeaMaterial extends ShaderMaterial {
         ...sectionUniforms,
         ...seaLightUniforms,
         ...wakeUniforms,
+        ...breakUniforms,
       },
       vertexShader: /* glsl */ `
         ${seaGlsl}
@@ -78,6 +80,7 @@ class SeaMaterial extends ShaderMaterial {
         ${screenDoorGlsl}
         ${seaLightsGlsl}
         ${wakeGlsl}
+        ${breakWashGlsl}
 
         // Ripples too small for the waves: slope only, never height, faded where a pixel covers them.
         vec2 ripples(vec2 p, float footprint, inout float slopeVariance) {
@@ -117,7 +120,8 @@ class SeaMaterial extends ShaderMaterial {
         // into the water under it (z). The wind runs toward the storm's bearing and draws the foam out in threads down it;
         // thin foam is a grey veil, thick foam white, torn into lace near the eye, with dark water between. cover is what
         // the crests and the reef already make, crest the height over still water, still the depth of still water and depth
-        // the water's own now: the great waves break over the reef, churn round the tower and drain white off the rock.
+        // the water's own now: the great waves break over the reef, churn round the tower, drain white off the rock and leave
+        // the water behind it white (breakWash).
         vec3 stormFoam(vec2 p, float footprint, float cover, float crest, float still, float depth) {
           const vec2 wind = vec2(${float(Math.sin(stormBearing))}, ${float(-Math.cos(stormBearing))});
           vec2 q = vec2(dot(p, wind), dot(p, vec2(-wind.y, wind.x)));
@@ -132,7 +136,7 @@ class SeaMaterial extends ShaderMaterial {
           float churned = 1.0 - smoothstep(8.0, 30.0, length(p) + 14.0 * broad);
           float wash = 1.0 - smoothstep(0.5, 5.0, depth);
           float tops = smoothstep(1.5, 6.0, crest);
-          cover = clamp(0.28 + 0.55 * broad + 0.3 * tops + 0.5 * max(max(surf, churned), wash) + 0.45 * cover, 0.0, 1.0);
+          cover = clamp(0.28 + 0.55 * broad + 0.3 * tops + 0.5 * max(max(surf, churned), wash) + 0.45 * cover + 0.75 * breakWash(p), 0.0, 1.0);
           float pattern = 0.5 + keep * (0.75 * thread + 0.5 * fine + 0.7 * lace);
           float white = smoothstep(1.0 - cover, 1.45 - cover, pattern);
           float air = cover * smoothstep(-0.5, 0.5, thread + 0.5 * fine);
