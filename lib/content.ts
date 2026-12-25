@@ -11,6 +11,14 @@ export const site = {
     "Everything on this rock gives way except what is made to hold: stone locked into stone, and a light that keeps its rhythm.",
 } as const;
 
+/** The header (components/Header.tsx, ChapterIndex.tsx). `toStart` follows the wordmark for assistive technology alone. */
+export const header = {
+  toStart: "to the start",
+  skip: "Skip to the story",
+  chapters: "Chapters",
+  close: "Close",
+} as const;
+
 export const hero = {
   wordmark: site.name,
   line: site.storyLine,

@@ -4,7 +4,9 @@ import { useId, useRef } from "react";
 import { at, shipPassage, shipTurn, shipWay, thresholds } from "@/lib/beats";
 import { shipWaySeconds } from "@/lib/build";
 import { landfallControl } from "@/lib/content";
+import { controlPlace } from "@/lib/controlPlace";
 import { gsap, motion, ScrollSmoother, useGSAP } from "@/lib/gsap";
+import { onJumpInto } from "@/lib/jump";
 import { holdfastLight, seaLights } from "@/lib/light";
 import { store, type LandfallAnswer } from "@/lib/store";
 import { scrollAtStory } from "@/lib/story";
@@ -44,9 +46,11 @@ function sailToTower(smoother: ScrollSmoother): gsap.core.Tween | null {
  * only to assistive technology, as each option's description. It answers from when the visitor stands at the ship's
  * rail. A wrong answer gets its line and may be changed; the right one is final and turns the ship
  * (store.interaction.shipTurn, over lib/beats.ts shipTurn); then she makes way, and the page scrolls itself to the tower
- * unless the visitor scrolls, touches or presses anything first or on the way. With reduced motion she only turns. Once the story has turned her itself the question is over,
- * until the story comes back before that; going back above Landfall forgets the answer. It writes store.interaction
- * and reads the story every frame through gsap.ticker, never React state.
+ * unless the visitor scrolls, touches or presses anything first or on the way. With reduced motion she only turns. Once
+ * the story has turned her itself the question is over, until the story comes back before that; going back above
+ * Landfall, or a jump into it, forgets the answer. Tab reaches the group from anywhere and takes the page to the rail
+ * (lib/controlPlace.ts). It writes store.interaction and reads the story every frame through gsap.ticker, never React
+ * state.
  */
 export function LandfallControl() {
   const id = useId();
@@ -64,6 +68,7 @@ export function LandfallControl() {
     let departure: gsap.core.Timeline | null = null;
     let passage: gsap.core.Tween | null = null;
     let sails = false;
+    const place = controlPlace(options, "landfall", thresholds.aboard[0]);
 
     const stay = () => {
       sails = false;
@@ -71,6 +76,16 @@ export function LandfallControl() {
       passage = null;
       for (const type of takesOver) window.removeEventListener(type, stay);
     };
+
+    const reset = () => {
+      stay();
+      departure?.kill();
+      departure = null;
+      chosen = null;
+      interaction.shipTurn = 0;
+      interaction.shipUnderWay = 0;
+    };
+    const forgetJump = onJumpInto("landfall", reset);
 
     const stateAt = (position: number): LandfallAnswer => {
       if (chosen === holdfastLight) return "right";
@@ -114,20 +129,16 @@ export function LandfallControl() {
 
     const tick = () => {
       const position = store.story.position;
-      if (position < landfall && chosen !== null) {
-        stay();
-        departure?.kill();
-        departure = null;
-        chosen = null;
-        interaction.shipTurn = 0;
-        interaction.shipUnderWay = 0;
-      }
+      if (position < landfall && chosen !== null) reset();
       const answer = stateAt(position);
       interaction.landfall = answer;
-      const open = position >= thresholds.aboard[0] && (answer === "none" || answer === "wrong");
+      const right = answer === "right";
+      // The right answer is final but not closed, and it keeps the keyboard focus while the visitor stands at the rail.
+      const open = position >= thresholds.aboard[0] && answer !== "skipped";
+      place.update(open, open && position < thresholds.aboard[1]);
       options.forEach((option, index) => {
-        // The right answer stays enabled, so the keyboard focus on it is kept.
-        const disabled = !open && !(answer === "right" && index === holdfastLight);
+        // Natively, so that the arrow keys, which choose as they move, pass them by.
+        const disabled = right && index !== holdfastLight;
         if (option.disabled !== disabled) option.disabled = disabled;
         // Also undoes a choice the browser restored after a reload.
         if (option.checked !== (index === chosen)) option.checked = index === chosen;
@@ -146,6 +157,8 @@ export function LandfallControl() {
       gsap.ticker.remove(tick);
       stay();
       departure?.kill();
+      place.release();
+      forgetJump();
       groupElement.removeEventListener("change", onChange);
     };
   });
@@ -155,14 +168,14 @@ export function LandfallControl() {
       <legend className="type-body mb-4 max-w-measure">{landfallControl.question}</legend>
       {seaLights.map((light, index) => (
         <div key={light.rhythm} className="relative">
-          <label className="type-ui group flex w-fit items-center gap-3 py-2.5 pr-2 has-enabled:cursor-pointer">
+          <label className="type-ui group flex w-fit items-center gap-3 py-2.5 pr-2 has-enabled:not-has-aria-disabled:cursor-pointer">
             <input
               type="radio"
               name={id}
               value={index}
-              disabled
+              aria-disabled="true"
               aria-describedby={`${id}-${index}`}
-              className="size-5 shrink-0 appearance-none border border-current checked:bg-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current enabled:cursor-pointer enabled:group-hover:inset-ring-1 enabled:group-active:translate-y-px wide:focus-visible:outline-light"
+              className="size-5 shrink-0 appearance-none border border-current checked:bg-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current enabled:not-aria-disabled:cursor-pointer enabled:not-aria-disabled:group-hover:inset-ring-1 enabled:not-aria-disabled:group-active:translate-y-px wide:focus-visible:outline-light"
             />
             {landfallControl.options[index]}
           </label>

@@ -106,6 +106,11 @@ function aboardAt(screens: number): number {
   return at("landfall", (landfallScreens.wayOut + screens) / lengthOf.landfall);
 }
 
+/** Where a pinned chapter's text starts to leave: it is held for all but the chapter's last screen height. */
+export function heldUntil(chapter: ChapterId): number {
+  return at(chapter, 1 - 1 / chapterLength[chapter]);
+}
+
 /** The share of Holdfast's base length at which the storm starts to pass. */
 const stormPasses = 0.48;
 
@@ -607,9 +612,7 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("courses", 0.35), 0.7],
       [at("courses", 0.9), 0.7],
       [at("shaft", 0.2), 0.62],
-      [at("shaft", 0.9), 0.62],
-      [at("rooms", 0.1), 0.55],
-      [at("lantern", 0.05), 0.6],
+      [at("lantern", 0.05), 0.62],
       // The camera levels out and the bright evening sky comes behind the text.
       [at("lantern", 0.3), 0.85],
       [at("lantern", 0.85), 0.85],
@@ -643,4 +646,103 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("holdfast", 0.1), 0],
     ],
   },
+};
+
+/** The header's elements that stay on screen over the whole story: the wordmark, and the chapter scale or its button. */
+export type FixedElement = "wordmark" | "scale";
+
+/**
+ * Where the sea or the night stands behind them, by the screen's shape: there they take the lamp colour over the live
+ * scene, elsewhere, over fog and bright sky, chart-ink (lib/ground.ts; docs/ART_DIRECTION.md, Page tone and palette).
+ */
+export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<FixedElement, readonly (readonly [from: number, to: number])[]>>>> = {
+  wide: {
+    wordmark: [[at("foundation", 0.86), onward]],
+    scale: [
+      [at("foundation", 0.92), at("lantern", 0.295)],
+      [at("lantern", 0.585), onward],
+    ],
+  },
+  portrait: {
+    wordmark: [
+      [at("courses", 0.05), at("lantern", 0.27)],
+      [at("lantern", 0.75), onward],
+    ],
+    scale: [
+      [at("courses", 0.05), at("lantern", 0.27)],
+      [at("lantern", 0.75), onward],
+    ],
+  },
+};
+
+/**
+ * The scrim behind them, on wide screens at the right edge, under the chapter scale or its button (the wordmark stands on
+ * the text's scrim there), on portrait along the top: its strength where it is whole, just enough for what passes there. Its tone goes with the scale's colour (darkGrounds):
+ * fog under chart-ink, deeper water under lamp.
+ */
+export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = {
+  wide: [
+    [at("low-water", 0.7), 0],
+    [at("low-water", 0.8), 0.27],
+    [at("low-water", 1), 0.27],
+    // The section opens and the dark sea in front of the reef comes to the margin.
+    [at("foundation", 0.1), 0.58],
+    [at("foundation", 0.91), 0.58],
+    [at("foundation", 0.93), 0.66],
+    // The surf round the reef.
+    [at("courses", 0.4), 0.66],
+    [at("courses", 0.62), 0.7],
+    [at("courses", 0.75), 0.66],
+    [at("courses", 0.9), 0.73],
+    [at("shaft", 0.05), 0.68],
+    [at("shaft", 0.2), 0.6],
+    [at("rooms", 0.7), 0.6],
+    [at("rooms", 0.8), 0.68],
+    [at("lantern", 0), 0.68],
+    [at("lantern", 0.1), 0.6],
+    [at("lantern", 0.29), 0.6],
+    // The bright evening sky, which needs none until it dims.
+    [at("lantern", 0.32), 0.55],
+    [at("lantern", 0.4), 0.5],
+    [at("lantern", 0.46), 0.42],
+    [at("lantern", 0.52), 0.1],
+    [at("lantern", 0.57), 0.1],
+    [at("lantern", 0.59), 0.66],
+    [at("lantern", 0.7), 0.64],
+    [at("lantern", 0.9), 0.54],
+    [at("climb", 0), 0.38],
+    [at("climb", 0.1), 0.2],
+    [at("climb", 0.2), 0],
+  ],
+  portrait: [
+    [at("foundation", 0.72), 0],
+    // The crane and its jib stand behind the button.
+    [at("foundation", 0.8), 0.32],
+    [at("foundation", 0.88), 0.5],
+    [at("courses", 0.04), 0.5],
+    [at("courses", 0.06), 0.62],
+    [at("shaft", 0.2), 0.64],
+    [at("rooms", 0), 0.6],
+    [at("rooms", 0.22), 0.57],
+    [at("rooms", 0.32), 0.34],
+    [at("rooms", 0.5), 0.34],
+    [at("rooms", 0.65), 0.63],
+    [at("rooms", 0.95), 0.63],
+    [at("lantern", 0.1), 0.36],
+    [at("lantern", 0.2), 0.36],
+    [at("lantern", 0.26), 0.47],
+    // The bright evening sky.
+    [at("lantern", 0.28), 0],
+    [at("lantern", 0.7), 0],
+    [at("lantern", 0.74), 0.16],
+    [at("lantern", 0.76), 0.46],
+    [at("lantern", 0.8), 0.38],
+    [at("climb", 0.03), 0.4],
+    [at("climb", 0.1), 0],
+    // The storm's spray and foam.
+    [at("holdfast", 0.2), 0],
+    [at("holdfast", 0.28), 0.28],
+    [at("holdfast", 0.64), 0.28],
+    [at("holdfast", 0.72), 0],
+  ],
 };

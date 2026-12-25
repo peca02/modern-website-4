@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef } from "react";
-import { scrims, scrimTones, type ScrimTone } from "@/lib/beats";
-import { gsap, useGSAP } from "@/lib/gsap";
+import { edgeScrim, scrims, scrimTones, type ScrimTone } from "@/lib/beats";
+import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { standsOverDark } from "@/lib/ground";
+import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
 import { sample } from "@/lib/track";
 
@@ -11,22 +13,52 @@ const toneClass: Readonly<Record<ScrimTone, string>> = {
   water: "bg-night-water",
 };
 
+/** Where a scrim lies: behind the chapters' text, or behind the header's fixed elements at the frame's edge. */
+const placeClass = {
+  text: "mask-text-below wide:mask-text-side",
+  edge: "mask-header wide:mask-margin",
+} as const;
+
+const places = ["text", "edge"] as const;
+
 /**
  * The soft shade between the scene and the text (docs/ART_DIRECTION.md, Page tone and palette and Layout and framing):
  * fog, the page colour, under chart-ink and deeper water, night-water, under lamp, from the text's side on wide screens
- * and from below on portrait. It lies over the canvas and under everything else, only while the scene is live. Its
- * strength follows the story (lib/beats.ts scrims) on gsap.ticker, never React state.
+ * and from below on portrait; and one at the frame's edge, along the right margin on wide screens, behind the chapter
+ * scale or its button, and along the top on portrait, behind the button and the wordmark. It lies over the canvas and under everything else, only while the scene is live.
+ * Its strength follows the story (lib/beats.ts scrims and edgeScrim) on gsap.ticker, never React state; the edge's tone
+ * goes over from one to the other in time, as the scale on it changes colour.
  */
 export function Scrim() {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(() => {
-    const layers = scrimTones.map((tone) => ({ tone, element: root.current?.querySelector<HTMLElement>(`[data-scrim="${tone}"]`), shown: "" }));
+    const layers = places.flatMap((place) =>
+      scrimTones.map((tone) => ({ place, tone, element: root.current?.querySelector<HTMLElement>(`[data-scrim="${place}-${tone}"]`), shown: "" })),
+    );
+    /** The share of deeper water in the edge's scrim, the rest fog, and where it is going. */
+    const edge = { water: 0 };
+    let dark: boolean | null = null;
+    let tween: gsap.core.Tween | null = null;
+    const jumped = watchJumps();
+
     const tick = () => {
-      const strengths = scrims[store.viewport.wide ? "wide" : "portrait"];
+      const { position } = store.story;
+      const landed = jumped();
+      const over = standsOverDark("scale");
+      if (over !== dark || landed) {
+        const atOnce = dark === null || landed || store.motion === "still";
+        dark = over;
+        tween?.kill();
+        tween = null;
+        if (atOnce) edge.water = dark ? 1 : 0;
+        else tween = gsap.to(edge, { water: dark ? 1 : 0, duration: motion().duration.set, ease: motion().ease.set });
+      }
+      const shape = store.viewport.wide ? "wide" : "portrait";
       for (const layer of layers) {
         if (!layer.element) continue;
-        const strength = sample(strengths[layer.tone], store.story.position).toFixed(3);
+        const share = layer.tone === "water" ? edge.water : 1 - edge.water;
+        const strength = (layer.place === "text" ? sample(scrims[shape][layer.tone], position) : share * sample(edgeScrim[shape], position)).toFixed(3);
         if (strength === layer.shown) continue;
         layer.element.style.opacity = strength;
         layer.shown = strength;
@@ -34,14 +66,19 @@ export function Scrim() {
     };
     gsap.ticker.add(tick);
     tick();
-    return () => gsap.ticker.remove(tick);
+    return () => {
+      gsap.ticker.remove(tick);
+      tween?.kill();
+    };
   });
 
   return (
     <div ref={root} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 opacity-0 scene-live:opacity-100">
-      {scrimTones.map((tone) => (
-        <div key={tone} data-scrim={tone} className={`absolute inset-0 mask-text-below opacity-0 wide:mask-text-side ${toneClass[tone]}`} />
-      ))}
+      {places.flatMap((place) =>
+        scrimTones.map((tone) => (
+          <div key={`${place}-${tone}`} data-scrim={`${place}-${tone}`} className={`absolute inset-0 opacity-0 ${placeClass[place]} ${toneClass[tone]}`} />
+        )),
+      )}
     </div>
   );
 }

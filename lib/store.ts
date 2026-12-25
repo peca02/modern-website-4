@@ -123,6 +123,13 @@ export type Store = {
   sound: {
     enabled: boolean;
   };
+  /**
+   * A jump to another place of the story (lib/jump.ts). `count` goes up with each, in the same go as the story's position,
+   * so whatever lives on the clock takes its end state at once instead of playing (nothing between was seen); `drawn` is the
+   * last one the scene has drawn. `fog` is how far the fog has closed, 0 to 1, and `tone` its colour, the page's mix
+   * (lib/pageTone.ts), which goes over to the new place's under it.
+   */
+  jump: { count: number; drawn: number; fog: number; tone: number };
   motion: MotionVariant;
   clock: {
     /** Scene time in seconds; frozen when ?clock= is set. */
@@ -150,6 +157,7 @@ export const store: Store = {
   ship: { turn: 0, ahead: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
   storm: { shift: 0, set: false },
   sound: { enabled: false },
+  jump: { count: 0, drawn: 0, fog: 0, tone: 0 },
   motion: "full",
   clock: { time: 0, frozen: false },
 };

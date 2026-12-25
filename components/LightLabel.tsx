@@ -6,6 +6,7 @@ import { keyState } from "@/lib/beats";
 import { clockworkAt, closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
 import { lightLabel } from "@/lib/content";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { watchJumps } from "@/lib/jump";
 import { lightStage, notation } from "@/lib/light";
 import { store } from "@/lib/store";
 import { clearOfText, columnBoxes, textColumns } from "@/lib/textColumns";
@@ -49,9 +50,11 @@ export function LightLabel() {
     const model = createReadings();
     const columns = textColumns();
     const shown = { visible: false, text: atKeyState };
+    const jumped = watchJumps();
     let tween: gsap.core.Tween | null = null;
 
     const tick = () => {
+      const landed = jumped();
       const position = store.story.position;
       const still = store.motion === "still";
       const closing = closingShown(closingProgress(position, store.interaction.stone), still);
@@ -64,11 +67,11 @@ export function LightLabel() {
           shown.text = text;
         }
       }
-      if (visible !== shown.visible) {
+      if (visible !== shown.visible || (landed && tween)) {
         shown.visible = visible;
         tween?.kill();
         const autoAlpha = visible ? 1 : 0;
-        if (store.motion === "still") {
+        if (store.motion === "still" || landed) {
           gsap.set(element, { autoAlpha });
           tween = null;
         } else {

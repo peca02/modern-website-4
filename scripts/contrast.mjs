@@ -53,7 +53,10 @@ async function rowsOfText() {
     // <html> carries data-chapter too.
     const chapter = element.closest("section[data-chapter]");
     if (chapter) return chapter.dataset.chapter;
-    return element.closest("[data-light-label]") ? "light label" : (element.closest("[id]")?.id ?? "page");
+    if (element.closest("[data-light-label]")) return "light label";
+    if (element.closest("header nav")) return "chapter scale";
+    if (element.closest("header button")) return "chapters button";
+    return element.closest("header") ? "wordmark" : "page";
   };
   const rows = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

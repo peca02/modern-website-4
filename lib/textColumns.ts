@@ -1,10 +1,10 @@
-/** Keeps the labels that stand on the scene clear of the chapters' text (docs/ART_DIRECTION.md, Layout and framing). */
+/** Keeps the labels that stand on the scene clear of the chapters' text and the header (docs/ART_DIRECTION.md, Layout and framing). */
 
 import { store } from "@/lib/store";
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
-/** Room a label keeps from any text column, CSS pixels. */
+/** Room a label keeps from any text column and from the header, CSS pixels. */
 const columnRoom = 16;
 
 /** Every chapter's text column (components/Chapter.tsx data-text-column), in page order. Client only. */
@@ -12,7 +12,12 @@ export function textColumns(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-text-column]"));
 }
 
-/** Where the columns stand on screen now; read them all before writing to the DOM, so layout runs once. */
+/** What a label on the scene stays clear of: the text columns and the header's elements; one that does not show on this screen has an empty box. Client only. */
+export function labelObstacles(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-text-column], [data-header-element]"));
+}
+
+/** Where the columns (or a label's obstacles) stand on screen now; read them all before writing to the DOM, so layout runs once. */
 export function columnBoxes(columns: readonly HTMLElement[]): Box[] {
   return columns.map((column) => column.getBoundingClientRect());
 }

@@ -69,6 +69,8 @@
 @custom-variant scripting (@media (scripting: enabled));
 @custom-variant scene-live (&:where([data-scene="ready"], [data-scene="ready"] *));
 @custom-variant night (&:where([data-night], [data-night] *));
+/* Where the chapter scale stands at the right margin: a precise pointer, which can hover its names, and room for them. */
+@custom-variant margin-scale (@media (min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine));
 @custom-variant in-data-pinned (&:where([data-pinned] *));
 
 @utility type-display {
@@ -185,6 +187,43 @@
     rgb(0 0 0 / 0.006) 80%,
     rgb(0 0 0 / 0) 84%,
     rgb(0 0 0 / 0) 85%
+  );
+}
+
+/*
+ * The scrim under the header's fixed elements: along the right edge of a wide screen, behind the chapter scale, and along
+ * the top on portrait, behind the wordmark and the button. Sampled closely from one smooth curve, like the others.
+ */
+@utility mask-margin {
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0) 72%,
+    rgb(0 0 0 / 0.023) 74%,
+    rgb(0 0 0 / 0.087) 76%,
+    rgb(0 0 0 / 0.183) 78%,
+    rgb(0 0 0 / 0.301) 80%,
+    rgb(0 0 0 / 0.432) 82%,
+    rgb(0 0 0 / 0.568) 84%,
+    rgb(0 0 0 / 0.699) 86%,
+    rgb(0 0 0 / 0.817) 88%,
+    rgb(0 0 0 / 0.913) 90%,
+    rgb(0 0 0 / 0.977) 92%,
+    rgb(0 0 0 / 1) 94%
+  );
+}
+
+@utility mask-header {
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 1) 11%,
+    rgb(0 0 0 / 0.957) 13%,
+    rgb(0 0 0 / 0.844) 15%,
+    rgb(0 0 0 / 0.684) 17%,
+    rgb(0 0 0 / 0.5) 19%,
+    rgb(0 0 0 / 0.316) 21%,
+    rgb(0 0 0 / 0.156) 23%,
+    rgb(0 0 0 / 0.043) 25%,
+    rgb(0 0 0 / 0) 27%
   );
 }
 

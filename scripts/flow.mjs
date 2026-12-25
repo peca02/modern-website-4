@@ -16,18 +16,18 @@
 //   holds the stone higher than the story has lowered it; a pointer drag and a touch drag lower it without scrolling
 //   the page; keyboard focus shows the ring; scrolling back to where the stone does not hang resets it; with reduced
 //   motion it changes between hanging and set without travel.
-//   crank: "Wind the clockwork" is disabled with its value text until First light's camera has arrived; it follows the
+//   crank: "Wind the clockwork" is closed (aria-disabled) with its value text until First light's camera has arrived; it follows the
 //   keeper's winding; it takes keyboard focus with a visible ring; arrow keys wind it both ways, Page Up and Down by a
 //   tenth, Home and End; it never lets the clockwork run below the keeper's winding; a pointer turning clockwise round
 //   the dial winds a quarter a turn and counter-clockwise lets it back; a touch drag round it winds without scrolling
-//   the page; scrolling back above First light resets it; at full it stays full and is disabled; with reduced motion
+//   the page; scrolling back above First light resets it; at full it stays full and is closed; with reduced motion
 //   its drawing changes without travel and the keeper's winding jumps from run down to full.
 //   light: the climax and the light label in First light, without the scene: the label builds up with the keeper's
 //   winding ("Unlit 39.5m", "F W 42m" from a third, "Fl W 42m" from two thirds, the full notation at full) and with
 //   the crank's keys back and forth before full; End winds it full and the title goes from light to bold over the
 //   flash's decay while the label shows the full notation; the keeper's full does the same; scrolling back above First
 //   light resets both; with reduced motion the title changes at once.
-//   landfall: "Which one is Holdfast?" is disabled until the ship's rail is reached; the group is named by the question
+//   landfall: "Which one is Holdfast?" is closed until the ship's rail is reached; the group is named by the question
 //   and each option described by its light's rhythm; Tab, Space, the arrow keys, a click on an option's text and a tap
 //   choose; each wrong light gives its own line, on one line on a phone and without moving the title; the right one is
 //   final, keeps the focus, takes the page to the tower unless the visitor scrolls first, and holds past the story's turn; the question is over once the story has turned the ship and
@@ -39,6 +39,16 @@
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
 //   hidden without it.
+//   header: the wordmark, the skip link, the chapter scale and the jump: the links and their names, the current chapter and
+//   the scale's fill; a name shows on hover and on focus; a click jumps through the fog to the chapter's start without
+//   running the story between, gives the chapter the focus and leaves the page answering a single scroll; a jump past the
+//   climax changes the title at once, one into First light or Landfall begins it anew; the keys (Enter on a link, the skip
+//   link); a click with a modifier stays the browser's; a page opened at a chapter's link starts there; on a phone the
+//   button opens the list, which takes the focus order after it, and Esc, Close and a chosen chapter close it; with
+//   reduced motion the page jumps at once.
+//   tab: Tab alone, from the top of the page, goes through the header and all three controls, the page going to where each
+//   answers, and back with Shift; from near by it scrolls there; a control lets the focus go once the story leaves its part
+//   or the crank is full, and the arrow keys scroll again; a closed control ignores its keys and a click.
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
 import "./lib/alias.mjs";
@@ -46,6 +56,7 @@ import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const { chapterIds, chapterLength, moments, thresholds } = await import("../lib/beats.ts");
+const { chapterTitles } = await import("../lib/content.ts");
 
 function parseArgs(argv) {
   const args = { only: null, port: 3101, reuse: false };
@@ -81,6 +92,17 @@ async function open(browser, { reducedMotion = "no-preference", hasTouch = false
   return { context, page };
 }
 
+/**
+ * Moves the keyboard to the first control after the start of the chapter on screen, as a visitor does: the skip link gives
+ * the chapter the focus, and Tab goes on from there.
+ */
+async function tabToControl(page) {
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.locator('header a[href="#story"]').focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+}
+
 /** The control's state as the visitor and assistive technology meet it. */
 async function stoneState(page) {
   return page.evaluate(() => {
@@ -88,7 +110,7 @@ async function stoneState(page) {
     return {
       value: Number(input.value),
       text: input.getAttribute("aria-valuetext"),
-      disabled: input.disabled,
+      closed: input.getAttribute("aria-disabled") === "true",
       story: Number(document.documentElement.dataset.story),
     };
   });
@@ -125,20 +147,20 @@ async function stoneChecks(browser) {
 
   await scrollToStory(page, 2.3);
   let state = await stoneState(page);
-  check("stone waits before it hangs", state.disabled && state.text === "Last stone not yet lifted" && state.value === 100, JSON.stringify(state));
+  check("stone waits before it hangs", state.closed && state.text === "Last stone not yet lifted" && state.value === 100, JSON.stringify(state));
 
   await scrollToStory(page, 2.725);
   state = await stoneState(page);
   const halfway = Math.round(100 * (1 - auto(state.story)));
   check(
     "stone lowers itself with the story",
-    !state.disabled && Math.abs(state.value - halfway) <= 1 && state.text === heightText(auto(state.story)),
+    !state.closed && Math.abs(state.value - halfway) <= 1 && state.text === heightText(auto(state.story)),
     JSON.stringify(state),
   );
 
   await scrollToStory(page, 2.62);
   const start = Math.round(100 * (1 - auto(2.62)));
-  await page.keyboard.press("Tab");
+  await tabToControl(page);
   const focused = await page.evaluate(() => document.activeElement?.matches('[data-stone-control] input[type="range"]') ?? false);
   const ring = await box.evaluate((element) => getComputedStyle(element).outlineWidth);
   state = await stoneState(page);
@@ -191,14 +213,14 @@ async function stoneChecks(browser) {
   // Scrolling back to where the stone does not hang resets it; forward again it follows the story untouched.
   await scrollToStory(page, 2.45);
   state = await stoneState(page);
-  const waiting = state.disabled && state.value === 100 && state.text === "Last stone not yet lifted";
+  const waiting = state.closed && state.value === 100 && state.text === "Last stone not yet lifted";
   await scrollToStory(page, 2.62);
   state = await stoneState(page);
   check("stone resets when scrolled back above where it hangs", waiting && Math.abs(state.value - start) <= 1, JSON.stringify(state));
 
   await scrollToStory(page, 2.95);
   state = await stoneState(page);
-  check("stone sets itself by the chapter's end", state.value === 0 && state.text === "Set in its seat" && state.disabled, JSON.stringify(state));
+  check("stone sets itself by the chapter's end", state.value === 0 && state.text === "Set in its seat" && state.closed, JSON.stringify(state));
   await context.close();
 
   // Touch: a drag down the box on a touch screen lowers the stone and does not scroll the page.
@@ -261,7 +283,7 @@ async function crankState(page) {
     return {
       value: Number(input.value),
       text: input.getAttribute("aria-valuetext"),
-      disabled: input.disabled,
+      closed: input.getAttribute("aria-disabled") === "true",
       arm: control.querySelector("line").getAttribute("transform") ?? "",
       story: Number(document.documentElement.dataset.story),
     };
@@ -304,23 +326,23 @@ async function crankChecks(browser) {
 
   await scrollToStory(page, crankEnabled - 0.06);
   let state = await crankState(page);
-  check("crank waits until the camera has arrived", state.disabled && state.value === 0 && state.text === "Clockwork run down", JSON.stringify(state));
+  check("crank waits until the camera has arrived", state.closed && state.value === 0 && state.text === "Clockwork run down", JSON.stringify(state));
 
   await scrollToStory(page, 8.54);
   state = await crankState(page);
   const wound = Math.floor(keeper(state.story) + 1e-6);
   check(
     "crank follows the keeper's winding",
-    !state.disabled && state.value === wound && state.text === crankText(wound) && wound > 30 && wound < 70,
+    !state.closed && state.value === wound && state.text === crankText(wound) && wound > 30 && wound < 70,
     JSON.stringify(state),
   );
 
   await scrollToStory(page, 8.2);
-  await page.keyboard.press("Tab");
+  await tabToControl(page);
   const focused = await page.evaluate(() => document.activeElement?.matches('[data-crank-control] input[type="range"]') ?? false);
   const ring = await box.evaluate((element) => getComputedStyle(element).outlineWidth);
   state = await crankState(page);
-  check("crank takes keyboard focus with a visible ring", focused && ring === "2px" && !state.disabled && state.value === 0, `ring ${ring}, ${JSON.stringify(state)}`);
+  check("crank takes keyboard focus with a visible ring", focused && ring === "2px" && !state.closed && state.value === 0, `ring ${ring}, ${JSON.stringify(state)}`);
 
   for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowRight");
   await waitForCrank(page, 5);
@@ -346,7 +368,7 @@ async function crankChecks(browser) {
   await page.keyboard.press("Home");
   await waitForCrank(page, 0);
   state = await crankState(page);
-  check("crank Home lets it run down", state.value === 0 && state.text === "Clockwork run down" && !state.disabled, JSON.stringify(state));
+  check("crank Home lets it run down", state.value === 0 && state.text === "Clockwork run down" && !state.closed, JSON.stringify(state));
 
   // A pointer turning round the dial: a turn clockwise winds a quarter, a turn back lets it go again.
   await turnMouse(page, box, 1);
@@ -394,20 +416,20 @@ async function crankChecks(browser) {
   state = await crankState(page);
   check(
     "crank resets when scrolled back above First light",
-    before.value === 20 && above9.disabled && above9.value === 0 && above9.text === "Clockwork run down" && state.value === 0 && !state.disabled,
+    before.value === 20 && above9.closed && above9.value === 0 && above9.text === "Clockwork run down" && state.value === 0 && !state.closed,
     `before ${before.value}, above ${JSON.stringify(above9)}, again ${JSON.stringify(state)}`,
   );
 
-  // Full: End winds it full and it stays full, disabled, until the story goes back above First light.
+  // Full: End winds it full and it stays full, closed, until the story goes back above First light.
   await box.locator('input[type="range"]').focus();
   await page.keyboard.press("End");
-  await page.waitForFunction(() => document.querySelector('[data-crank-control] input[type="range"]').disabled, undefined, { timeout: 10_000 }).catch(() => undefined);
+  await page.waitForFunction(() => document.querySelector('[data-crank-control] input[type="range"]').getAttribute("aria-disabled") === "true", undefined, { timeout: 10_000 }).catch(() => undefined);
   const full = await crankState(page);
   await scrollToStory(page, 8.25);
   const held = await crankState(page);
   check(
-    "crank at full stays full and is disabled",
-    full.value === 100 && full.disabled && full.text === "Clockwork fully wound" && held.value === 100 && held.disabled,
+    "crank at full stays full and is closed",
+    full.value === 100 && full.closed && full.text === "Clockwork fully wound" && held.value === 100 && held.closed,
     `${JSON.stringify(full)}, ${JSON.stringify(held)}`,
   );
 
@@ -418,7 +440,7 @@ async function crankChecks(browser) {
   state = await crankState(page);
   check(
     "crank is wound full by the keeper and stays full",
-    keeperFull.value === 100 && keeperFull.disabled && state.value === 100 && state.disabled,
+    keeperFull.value === 100 && keeperFull.closed && state.value === 100 && state.closed,
     `${JSON.stringify(keeperFull)}, back ${JSON.stringify(state)}`,
   );
   await context.close();
@@ -462,11 +484,11 @@ async function crankChecks(browser) {
       "crank with reduced motion changes without travel",
       motion === "still" &&
         runDown.value === 0 &&
-        !runDown.disabled &&
+        !runDown.closed &&
         jumped.value === 10 &&
         jumped.arm === `rotate(${(360 * 10) / crankPerTurn} 56 56)` &&
         still.value === 100 &&
-        still.disabled,
+        still.closed,
       `motion ${motion}, ${JSON.stringify(runDown)}, ${JSON.stringify(jumped)}, ${JSON.stringify(still)}`,
     );
     await stillContext.close();
@@ -735,15 +757,15 @@ async function landfallState(page) {
     return {
       chosen: chosen < 0 ? null : chosen,
       focused: options.indexOf(document.activeElement),
-      disabled: options.map((option) => option.disabled),
+      closed: options.map((option) => option.disabled || option.getAttribute("aria-disabled") === "true"),
       line: document.querySelector('[data-landfall-control] [role="status"]').textContent,
       story: Number(document.documentElement.dataset.story),
     };
   });
 }
 
-/** Waits until the chosen light, its line and which options are disabled read so, or 10 s have passed. */
-async function waitForLandfall(page, chosen, line, disabled) {
+/** Waits until the chosen light, its line and which options are closed read so, or 10 s have passed. */
+async function waitForLandfall(page, chosen, line, closed) {
   await page
     .waitForFunction(
       ([index, text, off]) => {
@@ -751,15 +773,15 @@ async function waitForLandfall(page, chosen, line, disabled) {
         return (
           options.findIndex((option) => option.checked) === (index ?? -1) &&
           document.querySelector('[data-landfall-control] [role="status"]').textContent === text &&
-          options.every((option, i) => option.disabled === off[i])
+          options.every((option, i) => (option.disabled || option.getAttribute("aria-disabled") === "true") === off[i])
         );
       },
-      [chosen, line, disabled],
+      [chosen, line, closed],
       { polling: 50, timeout: 10_000 },
     )
     .catch(() => undefined);
   const state = await landfallState(page);
-  const ok = state.chosen === chosen && state.line === line && state.disabled.every((value, i) => value === disabled[i]);
+  const ok = state.chosen === chosen && state.line === line && state.closed.every((value, i) => value === closed[i]);
   return { ok, state, detail: JSON.stringify(state) };
 }
 
@@ -792,7 +814,7 @@ async function landfallChecks(browser) {
   got = await waitForLandfall(page, null, "", openAll);
   check("landfall answers at the rail", got.ok, got.detail);
 
-  await page.keyboard.press("Tab");
+  await tabToControl(page);
   const ring = await options.first().evaluate((element) => getComputedStyle(element).outlineWidth);
   got = await waitForLandfall(page, null, "", openAll);
   check("landfall takes keyboard focus with a visible ring and no choice", got.ok && got.state.focused === 0 && ring === "2px", `ring ${ring}, ${got.detail}`);
@@ -1087,7 +1109,310 @@ async function linesChecks(browser) {
   await stillContext.close();
 }
 
-const suites = { lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
+/** The header and the jump as the visitor and assistive technology meet them. */
+async function headerState(page) {
+  return page.evaluate(() => {
+    const html = document.documentElement;
+    const nav = document.querySelector("header nav");
+    const current = nav.querySelectorAll('[aria-current="location"]');
+    const fills = Array.from(nav.querySelectorAll("[data-fill]"), (fill) => new DOMMatrix(getComputedStyle(fill).transform).d);
+    const focused = document.activeElement;
+    return {
+      story: Number(html.dataset.story),
+      current: current.length === 1 ? current[0].hash.slice(1) : `${current.length} current`,
+      fill: fills.reduce((sum, share) => sum + share, 0),
+      fog: Number(getComputedStyle(document.querySelector("[data-fog]")).opacity),
+      focus: focused === document.body ? "" : focused.id || focused.getAttribute("href") || focused.type,
+      list: nav.matches(":popover-open"),
+      top: document.querySelector("#smooth-wrapper").scrollTop,
+    };
+  });
+}
+
+/** Waits until a jump has landed at a story position and its fog has gone, or 10 s have passed, and returns the state. */
+async function landed(page, story) {
+  await page
+    .waitForFunction(
+      (goal) => {
+        const { dataset } = document.documentElement;
+        return Math.abs(Number(dataset.story) - goal) < 0.002 && getComputedStyle(document.querySelector("[data-fog]")).opacity === "0";
+      },
+      story,
+      { polling: 50, timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  return headerState(page);
+}
+
+/** Records every story position and the fog, frame by frame, until the page is told to stop. */
+async function recordJump(page) {
+  await page.evaluate(() => {
+    const track = { on: true, stories: [], fog: 0 };
+    window.__track = track;
+    const step = () => {
+      track.stories.push(Number(document.documentElement.dataset.story));
+      track.fog = Math.max(track.fog, Number(getComputedStyle(document.querySelector("[data-fog]")).opacity));
+      if (track.on) requestAnimationFrame(step);
+    };
+    step();
+  });
+  return () =>
+    page.evaluate(() => {
+      window.__track.on = false;
+      return { stories: [...new Set(window.__track.stories)], fog: window.__track.fog };
+    });
+}
+
+async function headerChecks(browser) {
+  const { context, page } = await open(browser);
+  const link = (id) => page.locator(`header nav a[href="#${id}"]`);
+
+  const session = await context.newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const byRole = (role) => nodes.filter((node) => !node.ignored && node.role?.value === role).map((node) => node.name?.value);
+  const names = chapterIds.map((id, i) => `${i + 1} ${chapterTitles[id]}`);
+  const links = byRole("link");
+  check(
+    "header names the skip link, the wordmark and the eleven chapters, and no hidden button",
+    byRole("navigation").join() === "Chapters" && links.join(" | ") === ["Skip to the story", "Holdfast to the start", ...names].join(" | ") && byRole("button").length === 0,
+    `${links.join(" | ")}; buttons ${byRole("button").join(", ")}`,
+  );
+
+  await scrollToStory(page, 3.4);
+  let state = await headerState(page);
+  check("header the scale marks the current chapter and fills as far as the story", state.current === "shaft" && Math.abs(state.fill - state.story) < 0.01, JSON.stringify(state));
+
+  // A chapter's name shows on hover and on keyboard focus, and only then.
+  const nameOpacity = (id) => link(id).getByText(chapterTitles[id], { exact: true }).evaluate((element) => Number(getComputedStyle(element.parentElement).opacity));
+  const settled = (id, value) => page.waitForFunction(([href, goal]) => getComputedStyle(document.querySelector(`header nav a[href="#${href}"] > span:last-child`)).opacity === goal, [id, value], { timeout: 5_000 }).catch(() => undefined);
+  const hidden = await nameOpacity("rooms");
+  await link("rooms").hover();
+  await settled("rooms", "1");
+  const hovered = await nameOpacity("rooms");
+  await page.mouse.move(700, 450);
+  await settled("rooms", "0");
+  const left = await nameOpacity("rooms");
+  await page.keyboard.press("Tab");
+  const skip = await page.evaluate(() => ({ text: document.activeElement.textContent, opacity: getComputedStyle(document.activeElement).opacity }));
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Tab");
+  await settled("rooms", "1");
+  const focused = await nameOpacity("rooms");
+  state = await headerState(page);
+  check(
+    "header a chapter's name shows on hover and on focus, the skip link on focus",
+    hidden === 0 && hovered === 1 && left === 0 && focused === 1 && state.focus === "#rooms" && skip.text === "Skip to the story" && skip.opacity === "1" && Math.abs(state.story - 3.4) < 0.002,
+    `${hidden}, ${hovered}, ${left}, ${focused}, ${JSON.stringify(skip)}, ${JSON.stringify(state)}`,
+  );
+
+  // A click jumps through the fog: no position between is ever shown, and the page answers a single scroll after it.
+  const stop = await recordJump(page);
+  await link("night").click();
+  state = await landed(page, 7);
+  const track = await stop();
+  check(
+    "header a click jumps through the fog to the chapter's start and gives it the focus",
+    track.stories.length === 2 && track.fog === 1 && state.current === "night" && state.focus === "night" && state.top === 0 && state.story >= 7,
+    `${track.stories.join(", ")}, fog ${track.fog}, ${JSON.stringify(state)}`,
+  );
+  await page.mouse.move(700, 450);
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction(() => Number(document.documentElement.dataset.story) > 7.05, undefined, { timeout: 5_000 }).catch(() => undefined);
+  state = await headerState(page);
+  check("header the page answers the first scroll after a jump", state.story > 7.05 && state.story < 7.3, JSON.stringify(state));
+
+  // Past the climax: the title and the light label stand at their end at once; back into First light everything begins anew.
+  await link("landfall").focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => Number(document.documentElement.dataset.story) >= 9, undefined, { timeout: 5_000 }).catch(() => undefined);
+  const past = await weightsOver(page, 3);
+  state = await landed(page, 9);
+  const crank = await crankState(page);
+  check(
+    "header a jump past the climax changes the title at once",
+    past.every((weight) => weight === boldWeight) && state.focus === "landfall" && crank.value === 100 && crank.closed,
+    `${past.join(", ")}, ${JSON.stringify(state)}, ${JSON.stringify(crank)}`,
+  );
+  await link("first-light").click();
+  await page.waitForFunction(() => Number(document.documentElement.dataset.story) < 8.5, undefined, { timeout: 5_000 }).catch(() => undefined);
+  const anew = await weightsOver(page, 3);
+  state = await landed(page, 8);
+  const rundown = await crankState(page);
+  check(
+    "header a jump into First light begins it anew",
+    anew.every((weight) => weight === lightWeight) && rundown.value === 0 && rundown.text === "Clockwork run down" && state.story >= 8,
+    `${anew.join(", ")}, ${JSON.stringify(state)}, ${JSON.stringify(rundown)}`,
+  );
+  await scrollToStory(page, 9.6);
+  await page.getByText("The light on the left", { exact: true }).click();
+  await waitForLandfall(page, 0, landfallLines.occulting, openAll);
+  await link("landfall").click();
+  await landed(page, 9);
+  const forgotten = await waitForLandfall(page, null, "", shutAll);
+  check("header a jump into Landfall forgets the answer", forgotten.ok, forgotten.detail);
+
+  // The skip link gives the chapter on screen the focus and moves nothing; the wordmark leads to the start.
+  await scrollToStory(page, 5.4);
+  await page.locator('header a[href="#story"]').focus();
+  await page.keyboard.press("Enter");
+  const skipped = await headerState(page);
+  await page.getByRole("link", { name: "Holdfast to the start" }).click();
+  state = await landed(page, 0);
+  check(
+    "header the skip link focuses the chapter on screen and the wordmark leads to the start",
+    skipped.focus === "lantern" && Math.abs(skipped.story - 5.4) < 0.002 && state.story === 0 && state.focus === "low-water",
+    `${JSON.stringify(skipped)}, ${JSON.stringify(state)}`,
+  );
+
+  // With a modifier the click is the browser's: a new tab, which opens at the chapter's start.
+  const [tab] = await Promise.all([context.waitForEvent("page"), link("rooms").click({ modifiers: ["ControlOrMeta"] })]);
+  await tab.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  const opened = await landed(tab, 4);
+  state = await headerState(page);
+  check("header a click with a modifier opens a tab at the chapter's start", state.story === 0 && opened.story >= 4 && opened.story < 4.002 && opened.current === "rooms", `${JSON.stringify(state)}, ${JSON.stringify(opened)}`);
+  await context.close();
+
+  // A phone: the button and its list.
+  {
+    const { context: touchContext, page: phone } = await open(browser, { hasTouch: true, viewport: { width: 375, height: 812 } });
+    const button = phone.getByRole("button", { name: "Chapters" });
+    await scrollToStory(phone, 1.3);
+    await button.focus();
+    await phone.keyboard.press("Enter");
+    const byKeys = await headerState(phone);
+    await phone.keyboard.press("Tab");
+    await phone.keyboard.press("Tab");
+    const inside = await headerState(phone);
+    await phone.keyboard.press("Escape");
+    const escaped = await headerState(phone);
+    await button.tap();
+    const sizes = await phone.locator("header nav a").evaluateAll((all) => all.map((element) => element.getBoundingClientRect().height));
+    await phone.getByRole("button", { name: "Close" }).tap();
+    const closed = await headerState(phone);
+    check(
+      "header on a phone the button opens the list by keys and touch, and Esc and Close close it",
+      byKeys.list && inside.focus === "#low-water" && !escaped.list && escaped.focus === "button" && !closed.list && sizes.length === 11 && sizes.every((size) => size >= 24),
+      `${JSON.stringify(byKeys)}, ${JSON.stringify(inside)}, ${JSON.stringify(escaped)}, ${JSON.stringify(closed)}, parts from ${Math.min(...sizes).toFixed(1)} px`,
+    );
+    await button.tap();
+    await phone.locator('header nav a[href="#climb"]').tap();
+    const chosen = await landed(phone, 6);
+    check("header on a phone a chapter closes the list and jumps there", !chosen.list && chosen.current === "climb" && chosen.focus === "climb" && chosen.story >= 6, JSON.stringify(chosen));
+    await touchContext.close();
+  }
+
+  // Reduced motion: at once, the chapter's top at the top of the screen, and First light anew.
+  {
+    const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+    await scrollToStory(still, 8.9);
+    const stopStill = await recordJump(still);
+    await still.locator('header nav a[href="#first-light"]').click();
+    await still.waitForFunction(() => document.activeElement.id === "first-light", undefined, { timeout: 5_000 }).catch(() => undefined);
+    const stillTrack = await stopStill();
+    const top = await still.locator("#first-light").evaluate((element) => element.getBoundingClientRect().top);
+    const stillCrank = await crankState(still);
+    check(
+      "header with reduced motion the page jumps at once",
+      stillTrack.stories.length === 2 && stillTrack.fog === 0 && Math.abs(top) < 1 && stillCrank.value === 0,
+      `${stillTrack.stories.join(", ")}, fog ${stillTrack.fog}, top ${top}, ${JSON.stringify(stillCrank)}`,
+    );
+    await stillContext.close();
+  }
+}
+
+/** Presses Tab (or Shift+Tab) and waits until the page has come to rest at a story position. */
+async function tabAndLand(page, story, key = "Tab") {
+  await page.keyboard.press(key);
+  return landed(page, story);
+}
+
+async function tabChecks(browser) {
+  const { context, page } = await open(browser);
+  const inControl = (name) => page.evaluate((attribute) => document.activeElement.closest(`[data-${attribute}]`) !== null, name);
+  const isClosed = (name) => page.evaluate((attribute) => document.querySelector(`[data-${attribute}] input`).getAttribute("aria-disabled") === "true", name);
+
+  // The whole way with Tab alone: the skip link, the wordmark, eleven chapters, then the three controls.
+  const before = [];
+  for (let i = 0; i < 13; i += 1) {
+    await page.keyboard.press("Tab");
+    before.push((await headerState(page)).focus);
+  }
+  const reached = [];
+  for (const [name, story] of [["stone-control", thresholds.stoneAutoStart], ["crank-control", thresholds.crankEnabled], ["landfall-control", thresholds.aboard[0]]]) {
+    const state = await tabAndLand(page, story);
+    await page.waitForFunction((attribute) => document.querySelector(`[data-${attribute}] input`).getAttribute("aria-disabled") !== "true", name, { timeout: 5_000 }).catch(() => undefined);
+    reached.push({ name, story: state.story, top: state.top, ok: Math.abs(state.story - story) < 0.002 && (await inControl(name)) && !(await isClosed(name)) && state.top === 0 });
+  }
+  check(
+    "tab alone reaches the header's links and all three controls where each answers",
+    before.join() === ["#story", "#low-water", ...chapterIds.map((id) => `#${id}`)].join() && reached.every(({ ok }) => ok),
+    `${before.join(", ")}; ${JSON.stringify(reached)}`,
+  );
+  await page.keyboard.press("Space");
+  const answered = await waitForLandfall(page, 0, landfallLines.occulting, openAll);
+  await tabAndLand(page, thresholds.crankEnabled, "Shift+Tab");
+  await page.keyboard.press("PageUp");
+  await waitForCrank(page, 10);
+  const wound = await crankState(page);
+  await tabAndLand(page, thresholds.stoneAutoStart, "Shift+Tab");
+  await page.keyboard.press("PageDown");
+  await waitForValue(page, 90, true);
+  const lowered = await stoneState(page);
+  check("tab every control works by keys where the page brought it, and back with Shift", answered.ok && wound.value === 10 && lowered.value === 90, `${answered.detail}, ${JSON.stringify(wound)}, ${JSON.stringify(lowered)}`);
+
+  // From near by the page scrolls to the control instead of jumping.
+  await scrollToStory(page, 2.45);
+  const stop = await recordJump(page);
+  await tabToControl(page);
+  const near = await landed(page, thresholds.stoneAutoStart);
+  const track = await stop();
+  check("tab from near by the page scrolls to the control", track.fog === 0 && track.stories.length > 5 && Math.abs(near.story - thresholds.stoneAutoStart) < 0.002 && (await inControl("stone-control")), `${track.stories.length} positions, fog ${track.fog}, ${JSON.stringify(near)}`);
+
+  // Once the story leaves its part the control lets the focus go, and the arrow keys scroll the page.
+  await scrollToStory(page, 2.95);
+  const leftStone = await headerState(page);
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction((from) => Number(document.documentElement.dataset.story) > from + 0.005, leftStone.story, { timeout: 5_000 }).catch(() => undefined);
+  const scrolled = await headerState(page);
+  check("tab the focus is let go once the story leaves the control's part, and the arrow keys scroll", leftStone.focus === "" && scrolled.story > leftStone.story + 0.005, `${JSON.stringify(leftStone)}, ${scrolled.story}`);
+
+  await scrollToStory(page, 8.2);
+  await tabToControl(page);
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => document.activeElement === document.body, undefined, { timeout: 5_000 }).catch(() => undefined);
+  const full = await headerState(page);
+  // Back on the full crank: it ignores its keys and lets go, so they scroll again; Tab goes on to the question.
+  await tabToControl(page);
+  const again = await inControl("crank-control");
+  await page.keyboard.press("Home");
+  const kept = await crankState(page);
+  const ignored = await headerState(page);
+  check("tab the crank lets the focus go once it is full, and full it ignores its keys", full.focus === "" && again && kept.value === 100 && kept.closed && ignored.focus === "" && Math.abs(ignored.story - 8.2) < 0.002, `${JSON.stringify(full)}, ${again}, ${JSON.stringify(kept)}, ${JSON.stringify(ignored)}`);
+
+  // A question left behind: a click on an option chooses nothing, and Tab brings it back open.
+  await scrollToStory(page, landfallTurn[1] + 0.01);
+  await page.locator('[data-landfall-control] input[type="radio"]').first().dispatchEvent("click");
+  const over = await waitForLandfall(page, null, "", shutAll);
+  await tabToControl(page);
+  await landed(page, thresholds.aboard[0]);
+  const back = await waitForLandfall(page, null, "", openAll);
+  check("tab a question left behind takes no click, and Tab brings the page back to it", over.ok && back.ok && back.state.focused >= 0, `${over.detail}, ${back.detail}`);
+  await context.close();
+
+  const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+  await scrollToStory(still, 0.6);
+  await tabToControl(still);
+  await still.waitForFunction((goal) => Math.abs(Number(document.documentElement.dataset.story) - goal) < 0.01, thresholds.stoneAutoStart, { timeout: 5_000 }).catch(() => undefined);
+  const stillStone = await stoneState(still);
+  const inView = await still.locator("[data-stone-control]").evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  });
+  check("tab with reduced motion brings the control into view where it answers", !stillStone.closed && inView, `${JSON.stringify(stillStone)}, in view ${inView}`);
+  await stillContext.close();
+}
+
+const suites = { header: headerChecks, tab: tabChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

@@ -60,7 +60,7 @@ function glowFreeAt(row: number, height: number): number {
  * horizon's screen row on <html> as data-horizon for the horizon probe in scripts/shots.mjs. Carries the keeper's hand
  * lamp with the camera through the climb, and on the scene clock lights the lamp's flame (scene/lantern/lampLight.ts),
  * turns the lens (lib/light.ts) and, the moment the winding is full, plays the climax's flash (scene/lantern/flash.ts)
- * with the panel nearest to facing the camera turned to face it. Before it poses the camera it lays Landfall's ship on the
+ * with the panel nearest to facing the camera turned to face it; none of these play when the page has jumped. Before it poses the camera it lays Landfall's ship on the
  * swell (scene/ship/ride.ts), on whose deck the visitor stands there.
  */
 export function Director() {
@@ -75,12 +75,18 @@ export function Director() {
   const readings = useRef(createReadings());
   const shadowState = useRef(createShadowState(tiers[store.tier]));
   const handLamp = useRef(createHandLamp());
+  const jumps = useRef(0);
   const flashEase = useRef<((progress: number) => number) | null>(null);
 
   useFrame((state, delta) => {
     if (!store.clock.frozen) store.clock.time += delta;
+    // After a jump nothing that lives on the clock plays: what changed on the way was not seen (lib/jump.ts).
+    const jumped = store.jump.count !== jumps.current;
+    jumps.current = store.jump.count;
+    const instant = store.clock.frozen || store.motion === "still";
     const wound = clockworkWound();
-    advanceLamp(store.lamp, store.clock.time, lampWound(wound), store.clock.frozen || store.motion === "still");
+    advanceLamp(store.lamp, store.clock.time, lampWound(wound), instant || jumped);
+    if (jumped && store.lamp.level <= 0) store.lens.angle = 0;
     advanceLens(store.lens, store.clock.time, store.story.position, wound, store.lamp.level);
 
     const { width, height } = state.size;
@@ -89,8 +95,7 @@ export function Director() {
     const current = poseAt(store.story.position, width / height, pose.current, wound, store.ship);
 
     flashEase.current ??= gsap.parseEase(motion().ease.flash);
-    const instant = store.clock.frozen || store.motion === "still";
-    if (advanceFlash(store.flash, store.clock.time, wound >= 100, instant, flashEase.current)) {
+    if (advanceFlash(store.flash, store.clock.time, wound >= 100, instant || jumped, flashEase.current)) {
       facePanel(store.lens, Math.atan2(current.eye.z - lanternLamp.focus[2], current.eye.x - lanternLamp.focus[0]));
     }
 
@@ -172,6 +177,7 @@ export function Director() {
       updateSunShadow(light, camera, shadow);
       sunShadowUniforms.uTowerSpan.value.set(bed.floor, readingsAt(position, closing, readings.current).top);
     }
+    store.jump.drawn = store.jump.count;
   });
 
   return (

@@ -1,5 +1,11 @@
 import { chapterCount, chapterIds, chapterIndexAt } from "@/lib/beats";
 
+/** The page's main element, where "Skip to the story" leads (components/Header.tsx). */
+export const storyId = "story";
+
+/** The chapter index (components/ChapterIndex.tsx), which a button of the header opens where it is a list. */
+export const chapterListId = "chapters";
+
 /**
  * Maps the scroll offset to the story position and back. bounds[i] is the scroll offset where chapter i
  * starts (its top reaches the top of the viewport); the last entry is where the story ends. The scroll

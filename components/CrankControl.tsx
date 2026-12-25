@@ -4,7 +4,9 @@ import { useId, useRef } from "react";
 import { at, thresholds } from "@/lib/beats";
 import { crankPerTurn, crankWound } from "@/lib/build";
 import { crankControl } from "@/lib/content";
+import { controlPlace } from "@/lib/controlPlace";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { onJumpInto } from "@/lib/jump";
 import { store } from "@/lib/store";
 
 const firstLight = at("first-light", 0);
@@ -37,8 +39,9 @@ function turned(from: number, to: number): number {
  * that turns once for every crankPerTurn. A pointer or a touch turning round the dial's centre winds it (clockwise
  * winds, counter-clockwise lets it back); the native keys give arrows, Page Up and Down, Home and End. The keeper winds
  * it as the chapter scrolls on; the visitor can wind it further but not let it run below the keeper's winding
- * (lib/build.ts crankWound). Once full it stays full and the control is disabled until the story goes back above First
- * light, which resets it. It writes store.interaction and reads the story every frame through gsap.ticker, never React
+ * (lib/build.ts crankWound). Once full it stays full and the control is closed until the story goes back above First
+ * light, or jumps into it, which resets it; Tab reaches it from anywhere and takes the page to where it answers
+ * (lib/controlPlace.ts). It writes store.interaction and reads the story every frame through gsap.ticker, never React
  * state.
  */
 export function CrankControl() {
@@ -54,7 +57,8 @@ export function CrankControl() {
     const field = input.current;
     if (!boxElement || !field) return;
     const { interaction } = store;
-    const shown = { wound: -1, percent: -1, disabled: true };
+    const shown = { wound: -1, percent: -1 };
+    const place = controlPlace([field], "first-light", thresholds.crankEnabled);
     /**
      * The visitor's own winding, 0 to 100; interaction.crank follows it (over a beat for keys, at once for a drag). A
      * winding at or below the keeper's counts as none, so scrolling back after letting the crank go to the keeper's
@@ -64,6 +68,16 @@ export function CrankControl() {
     /** A drag in progress: its pointer, its last angle and the winding it has turned to, never below the keeper's. */
     let dragging: { pointer: number; angle: number | null; wound: number } | null = null;
     let tween: gsap.core.Tween | null = null;
+
+    const reset = () => {
+      tween?.kill();
+      tween = null;
+      target = 0;
+      dragging = null;
+      interaction.crank = 0;
+      interaction.crankTouched = false;
+    };
+    const forgetJump = onJumpInto("first-light", reset);
 
     const keeperAt = () => crankWound(store.story.position, 0, store.motion === "still");
 
@@ -88,9 +102,12 @@ export function CrankControl() {
       return Math.hypot(dx, dy) < deadRadius ? null : Math.atan2(dy, dx);
     };
 
-    const onInput = () => wind(Number(field.value), true);
+    const onInput = () => {
+      if (place.open) wind(Number(field.value), true);
+      else field.value = String(shown.percent);
+    };
     const onPointerDown = (event: PointerEvent) => {
-      if (field.disabled || event.button !== 0) return;
+      if (!place.open || event.button !== 0) return;
       event.preventDefault();
       boxElement.setPointerCapture(event.pointerId);
       field.focus({ preventScroll: true });
@@ -114,14 +131,7 @@ export function CrankControl() {
     const tick = () => {
       const position = store.story.position;
       const still = store.motion === "still";
-      if (position < firstLight && (interaction.crankTouched || target !== 0 || interaction.crank !== 0)) {
-        tween?.kill();
-        tween = null;
-        target = 0;
-        dragging = null;
-        interaction.crank = 0;
-        interaction.crankTouched = false;
-      }
+      if (position < firstLight && (interaction.crankTouched || target !== 0 || interaction.crank !== 0)) reset();
       const wound = crankWound(position, interaction.crank, still);
       // Full is where the climax plays: it stays full, whoever wound it, until the story goes back above First light.
       if (wound >= 100 && target < 100) {
@@ -130,12 +140,8 @@ export function CrankControl() {
         target = 100;
         interaction.crank = 100;
       }
-      const disabled = position < thresholds.crankEnabled || wound >= 100;
-      if (disabled !== shown.disabled) {
-        field.disabled = disabled;
-        shown.disabled = disabled;
-        if (disabled) dragging = null;
-      }
+      place.update(position >= thresholds.crankEnabled && wound < 100);
+      if (!place.open) dragging = null;
       if (wound !== shown.wound) {
         shown.wound = wound;
         sector.current?.setAttribute("d", sectorPath(wound / 100));
@@ -162,6 +168,8 @@ export function CrankControl() {
     return () => {
       gsap.ticker.remove(tick);
       tween?.kill();
+      place.release();
+      forgetJump();
       field.removeEventListener("input", onInput);
       boxElement.removeEventListener("pointerdown", onPointerDown);
       boxElement.removeEventListener("pointermove", onPointerMove);
@@ -175,7 +183,7 @@ export function CrankControl() {
       <div
         ref={box}
         data-crank-control=""
-        className="group relative size-28 shrink-0 touch-none border border-current has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-light has-enabled:cursor-grab has-enabled:hover:inset-ring-1 has-enabled:active:translate-y-px has-enabled:active:cursor-grabbing"
+        className="group relative size-28 shrink-0 touch-none border border-current has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-light not-has-aria-disabled:cursor-grab not-has-aria-disabled:hover:inset-ring-1 not-has-aria-disabled:active:translate-y-px not-has-aria-disabled:active:cursor-grabbing"
       >
         <svg
           viewBox={`0 0 ${dial.size} ${dial.size}`}
@@ -188,7 +196,7 @@ export function CrankControl() {
             cy={centre}
             r={dial.radius}
             vectorEffect="non-scaling-stroke"
-            className="fill-none stroke-current stroke-1 group-has-enabled:group-hover:stroke-2"
+            className="fill-none stroke-current stroke-1 group-not-has-aria-disabled:group-hover:stroke-2"
           />
           <line
             ref={arm}
@@ -208,7 +216,7 @@ export function CrankControl() {
           max={100}
           step={1}
           defaultValue={0}
-          disabled
+          aria-disabled="true"
           aria-valuetext={crankControl.wound(0)}
           className="pointer-events-none absolute inset-0 h-full w-full appearance-none opacity-0"
         />

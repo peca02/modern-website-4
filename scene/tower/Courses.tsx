@@ -608,15 +608,18 @@ export function Courses() {
   const [capQuad] = useState(createCapQuad);
 
   const lastClosing = useRef(Number.NaN);
+  const jumps = useRef(0);
 
   useFrame(() => {
     const position = store.story.position;
     stoneUniforms.uStory.value = position;
     const { interaction } = store;
     const closing = closingShown(closingProgress(position, interaction.stone), store.motion === "still");
-    // The moment of setting is when the stone reaches its seat in view, not when the page opens on it already set.
+    // The moment of setting is when the stone reaches its seat in view, not when the page opens on it or jumps past it.
+    const jumped = store.jump.count !== jumps.current;
+    jumps.current = store.jump.count;
     if (closing >= 1 && lastClosing.current < 1) interaction.stoneSetAt = store.clock.time;
-    if (closing < 1) interaction.stoneSetAt = Number.NaN;
+    if (closing < 1 || jumped) interaction.stoneSetAt = Number.NaN;
     lastClosing.current = closing;
     stoneUniforms.uClosing.value = closing;
     const sinceSet = store.clock.time - interaction.stoneSetAt;

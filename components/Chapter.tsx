@@ -38,12 +38,13 @@ const roomBelow: Readonly<Record<Placement, string>> = {
 
 /**
  * A chapter in normal vertical flow. When motion is allowed the scroll driver sets data-pinned on it,
- * and the in-data-pinned: variant turns the flow into a one-screen stage that ScrollTrigger pins.
+ * and the in-data-pinned: variant turns the flow into a one-screen stage that ScrollTrigger pins. A jump to it gives it
+ * the focus (lib/jump.ts), without a ring, since it is no control.
  */
 export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: ReactNode }>) {
   const placement = chapterPlacement[id];
   return (
-    <section id={id} data-chapter={id} aria-labelledby={`${id}-title`} className="relative">
+    <section id={id} data-chapter={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="relative outline-none">
       <div className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:h-svh`}>
         <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]} ${textColour[id]}`}>
           {children}

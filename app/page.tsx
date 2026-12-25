@@ -3,6 +3,8 @@ import { Chapter } from "@/components/Chapter";
 import { ChapterTitle } from "@/components/ChapterTitle";
 import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
+import { Fog } from "@/components/Fog";
+import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { LandfallControl } from "@/components/LandfallControl";
 import { LightLabel } from "@/components/LightLabel";
@@ -18,17 +20,20 @@ import { StoreSync } from "@/components/StoreSync";
 import { Turns } from "@/components/Turns";
 import { roomIds } from "@/lib/beats";
 import { chapterTitles } from "@/lib/content";
+import { storyId } from "@/lib/story";
 
 export default function Home() {
   return (
     <>
       <StoreSync />
+      <Header />
       <SceneLayer />
       <Scrim />
       <AnchorLabels />
       <LightLabel />
+      <Fog />
       <ScrollStage>
-        <main>
+        <main id={storyId} tabIndex={-1} className="outline-none">
           <Chapter id="low-water">
             <Hero />
           </Chapter>

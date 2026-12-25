@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from "react";
 import { climax } from "@/lib/beats";
 import { clockworkAt } from "@/lib/build";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
+import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
 
 /**
@@ -11,7 +12,7 @@ import { store } from "@/lib/store";
  * then, at the climax, bold over the flash's decay on the flash curve (lib/beats.ts climax), and back to light when the
  * story goes back above First light, which resets the crank. The DOM finds the climax itself, from the crank's latch and
  * the keeper's winding (lib/build.ts clockworkAt), so the title changes without the scene too. With reduced motion, and
- * on a page that opens with the winding full, it changes at once. It reads the store every frame through gsap.ticker,
+ * on a page that opens or jumps past the winding, it changes at once. It reads the store every frame through gsap.ticker,
  * never React state.
  */
 export function FirstLightTitle({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
@@ -24,20 +25,22 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
     const style = getComputedStyle(document.documentElement);
     const light = Number.parseFloat(style.getPropertyValue("--font-weight-light"));
     const bold = Number.parseFloat(style.getPropertyValue("--font-weight-bold"));
+    const jumped = watchJumps();
     let shown: boolean | null = null;
     let tween: gsap.core.Tween | null = null;
 
     const tick = () => {
+      const landed = jumped();
       const still = store.motion === "still";
       const full = clockworkAt(store.story.position, store.interaction.crank, still) >= 100;
-      if (full === shown) return;
+      if (full === shown && !(landed && tween)) return;
       const first = shown === null;
       shown = full;
       tween?.kill();
       tween = null;
       if (first && !full) return;
       const fontWeight = full ? bold : light;
-      if (first || still) {
+      if (first || still || landed) {
         gsap.set(element, { fontWeight });
         return;
       }

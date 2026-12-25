@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import { chapterIndexAt, chapterLength, isChapterId, motionQuery, nightMix, tide, timeOfDay } from "@/lib/beats";
 import { gsap, ScrollSmoother, ScrollTrigger, useGSAP } from "@/lib/gsap";
+import { openAtLink } from "@/lib/jump";
 import { applyPageTone } from "@/lib/pageTone";
 import { store } from "@/lib/store";
 import { chapterIdAt, setStoryBounds, storyAtScroll, storySpanAt } from "@/lib/story";
@@ -57,7 +58,14 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
         html.dataset.motion = store.motion;
 
         const smoother = full
-          ? ScrollSmoother.create({ wrapper: wrapperElement, content: contentElement, smooth: smoothSeconds })
+          ? ScrollSmoother.create({
+              wrapper: wrapperElement,
+              content: contentElement,
+              smooth: smoothSeconds,
+              // It would scroll to whatever takes the focus, which in a pinned chapter lands beside the place: a control
+              // takes the page to where it answers (lib/controlPlace.ts), a chapter is on screen when it gets the focus.
+              onFocusIn: (_smoother: ScrollSmoother, event: Event) => !(event.target instanceof Element && event.target.closest("section[data-chapter]")),
+            })
           : null;
 
         // Pinned, a chapter spans its length in screen heights from where its top reaches the top of the
@@ -96,9 +104,20 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
           onUpdate: (self) => writeStory(self.scroll(), self.getVelocity(), publish),
         });
 
-        void document.fonts.ready.then(() => ScrollTrigger.refresh());
+        // The browser scrolls the wrapper itself to an element that takes the focus outside it; the page moves instead
+        // (lib/controlPlace.ts), so the wrapper is put back before that shows.
+        const holdWrapper = () => {
+          if (smoother && wrapperElement.scrollTop !== 0) wrapperElement.scrollTop = 0;
+        };
+        wrapperElement.addEventListener("scroll", holdWrapper);
+
+        void document.fonts.ready.then(() => {
+          ScrollTrigger.refresh();
+          openAtLink();
+        });
 
         return () => {
+          wrapperElement.removeEventListener("scroll", holdWrapper);
           smoother?.kill();
           for (const section of sections) delete section.dataset.pinned;
         };
