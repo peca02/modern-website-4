@@ -8,7 +8,7 @@
 // performance.now, Date.now): frames run only when it asks for them, by a set number of milliseconds, and the draw calls
 // do nothing except in the frame it keeps. The page's JavaScript runs in full, so the state is the visitor's. The
 // shadow map, which is drawn only when what it shows changes (scene/sunShadow.ts), is never skipped; anything new that is
-// drawn now and then, or that feeds on earlier frames, needs the same exception (`kept` below).
+// drawn now and then, or that feeds on earlier frames, needs the same exception (`kept` in scripts/lib/clock.mjs).
 // It reads the canvas alone, or with --page the whole page as the browser shows it, text, labels and controls included:
 // for choosing between looks and for how the text stands over the scene (with --live, as a visitor sees it). Pixel
 // comparisons stay with the canvas; the horizon probe and the final checks stay with shots.mjs, which leaves the clock
@@ -25,6 +25,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
+import { takeOver } from "./lib/clock.mjs";
 import { decodePng } from "./lib/png.mjs";
 import { ensureServer, root, scrollAtStory, stopServer } from "./lib/server.mjs";
 
@@ -54,67 +55,6 @@ function parseArgs(argv) {
     return { width, height: height || heights[width] || Math.round(width * 0.625) };
   });
   return { ...args, port: Number(args.port), root: resolve(args.root), positions, viewports };
-}
-
-/** Runs in the page before its own scripts. */
-function takeOver() {
-  const nativeFrame = window.requestAnimationFrame.bind(window);
-  const date = 1_700_000_000_000;
-  let now = 1000;
-  let waiting = new Map();
-  let id = 0;
-  window.requestAnimationFrame = (callback) => {
-    id += 1;
-    waiting.set(id, callback);
-    return id;
-  };
-  window.cancelAnimationFrame = (key) => waiting.delete(key);
-  performance.now = () => now;
-  Date.now = () => date + now;
-
-  const control = {
-    skip: false,
-    links: 0,
-    // The browser delivers scroll events and new sizes in its own frames.
-    native: () => new Promise((done) => nativeFrame(() => done())),
-    frame(ms) {
-      now += ms;
-      const running = waiting;
-      waiting = new Map();
-      for (const [key, callback] of running) if (running.has(key)) callback(now);
-    },
-    async run(ms, count) {
-      for (let i = 0; i < count; i += 1) {
-        await control.native();
-        control.frame(ms);
-      }
-    },
-  };
-  window.__frames = control;
-
-  const gl = WebGL2RenderingContext.prototype;
-  let viewport = [0, 0];
-  const wrap = (name, make) => {
-    gl[name] = make(gl[name]);
-  };
-  wrap("viewport", (original) => function (x, y, width, height) {
-    viewport = [width, height];
-    return original.call(this, x, y, width, height);
-  });
-  const kept = () => viewport[0] === viewport[1] && (viewport[0] === 1024 || viewport[0] === 2048);
-  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) {
-    wrap(name, (original) => function (...values) {
-      if (!control.skip || kept()) original.apply(this, values);
-    });
-  }
-  wrap("linkProgram", (original) => function (program) {
-    control.links += 1;
-    return original.call(this, program);
-  });
-  const getContext = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (type, options) {
-    return getContext.call(this, type, type === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options);
-  };
 }
 
 /** Differing pixels between two frames: all, those by more than 10/255, and the largest connected group of these. */
