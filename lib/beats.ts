@@ -601,8 +601,10 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
     ],
     water: [
       [at("foundation", 0.7), 0],
-      // The surf and the reef pass behind the readings and the control.
-      [at("courses", 0), 0.7],
+      // The bright morning sea stands behind the text first, then the surf and the reef pass behind the readings and the control.
+      [at("courses", 0), 0.92],
+      [at("courses", 0.12), 0.92],
+      [at("courses", 0.35), 0.7],
       [at("courses", 0.9), 0.7],
       [at("shaft", 0.2), 0.62],
       [at("shaft", 0.9), 0.62],
