@@ -77,7 +77,7 @@ Verified with the rest of the stack (exact versions in CLAUDE.md):
 ### 3.4 Small implementation choices
 
 - Page grid: 12 columns from tablet width, 4 below.
-- Custom Tailwind variants: `wide:` (landscape aspect), `fine:` (precise pointer), `scripting:` (JavaScript running), `scene-live:` (scene ready), `in-data-pinned:` (chapter pinned), `night:` (night page colours active), plus Tailwind's own `motion-safe:` and `motion-reduce:`.
+- Custom Tailwind variants: `wide:` (landscape aspect), `fine:` (precise pointer), `scriptless:` (without JavaScript), `plain-list:` (without JavaScript, where the chapter scale does not stand at the margin), `scene-live:` (scene ready), `in-data-pinned:` (chapter pinned), `night:` (night page colours active), plus Tailwind's own `motion-safe:` and `motion-reduce:`.
 - Typography classes: `type-display`, `type-title`, `type-body`, `type-log`, `type-reading`, `type-ui` (roles in docs/ART_DIRECTION.md, Typography).
 - Quality tiers: four (what each loses: docs/ART_DIRECTION.md, Variants).
 - Colours: lib/palette.ts is the single source of the hex values; app/globals.css (@theme) holds the same values, and scripts/check-palette.mjs, run together with lint, fails when they differ. The palette table in docs/ART_DIRECTION.md is the spec both follow.
