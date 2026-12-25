@@ -87,6 +87,7 @@ Verified in the setup session and phase 0 (Node 22.23.5, npm 10.9.9):
 
 - Two layers. The DOM carries all real content as server-rendered semantic HTML, readable without JavaScript, WebGL or animation. One fixed, decorative canvas (aria-hidden) sits behind it.
 - lib/store.ts connects the layers both ways. GSAP and DOM controls write scroll, pointer and other values; the scene reads them every frame and never reads layout itself (what it needs from the DOM's layout, such as the text columns in store.text, is written on gsap.ticker). The scene writes screen positions of 3D points (store.anchors) for the DOM to follow. No per-frame React state and no re-renders on scroll.
+- The page can jump to another place of the story (lib/jump.ts). Whatever plays on a clock (a tween, a fade, a scene effect) takes its end state at once when store.jump.count goes up (watchJumps in the DOM, a compared ref in the scene), and a chapter's control resets through onJumpInto.
 - Numbers shared by both layers live in lib/beats.ts. All scene timing lives in scene/direction.ts, which reads shared numbers from lib/beats.ts. No timing number exists in two places.
 - Everything that touches three lives in scene/ and loads through next/dynamic with `ssr: false`, from a client component.
 - Colours only from tokens: lib/palette.ts is the source; app/globals.css @theme matches it, with the default palette disabled. All copy lives only in lib/content.ts.
