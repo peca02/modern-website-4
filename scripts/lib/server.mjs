@@ -43,6 +43,11 @@ export function scrollAtStory(bounds, position) {
   return start + (end - start) * Math.min(Math.max(position - index, 0), 1);
 }
 
+/** The scroll offset of a position as the shot scripts take it: beyond the story's end it goes on down the page by screen heights, so 12 is the footer's end. */
+export function pageScrollAt(bounds, position, height) {
+  return scrollAtStory(bounds, position) + Math.max(position - (bounds.length - 1), 0) * height;
+}
+
 /**
  * Scrolls the page to a story position and waits until <html data-story> settles at it (ScrollSmoother lags about
  * 1.2 s), then two more frames. On the CPU a frame of the rooms at 1920 can take over 10 s, and GSAP's lag smoothing

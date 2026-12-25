@@ -66,7 +66,10 @@
 
 @custom-variant wide (@media (min-aspect-ratio: 1 / 1));
 @custom-variant fine (@media (hover: hover) and (pointer: fine));
-@custom-variant scripting (@media (scripting: enabled));
+/* Without JavaScript. Not the reverse, scripting: enabled, which a browser that does not know the query would never match. */
+@custom-variant scriptless (@media (scripting: none));
+/* There the chapter list stands in the page wherever the scale does not stand at the margin (the opposite of margin-scale). */
+@custom-variant plain-list (@media (scripting: none) and (not ((min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine))));
 @custom-variant scene-live (&:where([data-scene="ready"], [data-scene="ready"] *));
 @custom-variant night (&:where([data-night], [data-night] *));
 /* Where the chapter scale stands at the right margin: a precise pointer, which can hover its names, and room for them. */

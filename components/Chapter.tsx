@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { chapterPlacement, type ChapterId, type Placement } from "@/lib/beats";
 
 /** Lines break without leaving a single word on the last one; centred lines break evenly. */
-const placementClass: Readonly<Record<Placement, string>> = {
+export const placementClass: Readonly<Record<Placement, string>> = {
   side: "col-span-full self-end text-pretty md:col-span-9 wide:col-span-5 wide:self-center",
   centre: "col-span-full items-center self-center text-center text-balance md:col-span-8 md:col-start-3",
   bottom: "col-span-full self-end text-pretty md:col-span-9 wide:col-span-5",

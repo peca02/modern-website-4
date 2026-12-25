@@ -9,8 +9,9 @@ import { readFileSync } from "node:fs";
 import "./lib/alias.mjs";
 
 const { chapterIds, chapterLength, isMomentId, moments, timeOfDay } = await import("../lib/beats.ts");
-const { chapterTitles, hero, lineIds, lines, roomTitles, site } = await import("../lib/content.ts");
+const { chapterTitles, hero, landfallControl, lineIds, lines, roomTitles, site } = await import("../lib/content.ts");
 const { figures } = await import("../lib/figures.ts");
+const { notation } = await import("../lib/light.ts");
 const { clockTime } = await import("../lib/hours.ts");
 
 const longest = 200;
@@ -28,6 +29,7 @@ const running = [
   ["hero", hero.tide(1, true)],
   ...Object.values(chapterTitles).map((text) => ["title", text]),
   ...Object.values(roomTitles).map((text) => ["room", text]),
+  ["landfall without JavaScript", landfallControl.answer(landfallControl.options.at(-1), notation)],
   ...lineIds.map((id) => [id, lines[id].text(figures)]),
 ];
 for (const [id, text] of running) {

@@ -9,6 +9,8 @@ export const site = {
     "Holdfast builds lights on rocks the sea covers. One tower on the Anvil, built course by course, from bare rock to its first night.",
   storyLine:
     "Everything on this rock gives way except what is made to hold: stone locked into stone, and a light that keeps its rhythm.",
+  /** The footer's credit line; the name is a placeholder until the end of the project (docs/ART_DIRECTION.md, Site-wide elements). */
+  credit: "Designed by Name Surname",
 } as const;
 
 /** The header (components/Header.tsx, ChapterIndex.tsx). `toStart` follows the wordmark for assistive technology alone. */
@@ -58,6 +60,9 @@ export const landfallControl = {
   wrong: (character: Character) =>
     character.kind === "occulting" ? "That light burns, then goes dark. Count again." : `That light flashes ${timesWord(character.group)}. Count again.`,
   right: "That is Holdfast. The bow turns to safe water.",
+  /** For a page without JavaScript: the light's place among the options and Holdfast's rhythm. */
+  answer: (option: string, { group, period }: { group: number; period: number }) =>
+    `${option} is Holdfast. It flashes ${timesWord(group)} every ${period} seconds, and neither of the others does.`,
 } as const;
 
 const countWords = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"] as const;

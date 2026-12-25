@@ -15,7 +15,7 @@ import { clamp01 } from "@/lib/track";
  * ladder with a mark where each chapter starts, every part as long as its chapter over a common minimum, filled as far as
  * the story has come, the chapters' numbers at the marks. Where a precise pointer has room (margin-scale:) it stands at
  * the right margin and a chapter's name shows on hover and focus; elsewhere it is a native popover over the whole screen
- * with the names beside the numbers, opened from the header, so it works without JavaScript. The links are the chapters'
+ * with the names beside the numbers, opened from the header, and without JavaScript (plain-list:) it stands open in the page. The links are the chapters'
  * own; components/Fog.tsx takes them over. It reads the story on gsap.ticker, never React state.
  */
 export function ChapterIndex() {
@@ -61,17 +61,17 @@ export function ChapterIndex() {
       id={chapterListId}
       popover="auto"
       aria-label={header.chapters}
-      className="pointer-events-auto fixed inset-0 hidden size-full flex-col gap-8 overflow-y-auto bg-page p-margin text-chart-ink open:flex night:text-lamp margin-scale:right-margin margin-scale:left-auto margin-scale:my-auto margin-scale:flex margin-scale:h-3/5 margin-scale:w-auto margin-scale:overflow-visible margin-scale:bg-transparent margin-scale:p-0 margin-scale:transition-colors margin-scale:duration-beat margin-scale:scene-live:text-chart-ink margin-scale:scene-live:data-dark:text-lamp"
+      className="pointer-events-auto fixed inset-0 hidden size-full flex-col gap-8 overflow-y-auto bg-page p-margin text-chart-ink open:flex night:text-lamp plain-list:static plain-list:flex plain-list:h-auto plain-list:overflow-visible plain-list:p-0 margin-scale:right-margin margin-scale:left-auto margin-scale:my-auto margin-scale:flex margin-scale:h-3/5 margin-scale:w-auto margin-scale:overflow-visible margin-scale:bg-transparent margin-scale:p-0 margin-scale:transition-colors margin-scale:duration-beat margin-scale:scene-live:text-chart-ink margin-scale:scene-live:data-dark:text-lamp"
     >
       <button
         type="button"
         popoverTarget={chapterListId}
         popoverTargetAction="hide"
-        className={`${chartButton} self-end margin-scale:hidden`}
+        className={`${chartButton} self-end margin-scale:hidden plain-list:hidden`}
       >
         {header.close}
       </button>
-      <ol data-header-element="" className="flex grow flex-col">
+      <ol data-header-element="" className="flex grow flex-col plain-list:h-160">
         {chapterIds.map((id, index) => (
           <li key={id} className="group/part shrink-0 basis-6" style={{ flexGrow: chapterLength[id] }}>
             <a href={`#${id}`} className="group relative flex h-full gap-4 outline-none margin-scale:flex-row-reverse margin-scale:gap-2">

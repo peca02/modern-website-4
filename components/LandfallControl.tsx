@@ -7,7 +7,7 @@ import { landfallControl } from "@/lib/content";
 import { controlPlace } from "@/lib/controlPlace";
 import { gsap, motion, ScrollSmoother, useGSAP } from "@/lib/gsap";
 import { onJumpInto } from "@/lib/jump";
-import { holdfastLight, seaLights } from "@/lib/light";
+import { holdfastLight, notation, seaLights } from "@/lib/light";
 import { store, type LandfallAnswer } from "@/lib/store";
 import { scrollAtStory } from "@/lib/story";
 import { sample, type Key } from "@/lib/track";
@@ -16,6 +16,9 @@ const landfall = at("landfall", 0);
 
 /** What a visitor does to take the scroll back from the page. */
 const takesOver = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/** Said in the place of the options without JavaScript, where they cannot answer. */
+const answer = landfallControl.answer(landfallControl.options[holdfastLight] ?? "", notation);
 
 /** Scrolls the page to the tower as the visitor would: quickly over what is left at the rail, then the way itself. */
 function sailToTower(smoother: ScrollSmoother): gsap.core.Tween | null {
@@ -50,7 +53,7 @@ function sailToTower(smoother: ScrollSmoother): gsap.core.Tween | null {
  * the story has turned her itself the question is over, until the story comes back before that; going back above
  * Landfall, or a jump into it, forgets the answer. Tab reaches the group from anywhere and takes the page to the rail
  * (lib/controlPlace.ts). It writes store.interaction and reads the story every frame through gsap.ticker, never React
- * state.
+ * state. Without JavaScript the answer stands in words where the options would be.
  */
 export function LandfallControl() {
   const id = useId();
@@ -167,7 +170,7 @@ export function LandfallControl() {
     <fieldset ref={group} data-landfall-control="" className="min-w-0">
       <legend className="type-body mb-4 max-w-measure">{landfallControl.question}</legend>
       {seaLights.map((light, index) => (
-        <div key={light.rhythm} className="relative">
+        <div key={light.rhythm} className="relative scriptless:hidden">
           <label className="type-ui group flex w-fit items-center gap-3 py-2.5 pr-2 has-enabled:not-has-aria-disabled:cursor-pointer">
             <input
               type="radio"
@@ -184,7 +187,8 @@ export function LandfallControl() {
           </span>
         </div>
       ))}
-      <p ref={line} role="status" className="type-reading mt-2 min-h-lh" />
+      <p ref={line} role="status" className="type-reading mt-2 min-h-lh scriptless:hidden" />
+      <p className="type-body hidden max-w-measure scriptless:block">{answer}</p>
     </fieldset>
   );
 }

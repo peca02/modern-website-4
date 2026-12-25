@@ -11,7 +11,7 @@
 import { chromium } from "playwright";
 import { takeOver } from "./lib/clock.mjs";
 import { decodePng } from "./lib/png.mjs";
-import { ensureServer, scrollAtStory, stopServer } from "./lib/server.mjs";
+import { ensureServer, pageScrollAt, stopServer } from "./lib/server.mjs";
 
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
 const share = 0.92;
@@ -56,6 +56,7 @@ async function rowsOfText() {
     if (element.closest("[data-light-label]")) return "light label";
     if (element.closest("header nav")) return "chapter scale";
     if (element.closest("header button")) return "chapters button";
+    if (element.closest("footer")) return "footer";
     return element.closest("header") ? "wordmark" : "page";
   };
   const rows = [];
@@ -119,7 +120,7 @@ async function check(width, height, positions) {
         window.scrollTo(0, y);
         await window.__frames.run(0, 2);
         await window.__frames.run(100, 60);
-      }, scrollAtStory(bounds, position));
+      }, pageScrollAt(bounds, position, height));
       const { story, rows } = await page.evaluate(rowsOfText);
       const style = await page.addStyleTag({
         content: "body * { color: transparent !important; } [data-anchor-label] > *, [data-light-label] svg { visibility: hidden !important; }",

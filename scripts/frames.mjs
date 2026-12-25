@@ -14,7 +14,7 @@
 // comparisons stay with the canvas; the horizon probe and the final checks stay with shots.mjs, which leaves the clock
 // alone. CSS transitions run on real time, not on this clock.
 //
-// A position is a story position, optionally with the crank's winding (8.68@86). The page runs with reduced motion and a
+// A position is a story position (beyond 11 the page below the story, 12 the footer's end), optionally with the crank's winding (8.68@86). The page runs with reduced motion and a
 // frozen clock; with --live it runs with full motion and its clock, and a winding to 100 may name milliseconds after it,
 // each a shot of the climax (8.68@100+200+560). A position at Landfall's rail may name the light the visitor answers, 1
 // to 3 from the left, and with --live milliseconds after it (9.6#3+3000+6000). There a frame depends on the time before
@@ -27,7 +27,7 @@ import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { takeOver } from "./lib/clock.mjs";
 import { decodePng } from "./lib/png.mjs";
-import { ensureServer, root, scrollAtStory, stopServer } from "./lib/server.mjs";
+import { ensureServer, pageScrollAt, root, stopServer } from "./lib/server.mjs";
 
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
 /** Milliseconds per frame while the page settles, and the frames that takes (ScrollSmoother lags about 1.2 s). */
@@ -158,7 +158,7 @@ async function shoot(viewport) {
     };
 
     for (const { name, story, wound, answer, moments } of args.positions) {
-      await page.evaluate((y) => window.scrollTo(0, y), scrollAtStory(bounds, story));
+      await page.evaluate((y) => window.scrollTo(0, y), pageScrollAt(bounds, story, viewport.height));
       await run(0, 2);
       await run(settle.step, args.live ? settle.live : settle.still);
       if (wound !== null) {

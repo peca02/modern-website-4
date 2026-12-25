@@ -4,6 +4,7 @@ import { ChapterTitle } from "@/components/ChapterTitle";
 import { CrankControl } from "@/components/CrankControl";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Fog } from "@/components/Fog";
+import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { LandfallControl } from "@/components/LandfallControl";
@@ -109,8 +110,7 @@ export default function Home() {
             <Line id="calm" />
           </Chapter>
         </main>
-        {/* Where phase 8's footer will stand: the last chapter leaves over a screen height, like every other. */}
-        <div aria-hidden="true" className="h-svh" />
+        <Footer />
       </ScrollStage>
     </>
   );

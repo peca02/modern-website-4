@@ -49,6 +49,11 @@
 //   tab: Tab alone, from the top of the page, goes through the header and all three controls, the page going to where each
 //   answers, and back with Shift; from near by it scrolls there; a control lets the focus go once the story leaves its part
 //   or the crank is full, and the arrow keys scroll again; a closed control ignores its keys and a click.
+//   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
+//   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
+//   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
+//   under the story's end with nothing in it that takes the focus, the light label clear under its text on a phone, and the
+//   answer kept from the page.
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
 import "./lib/alias.mjs";
@@ -56,7 +61,7 @@ import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const { chapterIds, chapterLength, moments, thresholds } = await import("../lib/beats.ts");
-const { chapterTitles } = await import("../lib/content.ts");
+const { chapterTitles, site } = await import("../lib/content.ts");
 
 function parseArgs(argv) {
   const args = { only: null, port: 3101, reuse: false };
@@ -1079,7 +1084,7 @@ async function linesChecks(browser) {
     check(`lines the rooms move no title at ${width} x ${height}`, Math.abs(tops[0] - tops[1]) < 0.5, tops.join(" and "));
     // Measured in its chapter, which is one screen tall while pinned.
     const tall = await page.evaluate(() =>
-      Array.from(document.querySelectorAll("[data-text-column]")).flatMap((column) => {
+      Array.from(document.querySelectorAll("section[data-chapter] [data-text-column]")).flatMap((column) => {
         const chapter = column.closest("[data-chapter]");
         const top = column.getBoundingClientRect().top - chapter.getBoundingClientRect().top;
         return top < 0 || top + column.offsetHeight > window.innerHeight ? [`${chapter.dataset.chapter} from ${Math.round(top)}, ${column.offsetHeight} tall`] : [];
@@ -1412,7 +1417,87 @@ async function tabChecks(browser) {
   await stillContext.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks };
+const answerInWords = "The light on the right is Holdfast. It flashes three times every 15 seconds, and neither of the others does.";
+
+async function nojsChecks(browser) {
+  const screens = [["at the margin", 1440, 900], ["in the page", 375, 812], ["in the page", 768, 1024]];
+  await Promise.all(screens.map(async ([place, width, height]) => {
+    const at = `nojs at ${width} x ${height}`;
+    const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`http://localhost:${args.port}/`, { waitUntil: "load" });
+    const got = await page.evaluate((answer) => {
+      const shows = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getBoundingClientRect().height > 0;
+      const all = (selector) => Array.from(document.querySelectorAll(selector));
+      const nav = document.querySelector("#chapters");
+      return {
+        levels: all("h1, h2, h3, h4, h5, h6").filter(shows).map((heading) => heading.tagName[1]).join(""),
+        lost: all("main p, main dt, main dd, main legend, footer p").filter((line) => !shows(line)).map((line) => line.textContent),
+        controls: all("button, input, select, textarea").filter(shows).length,
+        answer: all("main p").some((line) => shows(line) && line.textContent === answer),
+        links: all("#chapters a").filter(shows).map((link) => link.hash.slice(1)),
+        targets: all('a[href^="#"]').filter((link) => !document.getElementById(link.hash.slice(1))).length,
+        place: getComputedStyle(nav).position === "fixed" ? "at the margin" : "in the page",
+        clear: nav.getBoundingClientRect().bottom <= document.querySelector("main").getBoundingClientRect().top,
+        wide: document.documentElement.scrollWidth - innerWidth,
+      };
+    }, answerInWords);
+    check(`${at} one h1, ten h2 and five h3 in order`, got.levels === "1222233333222222", got.levels);
+    // What only a control or its answer says stays away with it.
+    const expected = ["", "Last stone not yet lifted", "Clockwork run down"];
+    check(`${at} every line and reading shows`, got.lost.every((line) => expected.includes(line)), JSON.stringify(got.lost));
+    check(`${at} no control shows and Landfall gives its answer in words`, got.controls === 0 && got.answer, `${got.controls} controls, answer ${got.answer}`);
+    check(
+      `${at} the chapters' links stand ${place}`,
+      got.place === place && got.links.join() === chapterIds.join() && got.targets === 0 && (place === "at the margin" || got.clear),
+      JSON.stringify(got),
+    );
+    check(`${at} nothing is wider than the screen`, got.wide <= 0, `${got.wide}`);
+    await page.locator('#chapters a[href="#night"]').click();
+    const top = await page.locator("#night").evaluate((element) => element.getBoundingClientRect().top);
+    check(`${at} a chapter's link leads there`, page.url().endsWith("#night") && Math.abs(top) < 1, `${page.url()}, ${top}`);
+    await context.close();
+  }));
+
+  const { context, page } = await open(browser, { viewport: { width: 375, height: 812 } });
+  const session = await context.newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const read = nodes.filter((node) => !node.ignored);
+  const landmarks = read.map((node) => node.role?.value).filter((role) => ["banner", "main", "contentinfo"].includes(role));
+  check("nojs with JavaScript header, main and footer are landmarks, in this order", landmarks.join() === "banner,main,contentinfo", landmarks.join());
+  check("nojs with JavaScript the answer in words is kept from the page", !read.some((node) => node.name?.value === answerInWords));
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page
+    .waitForFunction(() => {
+      const footer = document.querySelector("footer").getBoundingClientRect();
+      return Math.abs(footer.bottom - innerHeight) < 1 && getComputedStyle(document.querySelector("[data-light-label]")).opacity === "1";
+    }, undefined, { polling: 50, timeout: 20_000 })
+    .catch(() => undefined);
+  const end = await page.evaluate(() => {
+    const footer = document.querySelector("footer");
+    const { top, bottom } = footer.getBoundingClientRect();
+    return {
+      top,
+      bottom: bottom - innerHeight,
+      text: Array.from(footer.querySelectorAll("p"), (line) => line.textContent),
+      focusable: footer.querySelectorAll("a, button, input, [tabindex]").length,
+      label: Number(getComputedStyle(document.querySelector("[data-light-label]")).opacity),
+      room: document.querySelector("[data-light-label]").getBoundingClientRect().top - footer.querySelector("[data-text-column]").getBoundingClientRect().bottom,
+      story: document.documentElement.dataset.story,
+    };
+  });
+  check(
+    "nojs with JavaScript the footer fills the last screen below the story's end",
+    Math.abs(end.top) < 1 && Math.abs(end.bottom) < 1 && end.story === "11.0000" && end.text.join() === [site.name, site.storyLine, site.credit].join() && end.focusable === 0,
+    JSON.stringify(end),
+  );
+  check("nojs with JavaScript the light label stands clear under the footer's text on a phone", end.label === 1 && end.room >= 16, `${end.label}, ${end.room} px`);
+  await context.close();
+}
+
+const suites = { header: headerChecks, tab: tabChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });
