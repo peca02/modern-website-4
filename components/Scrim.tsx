@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { edgeScrim, scrims, scrimTones, type ScrimTone } from "@/lib/beats";
+import { edgeScrim, layout, railingScrim, scrims, scrimTones, type ScrimTone } from "@/lib/beats";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { standsOverDark } from "@/lib/ground";
 import { watchJumps } from "@/lib/jump";
@@ -54,11 +54,14 @@ export function Scrim() {
         if (atOnce) edge.water = dark ? 1 : 0;
         else tween = gsap.to(edge, { water: dark ? 1 : 0, duration: motion().duration.set, ease: motion().ease.set });
       }
-      const shape = store.viewport.wide ? "wide" : "portrait";
+      const { wide, width, height } = store.viewport;
+      const shape = wide ? "wide" : "portrait";
+      const overRailing = wide && width / height < layout.railingAspect;
+      const edgeStrength = Math.max(sample(edgeScrim[shape], position), overRailing ? sample(railingScrim, position) : 0);
       for (const layer of layers) {
         if (!layer.element) continue;
         const share = layer.tone === "water" ? edge.water : 1 - edge.water;
-        const strength = (layer.place === "text" ? sample(scrims[shape][layer.tone], position) : share * sample(edgeScrim[shape], position)).toFixed(3);
+        const strength = (layer.place === "text" ? sample(scrims[shape][layer.tone], position) : share * edgeStrength).toFixed(3);
         if (strength === layer.shown) continue;
         layer.element.style.opacity = strength;
         layer.shown = strength;

@@ -160,6 +160,8 @@ export const chapterPlacement: Readonly<Record<ChapterId, Placement>> = {
 export const layout = {
   /** width / height at or above which a screen is wide (text left, subject right). */
   wideAspect: 1,
+  /** Below it a wide screen's right margin, with the chapter scale, comes over the lantern's railing (railingScrim). */
+  railingAspect: 1.5,
   /** Screens shorter than this get still frames and no pins, like reduced motion. */
   stillBelowHeight: 560,
 } as const;
@@ -614,11 +616,14 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("courses", 0.12), 0.92],
       [at("courses", 0.35), 0.7],
       [at("courses", 0.9), 0.7],
-      [at("shaft", 0.2), 0.62],
+      // The surf round the reef stands behind the rows' ends.
+      [at("shaft", 0.15), 0.85],
+      [at("shaft", 0.5), 0.85],
+      [at("shaft", 0.85), 0.62],
       [at("lantern", 0.05), 0.62],
       // The camera levels out and the bright evening sky comes behind the text.
-      [at("lantern", 0.3), 0.85],
-      [at("lantern", 0.85), 0.85],
+      [at("lantern", 0.3), 0.89],
+      [at("lantern", 0.85), 0.89],
       [at("climb", 0.1), 0],
       // The zoom on the weight brings the moonlit foam behind the light label, until the keeper's winding widens it again.
       [at("first-light", 0.02), 0],
@@ -644,7 +649,8 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("shaft", 0), 0.75],
       [at("shaft", 0.9), 0.75],
       [at("rooms", 0.1), 0.55],
-      [at("lantern", 0.15), 0.6],
+      [at("rooms", 0.45), 0.61],
+      [at("lantern", 0.15), 0.61],
       [at("lantern", 0.9), 0.55],
       [at("climb", 0.1), 0.15],
       [at("night", 0.95), 0.2],
@@ -705,7 +711,8 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("courses", 0.75), 0.66],
     [at("courses", 0.9), 0.73],
     [at("shaft", 0.05), 0.68],
-    [at("shaft", 0.2), 0.6],
+    [at("shaft", 0.4), 0.7],
+    [at("shaft", 0.6), 0.6],
     [at("rooms", 0.7), 0.6],
     [at("rooms", 0.8), 0.68],
     [at("lantern", 0), 0.68],
@@ -729,13 +736,11 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     // The crane and its jib stand behind the button.
     [at("foundation", 0.8), 0.32],
     [at("foundation", 0.88), 0.5],
-    [at("courses", 0.04), 0.5],
-    [at("courses", 0.06), 0.62],
+    [at("courses", 0.04), 0.62],
     [at("shaft", 0.2), 0.64],
     [at("rooms", 0), 0.6],
     [at("rooms", 0.22), 0.57],
-    [at("rooms", 0.32), 0.34],
-    [at("rooms", 0.47), 0.34],
+    [at("rooms", 0.3), 0.61],
     [at("rooms", 0.58), 0.65],
     [at("rooms", 0.95), 0.63],
     [at("lantern", 0.1), 0.36],
@@ -756,3 +761,15 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("holdfast", 0.72), 0],
   ],
 };
+
+/**
+ * On wide screens narrower than layout.railingAspect the gallery's dark railing reaches under the scale while the
+ * lantern stands before the bright evening sky: there the edge's scrim is at least this strong.
+ */
+export const railingScrim: readonly Key[] = [
+  [at("lantern", 0.29), 0],
+  [at("lantern", 0.36), 0.66],
+  [at("lantern", 0.5), 0.74],
+  [at("lantern", 0.583), 0.74],
+  [at("lantern", 0.62), 0],
+];
