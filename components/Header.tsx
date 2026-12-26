@@ -23,7 +23,7 @@ export function Header() {
       >
         {header.skip}
       </a>
-      <Ground of="wordmark">
+      <Ground of="wordmark" className="wide:delay-(--transition-duration-beat)">
         <a
           href={`#${chapterIds[0]}`}
           data-header-element=""

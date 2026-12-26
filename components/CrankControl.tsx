@@ -179,7 +179,7 @@ export function CrankControl() {
   });
 
   return (
-    <div data-text="" className="flex items-stretch gap-4 scriptless:hidden">
+    <div data-text="course" className="flex items-stretch gap-4 scriptless:hidden">
       <div
         ref={box}
         data-crank-control=""

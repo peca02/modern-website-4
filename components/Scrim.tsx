@@ -30,7 +30,7 @@ type Shades = Record<ScrimTone, number>;
  * scale or its button, and along the top on portrait, behind the button and the wordmark. It lies over the canvas and under everything else, only while the scene is live.
  * Its strength follows the story (lib/beats.ts scrims and edgeScrim) on gsap.ticker, never React state; what is bound to
  * a change goes over in time, wherever the scroll rests: from one chapter's scrim to the next one's where the texts
- * change (components/TextMotion.tsx), and the edge's tone as the scale on it changes colour.
+ * change, as the old one goes (components/TextMotion.tsx), and the edge's tone as the scale on it changes colour.
  */
 export function Scrim() {
   const root = useRef<HTMLDivElement>(null);
@@ -69,7 +69,11 @@ export function Scrim() {
         change = null;
         text.from = { ...text.shown };
         text.over = atOnce ? 1 : 0;
-        if (!atOnce) change = gsap.to(text, { over: 1, duration: motion().duration.set, ease: motion().ease.set });
+        if (!atOnce) {
+          const { duration, ease } = motion();
+          // Only in the last beat of the exit, when the leaving text has nearly gone: it cannot be read on the new one's scrim.
+          change = gsap.to(text, { over: 1, duration: duration.set, delay: duration.exit - duration.beat, ease: ease.set });
+        }
       }
       const { wide, width, height } = store.viewport;
       const shape = wide ? "wide" : "portrait";

@@ -14,7 +14,7 @@ export { gsap, ScrollSmoother, ScrollTrigger, SplitText, useGSAP };
  * (@theme static) and are read once on the client, so CSS transitions and GSAP share one source.
  */
 export type CurveName = "set" | "lift" | "flash" | "flat";
-export type DurationName = "beat" | "set" | "tide";
+export type DurationName = "beat" | "exit" | "set" | "tide";
 
 export type Motion = {
   /** GSAP ease names: set (arrivals), lift (rising, leaving), flash (light), flat (scroll-linked). */
@@ -53,6 +53,7 @@ export function motion(): Motion {
     },
     duration: {
       beat: readDuration(style, "beat"),
+      exit: readDuration(style, "exit"),
       set: readDuration(style, "set"),
       tide: readDuration(style, "tide"),
     },

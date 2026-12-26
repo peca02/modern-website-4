@@ -1,6 +1,7 @@
 import { Moment } from "@/components/Moment";
 import { isMomentId, moments, timeOfDay } from "@/lib/beats";
 import { lines, type LineCopy, type LineId } from "@/lib/content";
+import { lineEntrance } from "@/lib/entrances";
 import { figures } from "@/lib/figures";
 import { clockTime } from "@/lib/hours";
 
@@ -19,7 +20,7 @@ export function Line({ id }: Readonly<{ id: LineId }>) {
   const hour = kind === "log" && moment ? clockTime(timeOfDay(moments[moment][0])) : null;
   const words = withUnits(text(figures));
   const line = (
-    <p data-text="" className={`${kindClass[kind]} max-w-measure`}>
+    <p data-text={lineEntrance(id, kind)} className={`${kindClass[kind]} max-w-measure`}>
       {hour && <time dateTime={hour}>{hour}</time>}
       {hour ? `. ${words}` : words}
     </p>

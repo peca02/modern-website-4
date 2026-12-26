@@ -12,6 +12,11 @@
 //   lines that take turns show together, and wherever the scroll rests one whole text stands, on a wide screen with the
 //   smooth scroll and on a phone without it; a text that is out takes no pointer; and in the browser's own frames of a
 //   smooth scroll no row of text jumps by a pixel, at a display scale of 125 % and at 100 %.
+//   entrances: how the texts come and go: each by its own motion (rows sliding in from both sides, a rise from below a
+//   waterline, out of the depth and past the camera, under a beam), the rows of an entrance those the browser lays at
+//   rest, at five widths; each stands whole at the end without a style or an element left over, scrolling back too, where
+//   the climb's lines come back from the camera; a window that changes its width ends them; a jump and reduced motion
+//   play none; a screen reader's names stay the same.
 //   lines: each line of the chapters' text shows at its moment (lib/beats.ts moments, read from there) and only then,
 //   down the page and back up, none over another where they take turns, without moving the title; every chapter's text
 //   fits one screen; the served HTML holds every line under one h1, ten h2 and five h3; the hero's tide reading falls to
@@ -933,7 +938,11 @@ const calm = holdfastAt(0.69);
 /** Holdfast's log line once its fade has come to rest (or 10 s have passed), and the title and where it stands. */
 async function holdfastState(page, opacity) {
   await page
-    .waitForFunction((goal) => getComputedStyle(document.querySelector('[data-moment="calm"] [data-text]')).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
+    .waitForFunction(
+      (goal) => document.documentElement.dataset.texts === "settled" && getComputedStyle(document.querySelector('[data-moment="calm"] [data-text]')).opacity === goal,
+      String(opacity),
+      { polling: 50, timeout: 10_000 },
+    )
     .catch(() => undefined);
   return page.evaluate(() => ({
     opacity: Number(getComputedStyle(document.querySelector('[data-moment="calm"] [data-text]')).opacity),
@@ -1018,7 +1027,11 @@ function textsDue(position) {
 /** Every text, inside every moment. */
 const allDue = { chapter: "all", moments: Object.fromEntries(Object.keys(moments).map((id) => [id, true])) };
 
-/** Waits until every text shows or hides as it should (or 10 s have passed) and returns those that do not, and any that stand over one another. */
+/**
+ * Waits until every text shows or hides as it should and none is on its way (or 10 s have passed) and returns those that do
+ * not, any that stand over one another, and any on which its motion has left a style or an element. First light's title
+ * keeps the weight it is given.
+ */
 async function textsAstray(page, due) {
   const astray = (goal) => {
     const name = (text) => `${text.closest("section[data-chapter]").dataset.chapter} "${text.textContent.slice(0, 20)}"`;
@@ -1035,7 +1048,11 @@ async function textsAstray(page, due) {
         .filter((other) => other.box.top < box.bottom - 1 && box.top < other.box.bottom - 1)
         .map((other) => `${name(text)} over ${name(other.text)}`),
     );
-    return [...wrong, ...over];
+    const left = shown
+      .filter(({ text }) => (text.getAttribute("style") ?? "").replace(/font-weight: \d+;/, "").trim() !== "" || (text.matches('h1 *, h2, h3, p') && text.querySelector("div")))
+      .map(({ text }) => `${name(text)} left with ${text.getAttribute("style")}`);
+    const moving = document.documentElement.dataset.texts === "settled" ? [] : ["texts on their way"];
+    return [...wrong, ...over, ...left, ...moving];
   };
   await page.waitForFunction(`(${astray})(${JSON.stringify(due)}).length === 0`, undefined, { polling: 50, timeout: 10_000 }).catch(() => undefined);
   return page.evaluate(astray, due);
@@ -1043,9 +1060,10 @@ async function textsAstray(page, due) {
 
 /**
  * Scrolls the page through a list of stops, frame by frame, `seconds` from each to the next, and waits after the last
- * until the texts have come to rest. Records on every frame the texts that show with their opacity and how far each
- * has moved on screen since it showed first, and returns what no visitor may see: a text that moves, two that take
- * turns showing together, and a page at rest without one whole text.
+ * until the texts have come to rest. Records on every frame the texts that show with their opacity and how far the column
+ * of each has moved on screen (a text itself moves only as it comes and goes), and returns what no visitor may see: a
+ * column that moves, a text at rest anywhere but in its place, two that take turns showing together, and a page at rest
+ * without one whole text.
  */
 async function rideThrough(page, stops, seconds) {
   return page.evaluate(
@@ -1056,7 +1074,9 @@ async function rideThrough(page, stops, seconds) {
         for (let round = element.closest("[data-moment]"); round; round = round.parentElement.closest("[data-moment]")) moments.push(round);
         // What takes turns with others in one place: each child of a cell (components/Turns.tsx) holds one of them.
         const turn = moments.at(-1) && getComputedStyle(moments.at(-1).parentElement).display === "grid" ? moments.at(-1) : null;
-        return { element, chapter: chapter.dataset.chapter, stage: chapter.querySelector("[data-stage]"), turn, top: null };
+        const column = chapter.querySelector("[data-text-column]");
+        // At rest where the ride starts, so in its place, whether it shows or not.
+        return { element, chapter: chapter.dataset.chapter, stage: chapter.querySelector("[data-stage]"), column, turn, top: column.getBoundingClientRect().top, place: element.getBoundingClientRect() };
       });
       const faults = new Set();
       const moved = {};
@@ -1066,9 +1086,7 @@ async function rideThrough(page, stops, seconds) {
         frames += 1;
         const showing = texts.filter(({ element, stage }) => Number(getComputedStyle(element).opacity) * Number(getComputedStyle(stage).opacity) > 0);
         for (const text of showing) {
-          const { top } = text.element.getBoundingClientRect();
-          text.top ??= top;
-          const by = Math.abs(top - text.top);
+          const by = Math.abs(text.column.getBoundingClientRect().top - text.top);
           if (by > (moved[text.chapter] ?? 0)) moved[text.chapter] = by;
         }
         if (new Set(showing.map(({ chapter }) => chapter)).size > 1) faults.add(`${[...new Set(showing.map(({ chapter }) => chapter))].join(" with ")} at ${story()}`);
@@ -1086,18 +1104,23 @@ async function rideThrough(page, stops, seconds) {
           look();
         }
       }
-      // At rest: the smooth scroll has arrived and every opacity has stood still for a while.
+      // At rest: the smooth scroll has arrived, no text is on its way and every opacity has stood still for a while.
       let still = 0;
       let last = "";
       const since = performance.now();
       while (still < 15 && performance.now() - since < 8000) {
         await frame();
         const now = `${story()} ${look().map(({ element }) => getComputedStyle(element).opacity).join()}`;
-        still = now === last ? still + 1 : 0;
+        still = now === last && document.documentElement.dataset.texts === "settled" ? still + 1 : 0;
         last = now;
       }
       const rest = look();
       if (rest.length === 0 || rest.some(({ element }) => getComputedStyle(element).opacity !== "1")) faults.add(`no whole text at rest at ${story()}`);
+      if (document.documentElement.dataset.texts !== "settled") faults.add(`texts still on their way at ${story()}`);
+      for (const { element, place } of rest) {
+        const { left, top } = element.getBoundingClientRect();
+        if (Math.abs(left - place.left) > 0.01 || Math.abs(top - place.top) > 0.01) faults.add(`"${element.textContent.slice(0, 20)}" rests ${left - place.left}, ${top - place.top} px off its place`);
+      }
       for (const [chapter, by] of Object.entries(moved)) if (by > 0) faults.add(`${chapter} moved by ${by.toFixed(4)} px`);
       return { frames, faults: [...faults] };
     },
@@ -1119,7 +1142,8 @@ async function rowsAstray(browser, viewport, scale, positions) {
   let frames = [];
   session.on("Page.screencastFrame", ({ data, sessionId }) => {
     frames.push(data);
-    void session.send("Page.screencastFrameAck", { sessionId });
+    // One may still arrive while the page closes.
+    session.send("Page.screencastFrameAck", { sessionId }).catch(() => undefined);
   });
   await page.mouse.move(viewport.width / 2, viewport.height / 2);
   const faults = [];
@@ -1194,6 +1218,7 @@ async function textsChecks(browser) {
           await page.evaluate((y) => window.scrollTo(0, y), stops[0]);
           await page.waitForFunction((y) => Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("#smooth-content")).transform).m42 + (getComputedStyle(document.querySelector("#smooth-wrapper")).position === "fixed" ? y : 0)) < 0.5, stops[0], { polling: 50, timeout: 10_000 });
           await page.waitForTimeout(1200);
+          await settledTexts(page);
           const got = await rideThrough(page, stops, seconds);
           frames += got.frames;
           faults.push(...got.faults);
@@ -1239,6 +1264,186 @@ async function textsChecks(browser) {
   check("texts no row jumps by a pixel while the page scrolls", shaking.length === 0, shaking.length > 0 ? shaking.join("; ") : `${rides.reduce((sum, { seen }) => sum + seen, 0)} frames`);
   check("texts only the one that stands takes the pointer", Object.entries(takes).every(([id, events]) => events === (id === "courses" ? "auto" : "none")), JSON.stringify(takes));
   await context.close();
+}
+
+/** Watches every text frame by frame: by which motions it came or went, and the rows into which a course was parted. */
+async function watchEntrances(page) {
+  await page.evaluate(() => {
+    const seen = new Map();
+    window.__entrances = { seen, moving: 0 };
+    const step = () => {
+      requestAnimationFrame(step);
+      if (document.documentElement.dataset.texts !== "moving") return;
+      window.__entrances.moving += 1;
+      for (const text of document.querySelectorAll("[data-text]")) {
+        const { opacity, clipPath, maskImage, fontWeight } = getComputedStyle(text);
+        if (Number(opacity) === 0) continue;
+        const key = text.closest("[data-moment]")?.dataset.moment ?? "";
+        const name = `${text.closest("section[data-chapter]").dataset.chapter} ${key} ${text.tagName}`;
+        const got = seen.get(name) ?? { rows: null, sides: "", sideways: false, clip: false, small: false, large: false, mask: false, heavy: false };
+        seen.set(name, got);
+        const { a, e } = new DOMMatrix(getComputedStyle(text).transform);
+        const rows = text.matches("h1 *, h2, h3, p") ? Array.from(text.querySelectorAll("div")) : [];
+        if (rows.length > 0) {
+          got.rows = rows.map((row) => row.textContent);
+          const sides = rows.map((row) => Math.sign(new DOMMatrix(getComputedStyle(row).transform).e));
+          if (sides.every((side) => side !== 0)) got.sides = sides.map((side) => (side < 0 ? "l" : "r")).join("");
+        }
+        if (Math.abs(e) > 0.5) got.sideways = true;
+        if (clipPath !== "none") got.clip = true;
+        if (a < 0.99) got.small = true;
+        if (a > 1.01) got.large = true;
+        if (maskImage !== "none") got.mask = true;
+        if (Number(fontWeight) > 400 && text.matches("h2")) got.heavy = true;
+      }
+    };
+    step();
+  });
+  /** What was seen since the last time it was asked, and the rows in which the browser lays every text of plain words that shows now. */
+  return () =>
+    page.evaluate(() => {
+      const { seen, moving } = window.__entrances;
+      const got = Object.fromEntries(seen);
+      seen.clear();
+      window.__entrances.moving = 0;
+      const laid = {};
+      for (const text of document.querySelectorAll('[data-text="course"]')) {
+        const words = text.firstChild;
+        if (getComputedStyle(text).opacity !== "1" || !(words instanceof Text) || text.childNodes.length > 1) continue;
+        const range = document.createRange();
+        const rows = [];
+        let row = -Infinity;
+        for (let i = 0; i < words.length; i += 1) {
+          range.setStart(words, i);
+          range.setEnd(words, i + 1);
+          const box = Array.from(range.getClientRects()).at(-1);
+          if (words.data[i] !== " " && box && box.top > row + 1) {
+            row = box.top;
+            rows.push("");
+          }
+          rows[rows.length - 1] += words.data[i];
+        }
+        laid[`${text.closest("section[data-chapter]").dataset.chapter} ${text.closest("[data-moment]")?.dataset.moment ?? ""} ${text.tagName}`] = rows.map((one) => one.trim());
+      }
+      return { got, laid, moving };
+    });
+}
+
+const settledTexts = (page) => page.waitForFunction(() => document.documentElement.dataset.texts === "settled", undefined, { polling: 50, timeout: 10_000 }).catch(() => undefined);
+
+async function entrancesChecks(browser) {
+  // Every course by itself: just after each change of text and each moment that brings one, down the page.
+  const rising = /-log$|^climb-|^flood$|^calm$/;
+  const brings = Object.entries(moments).flatMap(([id, [from]]) => (Number.isFinite(from) && !rising.test(id) ? [from] : []));
+  const starts = [...chapterIds.slice(1).map((id) => textSpan(id)[0]), ...brings];
+  const stops = [...new Set(starts.map((from) => Number((from + 0.006).toFixed(4))))].sort((a, b) => a - b);
+  const sizes = [[1440, 900], [1920, 945], [1024, 768], [768, 1024], [375, 812]];
+  const parts = 4;
+  const share = Math.ceil(stops.length / parts);
+  const rowsWrong = [];
+  let rowsSeen = 0;
+  const walks = sizes.flatMap(([width, height]) =>
+    Array.from({ length: parts }, (_, part) => async () => {
+      const { context, page } = await open(browser, { viewport: { width, height } });
+      const own = stops.slice(part * share, (part + 1) * share);
+      await scrollToStory(page, own[0] - 0.05);
+      await settledTexts(page);
+      const look = await watchEntrances(page);
+      for (const stop of own) {
+        await scrollToStory(page, stop);
+        await settledTexts(page);
+        const { got, laid } = await look();
+        for (const [name, { rows, sides }] of Object.entries(got)) {
+          if (!rows || !laid[name]) continue;
+          rowsSeen += 1;
+          if (rows.join("|") !== laid[name].join("|")) rowsWrong.push(`${width} ${name}: ${rows.join(" | ")} for ${laid[name].join(" | ")}`);
+          if (sides !== "" && sides !== "lr".repeat(rows.length).slice(0, rows.length)) rowsWrong.push(`${width} ${name}: rows from ${sides}`);
+        }
+      }
+      await context.close();
+    }),
+  );
+  // A few pages at once, so that frames stay fast.
+  const queue = [...walks];
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let walk = queue.shift(); walk; walk = queue.shift()) await walk();
+  }));
+  check("entrances every course comes in the rows it stands in", rowsWrong.length === 0 && rowsSeen >= 20 * sizes.length, rowsWrong.length > 0 ? rowsWrong.join("; ") : `${rowsSeen} texts at ${sizes.length} widths`);
+
+  const show = (name, ok, seen) => check(`entrances ${name}`, Boolean(ok), ok ? "" : JSON.stringify(seen));
+  /** Goes from one position to the next and returns by which motions the texts named came and went. */
+  const kinds = async (page, look, position) => {
+    await scrollToStory(page, position);
+    await settledTexts(page);
+    const wrong = await textsAstray(page, textsDue(Number(await page.getAttribute("html", "data-story"))));
+    return { ...(await look()), wrong };
+  };
+  const names = async (context, page) => {
+    const session = await context.newCDPSession(page);
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    await session.detach();
+    // The readings and the controls follow the story.
+    return nodes.filter((node) => !node.ignored && ["heading", "StaticText"].includes(node.role?.value)).map((node) => node.name.value);
+  };
+
+  const { context, page } = await open(browser);
+  await scrollToStory(page, 0.6);
+  const before = (await names(context, page)).filter((name) => name in Object.fromEntries(Object.values(chapterTitles).map((title) => [title, true])));
+  const look = await watchEntrances(page);
+  const wrong = [];
+  const take = async (position) => {
+    const { got, wrong: astray } = await kinds(page, look, position);
+    wrong.push(...astray.map((one) => `${position}: ${one}`));
+    return got;
+  };
+  let got = await take(1.95);
+  show("Courses: the title, the paragraph and the control slide in, the readings rise", got["courses  H2"]?.rows && got["courses  P"]?.sides.startsWith("lr") && got["courses  DIV"]?.sideways && got["courses  DL"]?.clip && !got["courses  DL"].sideways, got);
+  got = await take(5.95);
+  show("the climb's title slides in", got["climb climb-title H2"]?.rows && !got["climb climb-title H2"].small, got);
+  got = await take(6.2);
+  show("the climb: the title passes the camera, the line comes from the depth", got["climb climb-title H2"]?.large && got["climb climb-door P"]?.small && !got["climb climb-door P"].large, got);
+  got = await take(6.05);
+  show("the climb, scrolling back: the line recedes, the title comes back from the camera", got["climb climb-title H2"]?.large && !got["climb climb-title H2"].small && got["climb climb-door P"]?.small && !got["climb climb-door P"].large, got);
+  await take(7.3);
+  got = await take(8.99);
+  show("Landfall: a beam passes over the title, heavier at first, and the line", got["landfall  H2"]?.mask && got["landfall  H2"].heavy && got["landfall offing P"]?.mask, got);
+  got = await take(9.5);
+  show("the question comes under the beam as one", got["landfall question FIELDSET"]?.mask && !got["landfall question FIELDSET"].sideways, got);
+  check("entrances each text stands whole and bare when it has come", wrong.length === 0, wrong.join("; "));
+  await scrollToStory(page, 0.6);
+  await settledTexts(page);
+  const after = (await names(context, page)).filter((name) => before.includes(name));
+  check("entrances the names a screen reader gives stay the same", before.length > 0 && before.join("|") === after.join("|"), `${before.length} and ${after.length}`);
+
+  // In the middle of an entrance: the window's width changes, or the page jumps.
+  const middle = async (position) => {
+    await scrollToStory(page, position - 0.05);
+    await settledTexts(page);
+    await page.evaluate((y) => window.scrollTo(0, y), Math.round(screensBetween(0, position + 0.05) * 900));
+    await page.waitForFunction(() => document.querySelector("[data-text] div:not([data-text] div div)") !== null && document.documentElement.dataset.texts === "moving", undefined, { polling: "raf", timeout: 10_000 });
+  };
+  await middle(textSpan("foundation")[0]);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.waitForFunction(() => window.innerWidth === 1200, undefined, { polling: "raf" });
+  const resized = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.documentElement.dataset.texts)))));
+  check("entrances a window that changes its width ends one under way", resized === "settled", resized);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scrollToStory(page, 0.6);
+  await settledTexts(page);
+  await look();
+  await page.locator('header nav a[href="#shaft"]').click();
+  await landed(page, 3);
+  const jumped = await look();
+  const astray = await textsAstray(page, textsDue(3));
+  check("entrances none plays under a jump", jumped.moving === 0 && astray.length === 0, `${jumped.moving} frames; ${astray.join("; ")}`);
+  await context.close();
+
+  const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
+  const lookStill = await watchEntrances(still);
+  for (const position of [1.95, 6.2, 9.5]) await scrollToStory(still, position);
+  const quiet = await lookStill();
+  check("entrances none plays with reduced motion", quiet.moving === 0, `${quiet.moving} frames`);
+  await stillContext.close();
 }
 
 async function linesChecks(browser) {
@@ -1869,7 +2074,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, entrances: entrancesChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });
