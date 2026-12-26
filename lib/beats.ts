@@ -617,6 +617,11 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("lantern", 0.3), 0.85],
       [at("lantern", 0.85), 0.85],
       [at("climb", 0.1), 0],
+      // The zoom on the weight brings the moonlit foam behind the light label, until the keeper's winding widens it again.
+      [at("first-light", 0.02), 0],
+      [at("first-light", 0.07), 0.55],
+      [at("first-light", 0.36), 0.55],
+      [at("first-light", 0.46), 0],
     ],
   },
   portrait: {
