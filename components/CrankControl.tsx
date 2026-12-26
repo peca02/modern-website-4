@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { at, thresholds } from "@/lib/beats";
+import { at, textSpan, thresholds } from "@/lib/beats";
 import { crankPerTurn, crankWound } from "@/lib/build";
 import { crankControl } from "@/lib/content";
 import { controlPlace } from "@/lib/controlPlace";
@@ -58,7 +58,7 @@ export function CrankControl() {
     if (!boxElement || !field) return;
     const { interaction } = store;
     const shown = { wound: -1, percent: -1 };
-    const place = controlPlace([field], "first-light", thresholds.crankEnabled);
+    const place = controlPlace([field], "first-light", [thresholds.crankEnabled, textSpan("first-light")[1]]);
     /**
      * The visitor's own winding, 0 to 100; interaction.crank follows it (over a beat for keys, at once for a drag). A
      * winding at or below the keeper's counts as none, so scrolling back after letting the crank go to the keeper's
@@ -179,7 +179,7 @@ export function CrankControl() {
   });
 
   return (
-    <div className="flex items-stretch gap-4 scriptless:hidden">
+    <div data-text="" className="flex items-stretch gap-4 scriptless:hidden">
       <div
         ref={box}
         data-crank-control=""

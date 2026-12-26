@@ -8,7 +8,7 @@ export function Room({ id }: Readonly<{ id: RoomId }>) {
   return (
     <Moment id={id}>
       <div className="flex flex-col gap-3">
-        <h3 className="type-title">{roomTitles[id]}</h3>
+        <h3 data-text="" className="type-title">{roomTitles[id]}</h3>
         <Line id={`${id}-log`} />
       </div>
     </Moment>

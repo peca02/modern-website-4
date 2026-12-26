@@ -35,7 +35,7 @@ function readingAt(wound: number, aboveHighWater: number): string {
  * above high water, set like the notation's height; scrolling back below that hides it again. In First light it builds
  * up as the light does, from the winding the DOM computes (lib/build.ts clockworkAt), so it follows the crank and the
  * keeper back and forth until the winding is full and stays with the crank's latch: "F W 42m" once the lamp burns,
- * "Fl W 42m" once the lens turns, the full notation at the climax. It also gives way while a chapter's text passes over
+ * "Fl W 42m" once the lens turns, the full notation at the climax. It also gives way while a text stands or passes over
  * its place. Hidden from assistive technology: the readings in Courses give the same height, and First light's text
  * the light's rhythm.
  */

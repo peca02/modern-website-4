@@ -7,6 +7,10 @@
 // state on <html> or on an element, never for a fixed time. Exits with 1 when any check fails.
 //
 // The checks so far (phase 2 starts this script; phase 12 completes it with PROMPT.md §9.10):
+//   texts: every text stands in its place: through every change of text, down and back, at a visitor's pace, flying past
+//   and turning back in the middle of one, no text on screen moves, no two chapters' texts and no two of a chapter's
+//   lines that take turns show together, and wherever the scroll rests one whole text stands, on a wide screen with the
+//   smooth scroll and on a phone without it; a text that is out takes no pointer.
 //   lines: each line of the chapters' text shows at its moment (lib/beats.ts moments, read from there) and only then,
 //   down the page and back up, none over another where they take turns, without moving the title; every chapter's text
 //   fits one screen; the served HTML holds every line under one h1, ten h2 and five h3; the hero's tide reading falls to
@@ -34,7 +38,8 @@
 //   opens again before it; scrolling back above Landfall forgets the answer; with reduced motion it answers too.
 //   holdfast: the keeper's log line is hidden through the storm, shows from the calm on, goes again on scrolling back and
 //   never moves the title; it stays in the accessibility tree while hidden; the story reaches 11 with the page's last
-//   screen height below it, in full motion and in flow; with reduced motion the line always shows.
+//   screen height below it, the text gone as the footer comes in, in full motion and in flow; with reduced motion the
+//   line always shows.
 //   readings: the readings in Courses step up when the control sets the stone (one more stone, the closing stone's
 //   weight, the top at the solid base's top), the light label appears when the readings' top clears high water, reads
 //   the same height and goes again when the story scrolls back below that, and the labels that follow the scene stay
@@ -64,7 +69,7 @@ import "./lib/alias.mjs";
 import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
 
-const { chapterIds, chapterLength, moments, thresholds } = await import("../lib/beats.ts");
+const { chapterIds, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
 const { chapterTitles, site } = await import("../lib/content.ts");
 
 function parseArgs(argv) {
@@ -923,13 +928,14 @@ async function landfallChecks(browser) {
 // Mirrors lib/beats.ts thresholds.calm.
 const calm = holdfastAt(0.69);
 
-/** Holdfast's log line once its fade has come to rest (or 10 s have passed), and where the title stands. */
+/** Holdfast's log line once its fade has come to rest (or 10 s have passed), and the title and where it stands. */
 async function holdfastState(page, opacity) {
   await page
-    .waitForFunction((goal) => getComputedStyle(document.querySelector('[data-moment="calm"]')).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
+    .waitForFunction((goal) => getComputedStyle(document.querySelector('[data-moment="calm"] [data-text]')).opacity === goal, String(opacity), { polling: 50, timeout: 10_000 })
     .catch(() => undefined);
   return page.evaluate(() => ({
-    opacity: Number(getComputedStyle(document.querySelector('[data-moment="calm"]')).opacity),
+    opacity: Number(getComputedStyle(document.querySelector('[data-moment="calm"] [data-text]')).opacity),
+    title: Number(getComputedStyle(document.querySelector("#holdfast-title")).opacity),
     titleTop: document.querySelector("#holdfast-title").getBoundingClientRect().top,
     story: Number(document.documentElement.dataset.story),
   }));
@@ -972,11 +978,11 @@ async function holdfastChecks(browser) {
   check("holdfast the log line goes on scrolling back into the storm", back.opacity === 0, JSON.stringify(back));
 
   await scrollToStory(page, 11);
-  const end = await holdfastState(page, 1);
+  const end = await holdfastState(page, 0);
   const span = await holdfastSpan(page);
   check(
-    "holdfast takes its whole length and the story reaches its end",
-    end.story === 11 && Math.abs(span.length - holdfastLength) < 0.01 && Math.abs(span.after) < 0.01 && end.titleTop < 0,
+    "holdfast takes its whole length and the story reaches its end, its text gone",
+    end.story === 11 && Math.abs(span.length - holdfastLength) < 0.01 && Math.abs(span.after) < 0.01 && end.opacity === 0 && end.title === 0,
     `${JSON.stringify(end)}, ${JSON.stringify(span)}`,
   );
   await context.close();
@@ -992,42 +998,158 @@ async function holdfastChecks(browser) {
   await stillContext.close();
 }
 
-/** Which lines should show at a story position: inside their moments, and First light's by the keeper's winding. */
-function linesDue(position) {
+/** Which texts should show at a story position: the standing chapter's, inside their moments, and First light's by the keeper's winding. */
+function textsDue(position) {
   const wound = position >= thresholds.crankAutoWound;
-  return Object.fromEntries(
-    Object.entries(moments).map(([id, [from, to]]) => {
-      const inState = id === "winding" ? !wound : id === "rhythm" ? wound : true;
-      return [id, position >= from && position < to && inState];
-    }),
+  const chapter = textChapterAt(position);
+  return {
+    chapter: position < textSpan(chapter)[1] ? chapter : null,
+    moments: Object.fromEntries(
+      Object.entries(moments).map(([id, [from, to]]) => {
+        const inState = id === "winding" ? !wound : id === "rhythm" ? wound : true;
+        return [id, position >= from && position < to && inState];
+      }),
+    ),
+  };
+}
+
+/** Every text, inside every moment. */
+const allDue = { chapter: "all", moments: Object.fromEntries(Object.keys(moments).map((id) => [id, true])) };
+
+/** Waits until every text shows or hides as it should (or 10 s have passed) and returns those that do not, and any that stand over one another. */
+async function textsAstray(page, due) {
+  const astray = (goal) => {
+    const name = (text) => `${text.closest("section[data-chapter]").dataset.chapter} "${text.textContent.slice(0, 20)}"`;
+    const stands = (text) => {
+      for (let round = text.closest("[data-moment]"); round; round = round.parentElement.closest("[data-moment]")) if (!goal.moments[round.dataset.moment]) return false;
+      return goal.chapter === "all" || text.closest("section[data-chapter]").dataset.chapter === goal.chapter;
+    };
+    const texts = Array.from(document.querySelectorAll("[data-text]"));
+    const wrong = texts.filter((text) => getComputedStyle(text).opacity !== (stands(text) ? "1" : "0")).map(name);
+    const shown = texts.filter((text) => getComputedStyle(text).opacity !== "0").map((text) => ({ text, box: text.getBoundingClientRect() }));
+    const over = shown.flatMap(({ text, box }, i) =>
+      shown
+        .slice(i + 1)
+        .filter((other) => other.box.top < box.bottom - 1 && box.top < other.box.bottom - 1)
+        .map((other) => `${name(text)} over ${name(other.text)}`),
+    );
+    return [...wrong, ...over];
+  };
+  await page.waitForFunction(`(${astray})(${JSON.stringify(due)}).length === 0`, undefined, { polling: 50, timeout: 10_000 }).catch(() => undefined);
+  return page.evaluate(astray, due);
+}
+
+/**
+ * Scrolls the page through a list of stops, frame by frame, `seconds` from each to the next, and waits after the last
+ * until the texts have come to rest. Records on every frame the texts that show with their opacity and how far each
+ * has moved on screen since it showed first, and returns what no visitor may see: a text that moves, two that take
+ * turns showing together, and a page at rest without one whole text.
+ */
+async function rideThrough(page, stops, seconds) {
+  return page.evaluate(
+    async ([offsets, duration]) => {
+      const texts = Array.from(document.querySelectorAll("[data-text]"), (element) => {
+        const chapter = element.closest("section[data-chapter]");
+        const moments = [];
+        for (let round = element.closest("[data-moment]"); round; round = round.parentElement.closest("[data-moment]")) moments.push(round);
+        // What takes turns with others in one place: each child of a cell (components/Turns.tsx) holds one of them.
+        const turn = moments.at(-1) && getComputedStyle(moments.at(-1).parentElement).display === "grid" ? moments.at(-1) : null;
+        return { element, chapter: chapter.dataset.chapter, stage: chapter.querySelector("[data-stage]"), turn, top: null };
+      });
+      const faults = new Set();
+      const moved = {};
+      const story = () => document.documentElement.dataset.story;
+      let frames = 0;
+      const look = () => {
+        frames += 1;
+        const showing = texts.filter(({ element, stage }) => Number(getComputedStyle(element).opacity) * Number(getComputedStyle(stage).opacity) > 0);
+        for (const text of showing) {
+          const { top } = text.element.getBoundingClientRect();
+          text.top ??= top;
+          const by = Math.abs(top - text.top);
+          if (by > (moved[text.chapter] ?? 0)) moved[text.chapter] = by;
+        }
+        if (new Set(showing.map(({ chapter }) => chapter)).size > 1) faults.add(`${[...new Set(showing.map(({ chapter }) => chapter))].join(" with ")} at ${story()}`);
+        const turns = new Set(showing.map(({ turn }) => turn).filter((turn) => turn));
+        if (turns.size > 1) faults.add(`${[...turns].map((turn) => turn.dataset.moment).join(" with ")} at ${story()}`);
+        return showing;
+      };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 1; i < offsets.length; i += 1) {
+        const started = performance.now();
+        for (let share = 0; share < 1; ) {
+          share = Math.min((performance.now() - started) / (1000 * duration), 1);
+          window.scrollTo(0, offsets[i - 1] + (offsets[i] - offsets[i - 1]) * share);
+          await frame();
+          look();
+        }
+      }
+      // At rest: the smooth scroll has arrived and every opacity has stood still for a while.
+      let still = 0;
+      let last = "";
+      const since = performance.now();
+      while (still < 15 && performance.now() - since < 8000) {
+        await frame();
+        const now = `${story()} ${look().map(({ element }) => getComputedStyle(element).opacity).join()}`;
+        still = now === last ? still + 1 : 0;
+        last = now;
+      }
+      const rest = look();
+      if (rest.length === 0 || rest.some(({ element }) => getComputedStyle(element).opacity !== "1")) faults.add(`no whole text at rest at ${story()}`);
+      for (const [chapter, by] of Object.entries(moved)) if (by > 0.1) faults.add(`${chapter} moved by ${by.toFixed(1)} px`);
+      return { frames, faults: [...faults] };
+    },
+    [stops, seconds],
   );
 }
 
-/** Waits until every line shows or hides as it should (or 10 s have passed) and returns those that do not, and any that stand over one another. */
-async function linesAstray(page, due) {
-  return page
-    .waitForFunction(
-      (goal) => Array.from(document.querySelectorAll("[data-moment]")).every((line) => getComputedStyle(line).opacity === (goal[line.dataset.moment] ? "1" : "0")),
-      due,
-      { polling: 50, timeout: 10_000 },
-    )
-    .catch(() => undefined)
-    .then(() =>
-      page.evaluate((goal) => {
-        const lines = Array.from(document.querySelectorAll("[data-moment]"));
-        const wrong = lines.filter((line) => getComputedStyle(line).opacity !== (goal[line.dataset.moment] ? "1" : "0")).map((line) => line.dataset.moment);
-        // A room's log line keeps its own state while its room is hidden.
-        const hidden = (line) => getComputedStyle(line).opacity === "0" || (line.parentElement?.closest("[data-moment]") ? hidden(line.parentElement.closest("[data-moment]")) : false);
-        const shown = lines.filter((line) => !hidden(line)).map((line) => ({ line, box: line.getBoundingClientRect() }));
-        const over = shown.flatMap(({ line, box }, i) =>
-          shown
-            .slice(i + 1)
-            .filter((other) => !line.contains(other.line) && !other.line.contains(line) && other.box.top < box.bottom - 1 && box.top < other.box.bottom - 1)
-            .map((other) => `${line.dataset.moment} over ${other.line.dataset.moment}`),
-        );
-        return [...wrong, ...over];
-      }, due),
-    );
+async function textsChecks(browser) {
+  const screens = [
+    ["wide", { viewport: { width: 1440, height: 900 } }],
+    ["on a phone", { viewport: { width: 375, height: 812 }, hasTouch: true }],
+  ];
+  /** Where the texts of a chapter change, in story positions; the last text's end is the footer's. */
+  const changes = chapterIds.slice(1).map((id) => textSpan(id)[0]);
+  await Promise.all(
+    screens.map(async ([name, options]) => {
+      const { height } = options.viewport;
+      const offset = (position) => Math.round(screensBetween(0, position) * height);
+      const ride = async (label, rides) => {
+        const { context, page } = await open(browser, options);
+        const faults = [];
+        let frames = 0;
+        for (const [stops, seconds] of rides) {
+          await page.evaluate((y) => window.scrollTo(0, y), stops[0]);
+          await page.waitForFunction((y) => Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("#smooth-content")).transform).m42 + (getComputedStyle(document.querySelector("#smooth-wrapper")).position === "fixed" ? y : 0)) < 0.5, stops[0], { polling: 50, timeout: 10_000 });
+          await page.waitForTimeout(1200);
+          const got = await rideThrough(page, stops, seconds);
+          frames += got.frames;
+          faults.push(...got.faults);
+        }
+        await context.close();
+        check(`texts ${label} ${name}`, faults.length === 0, faults.length > 0 ? faults.join("; ") : `${frames} frames`);
+      };
+      const around = (position) => [offset(position) - 0.3 * height, offset(position) + 0.4 * height];
+      const thereAndBack = (list) => list.map((position) => [[around(position)[0], around(position)[1], around(position)[0]], 1.2]);
+      const third = Math.ceil(changes.length / 3);
+      const end = offset(textSpan("holdfast")[1]) - 2;
+      await Promise.all([
+        ride("stand still while they change, the first ones", thereAndBack(changes.slice(0, third))),
+        ride("stand still while they change, the middle ones", thereAndBack(changes.slice(third, 2 * third))),
+        ride("stand still while they change, the last ones", thereAndBack(changes.slice(2 * third))),
+        ride("stand still when the page flies past", [[[0, end], 1.5], [[end, 0], 1.5], [[0, end], 5], [[end, 0], 5], [[0, end, 0], 0.05]]),
+        ride("stand still when the scroll turns back in the middle of a change", changes.slice(0, 6).map((position) => [[around(position)[0], around(position)[1], around(position)[0], around(position)[1]], 0.15])),
+      ]);
+    }),
+  );
+
+  const { context, page } = await open(browser);
+  await scrollToStory(page, 2.7);
+  const takes = await page.evaluate(() =>
+    Object.fromEntries(Array.from(document.querySelectorAll("section[data-chapter] [data-text-column]"), (column) => [column.closest("section[data-chapter]").dataset.chapter, getComputedStyle(column).pointerEvents])),
+  );
+  check("texts only the one that stands takes the pointer", Object.entries(takes).every(([id, events]) => events === (id === "courses" ? "auto" : "none")), JSON.stringify(takes));
+  await context.close();
 }
 
 async function linesChecks(browser) {
@@ -1043,36 +1165,34 @@ async function linesChecks(browser) {
   const served = Object.keys(moments).filter((id) => !html.includes(`data-moment="${id}"`));
   check("lines every line stands in the served HTML", served.length === 0, served.join(", "));
 
-  // Every line at its moment, and only then: in the middle of its span while its chapter's text is held, and just
-  // before the first line of a place that has one, on the way down and back up.
+  // Every line at its moment, and only then: in the middle of its span while its chapter's text stands, and just
+  // before the first line of a place that has one, and either side of every change of text, on the way down and back up.
   const middles = Object.entries(moments).flatMap(([, [from, to]]) => {
     if (!Number.isFinite(from)) return [];
-    const chapter = Math.floor(from);
-    const length = chapterLength[chapterIds[chapter]];
-    return [(from + Math.min(to, chapter + (length - 1) / length)) / 2, from - 0.004];
+    return [(from + Math.min(to, textSpan(chapterIds[Math.floor(from)])[1])) / 2, from - 0.004];
   });
-  const down = [...middles, 6.05, 8.3, 8.75].sort((a, b) => a - b);
+  const changes = chapterIds.flatMap((id) => [textSpan(id)[1] - 0.004, textSpan(id)[1] + 0.004]);
+  const down = [...middles, ...changes, 6.05, 8.3, 8.75].sort((a, b) => a - b);
   const walk = async (positions) => {
     const { context, page } = await open(browser);
     const astray = [];
     for (const position of positions) {
       await scrollToStory(page, position);
       const story = Number(await page.getAttribute("html", "data-story"));
-      const wrong = await linesAstray(page, linesDue(story));
+      const wrong = await textsAstray(page, textsDue(story));
       if (wrong.length > 0) astray.push(`${story}: ${wrong.join(", ")}`);
     }
     await context.close();
     return astray;
   };
-  const third = Math.ceil(down.length / 3);
-  const [first, second, last, back] = await Promise.all([
-    walk(down.slice(0, third)),
-    walk(down.slice(third, 2 * third)),
-    walk(down.slice(2 * third)),
+  const parts = 5;
+  const share = Math.ceil(down.length / parts);
+  const [back, ...forth] = await Promise.all([
     // Wound full, the clockwork stays full until the story is back above First light.
     walk([8.75, 7.9, 6.4, 6.05, 4.3, 4.05, 1.5]),
+    ...Array.from({ length: parts }, (_, i) => walk(down.slice(i * share, (i + 1) * share))),
   ]);
-  const astray = [...first, ...second, ...last];
+  const astray = forth.flat();
   check(`lines each shows at its moment and only then, none over another (${down.length} positions)`, astray.length === 0, astray.join("; "));
   check("lines they go and come again on scrolling back", back.length === 0, back.join("; "));
 
@@ -1086,11 +1206,11 @@ async function linesChecks(browser) {
     await scrollToStory(page, 4.4);
     tops.push(await titleTop());
     check(`lines the rooms move no title at ${width} x ${height}`, Math.abs(tops[0] - tops[1]) < 0.5, tops.join(" and "));
-    // Measured in its chapter, which is one screen tall while pinned.
+    // Measured in its stage, one screen tall while pinned.
     const tall = await page.evaluate(() =>
       Array.from(document.querySelectorAll("section[data-chapter] [data-text-column]")).flatMap((column) => {
         const chapter = column.closest("[data-chapter]");
-        const top = column.getBoundingClientRect().top - chapter.getBoundingClientRect().top;
+        const top = column.getBoundingClientRect().top - column.closest("[data-stage]").getBoundingClientRect().top;
         return top < 0 || top + column.offsetHeight > window.innerHeight ? [`${chapter.dataset.chapter} from ${Math.round(top)}, ${column.offsetHeight} tall`] : [];
       }),
     );
@@ -1108,11 +1228,10 @@ async function linesChecks(browser) {
   await context.close();
 
   const { context: stillContext, page: still } = await open(browser, { reducedMotion: "reduce" });
-  const all = Object.fromEntries(Object.keys(moments).map((id) => [id, true]));
   const stillAstray = [];
   for (const position of [0, 4.3, 8.8]) {
     await scrollToStory(still, position);
-    stillAstray.push(...(await linesAstray(still, all)));
+    stillAstray.push(...(await textsAstray(still, allDue)));
   }
   check("lines with reduced motion all show, one under another", stillAstray.length === 0, stillAstray.join(", "));
   await stillContext.close();
@@ -1661,7 +1780,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

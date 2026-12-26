@@ -58,7 +58,7 @@ export function Readings() {
   });
 
   return (
-    <dl ref={list} className="type-reading grid-readings">
+    <dl ref={list} data-text="" className="type-reading grid-readings">
       {terms.map((term) => (
         <Fragment key={term}>
           <dt>{copy[term].term}</dt>

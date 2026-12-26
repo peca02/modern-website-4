@@ -36,21 +36,21 @@ const sideColumnCentre = 0.22;
 
 /**
  * How far from the nearest text column on screen, as a share of the viewport's height, the horizon row must stand
- * for the sunset glow to stay whole; nearer, it eases back to the solved state, so the sky does not jump as text
- * scrolls toward the horizon (docs/ART_DIRECTION.md, Sky).
+ * for the sunset glow to stay whole; nearer, it eases back to the solved state (docs/ART_DIRECTION.md, Sky).
  */
 const glowMargin = 0.2;
 
-/** 0 where the horizon row lies behind a text column on screen, 1 from glowMargin away from every one. */
+/** 0 where the horizon row lies behind a text on screen, 1 from glowMargin away from every one; a text counts by its share. */
 function glowFreeAt(row: number, height: number): number {
-  let gap = Number.POSITIVE_INFINITY;
+  let free = 1;
   const { count, spans } = store.text;
   for (let i = 0; i < count; i += 1) {
     const span = spans[i];
     if (!span) continue;
-    gap = Math.min(gap, row < span.top ? span.top - row : row > span.bottom ? row - span.bottom : 0);
+    const gap = row < span.top ? span.top - row : row > span.bottom ? row - span.bottom : 0;
+    free = Math.min(free, 1 - span.share * (1 - smoothstep(0, glowMargin * height, gap)));
   }
-  return smoothstep(0, glowMargin * height, gap);
+  return free;
 }
 
 /**

@@ -19,7 +19,7 @@ export function Line({ id }: Readonly<{ id: LineId }>) {
   const hour = kind === "log" && moment ? clockTime(timeOfDay(moments[moment][0])) : null;
   const words = withUnits(text(figures));
   const line = (
-    <p className={`${kindClass[kind]} max-w-measure`}>
+    <p data-text="" className={`${kindClass[kind]} max-w-measure`}>
       {hour && <time dateTime={hour}>{hour}</time>}
       {hour ? `. ${words}` : words}
     </p>

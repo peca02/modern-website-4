@@ -27,22 +27,22 @@ export function isChapterId(value: string | undefined): value is ChapterId {
 const long = 3.25;
 /**
  * Rooms is long plus two screen heights: the rooms are furnished and the camera pulls back over the first `long`, the
- * tower closes over the next screen height, and the text changes over the last (docs/ART_DIRECTION.md, Chapters).
+ * tower closes over the next screen height, and over the last the camera starts toward the top, the text changing on the
+ * way (docs/ART_DIRECTION.md, Chapters).
  */
 const roomsScreens = { furnished: long, closing: 1, change: 1 } as const;
 /**
  * First light is long with the keeper's winding three times as long (the owner's choice after phase 6a, step 7b): the
  * camera rises and zooms on the weight (as in a long chapter, 0.15 of it), the visitor's window to wind first (0.31,
  * one screen height), then the keeper's winding, from where the weight starts to rise to where it stands under the
- * deck (three times its 0.18 of a long chapter), then the text held a little and leaving over the last screen height
- * (as in a long chapter, its last 0.36). Nothing else in the site changes length.
+ * deck (three times its 0.18 of a long chapter), then the climax and the tower's closing (as in a long chapter, its last
+ * 0.36). Nothing else in the site changes length.
  */
 const firstLightScreens = { rise: 0.15 * long, visitor: 0.31 * long, keeper: 3 * 0.18 * long, after: 0.36 * long } as const;
 /**
  * Landfall is long with the way from the lit tower out to the ship's rail twice as long (the owner's choice after phase
  * 7a, step 3): the way (scene/direction.ts), the visitor at the rail, and the start of the way back to the chapter's end;
- * without an answer the ship turns over `turn`, counted from the arrival at the rail. The text leaves over the last
- * screen height, as in every chapter.
+ * without an answer the ship turns over `turn`, counted from the arrival at the rail.
  */
 const landfallScreens = { wayOut: 1.8, aboard: 1.895, turn: [1.44, 1.8625], after: 0.455 } as const;
 /**
@@ -106,11 +106,6 @@ function aboardAt(screens: number): number {
   return at("landfall", (landfallScreens.wayOut + screens) / lengthOf.landfall);
 }
 
-/** Where a pinned chapter's text starts to leave: it is held for all but the chapter's last screen height. */
-export function heldUntil(chapter: ChapterId): number {
-  return at(chapter, 1 - 1 / chapterLength[chapter]);
-}
-
 /** The share of Holdfast's base length at which the storm starts to pass. */
 const stormPasses = 0.48;
 
@@ -126,17 +121,86 @@ export function holdfastAt(fraction: number): number {
 /** Where the keeper has wound the clockwork full, in screen heights into First light. */
 const firstLightWound = firstLightScreens.rise + firstLightScreens.visitor + firstLightScreens.keeper;
 
-/** The tower closes over this span, after Rooms' pull-back and before its text leaves (scene/direction.ts). */
+/** The tower closes over this span, after Rooms' pull-back, while its text stands (scene/direction.ts). */
 export const towerClosing = [roomsAt(1), at("rooms", (roomsScreens.furnished + roomsScreens.closing) / lengthOf.longClosing)] as const;
 
 /**
- * After First light's climax the tower closes again the same way, over the chapter's last screen height, while its text
- * leaves and the camera still holds the whole tower (scene/direction.ts).
+ * After First light's climax the tower closes again the same way, over the chapter's last screen height, while the camera
+ * still holds the whole tower (scene/direction.ts).
  */
 export const towerSweep = [firstLightAt(lengthOf.firstLight - 1), at("first-light", 1)] as const;
 
 export function chapterIndexAt(position: number): number {
   return Math.min(Math.max(Math.floor(position), 0), chapterCount - 1);
+}
+
+/** Screen heights of scroll from story position `from` to `to`, chapter by chapter. */
+export function screensBetween(from: number, to: number): number {
+  let screens = 0;
+  for (let index = Math.floor(from); index < to; index += 1) {
+    const span = Math.min(to, index + 1) - Math.max(from, index);
+    const id = chapterIds[index];
+    if (span > 0 && id) screens += span * chapterLength[id];
+  }
+  return screens;
+}
+
+const before = Number.NEGATIVE_INFINITY;
+const onward = Number.POSITIVE_INFINITY;
+
+/**
+ * Where the texts change while the chapters are pinned (docs/ART_DIRECTION.md, Layout and framing), in screen heights of
+ * scroll before each chapter's start: there the text before it leaves and, once that is gone, its own enters in its
+ * place. Each lies where the scene has finished what the leaving text speaks of (Courses' stays until the stone has set
+ * itself, Landfall's until the story has turned the ship), at most half a screen height early, so the new text stands
+ * when its chapter begins. The last text leaves as the footer scrolls in over the story's last screen height.
+ */
+const textComes: Readonly<Record<Exclude<ChapterId, "low-water">, number>> = {
+  foundation: 0.15,
+  courses: 0.3,
+  shaft: 0.35,
+  rooms: 0.2,
+  lantern: 0.5,
+  climb: 0.3,
+  night: 0.1,
+  "first-light": 0.5,
+  landfall: 0.2,
+  holdfast: 0.42,
+};
+const lastTextLeaves = 0.65;
+
+function textStart(chapter: ChapterId): number {
+  if (chapter === "low-water") return before;
+  const previous = chapterIds[chapterIds.indexOf(chapter) - 1];
+  return previous ? at(previous, 1 - textComes[chapter] / chapterLength[previous]) : before;
+}
+
+/** The span of the story over which a chapter's text stands while the chapters are pinned. */
+export function textSpan(chapter: ChapterId): readonly [from: number, to: number] {
+  const next = chapterIds[chapterIds.indexOf(chapter) + 1];
+  return [textStart(chapter), next ? textStart(next) : at(chapter, 1 - lastTextLeaves / chapterLength[chapter])];
+}
+
+const textStarts: readonly number[] = chapterIds.map(textStart);
+
+/** The chapter whose text stands at a story position, or stood last. */
+export function textChapterAt(position: number): ChapterId {
+  let index = 0;
+  while (position >= (textStarts[index + 1] ?? onward)) index += 1;
+  return chapterIds[index] ?? "low-water";
+}
+
+/** Screen heights of scroll over which a text's hold on the sky (textShareAt) comes before it enters and goes after it leaves. */
+const textShareTurn = 0.25;
+
+/**
+ * How far a pinned chapter's text counts for the scene, whose glow gives way where text stands before the horizon: whole
+ * over its span, eased in and out round it by the scroll, so the sky never changes at once where the texts do.
+ */
+export function textShareAt(chapter: ChapterId, position: number): number {
+  const [from, to] = textSpan(chapter);
+  const away = position < from ? screensBetween(position, from) : position >= to ? screensBetween(to, position) : 0;
+  return 1 - smoothstep(0, textShareTurn, away);
 }
 
 /** Where a chapter's text sits (docs/ART_DIRECTION.md, Chapters); the scene keeps its horizon behind it in the page colour. */
@@ -278,8 +342,8 @@ export const climbStills = {
 
 /**
  * Night's still (docs/ART_DIRECTION.md, Signature moments 4): the pull-back out through the central bullseye ends here,
- * on the finished, dark tower in section, before the chapter's text leaves over its last screen height; the camera holds
- * it to the chapter's end (scene/direction.ts).
+ * on the finished, dark tower in section, while the chapter's text stands; the camera holds it to the chapter's end
+ * (scene/direction.ts).
  */
 export const nightStill = at("night", 0.52);
 
@@ -310,7 +374,7 @@ export const keyState: Readonly<Partial<Record<ChapterId, number>>> = {
   climb: climbStills.stair,
   /** Night: the finished, dark tower in section, seen straight into the cut after the pull-back out of the lens (nightStill). */
   night: nightStill,
-  /** First light: the clockwork wound full by the keeper (thresholds.crankAutoWound), the weight under the deck, the text still held. */
+  /** First light: the clockwork wound full by the keeper (thresholds.crankAutoWound), the weight under the deck. */
   "first-light": firstLightAt(firstLightWound + 0.02 * long),
   /** Landfall: at the ship's rail, the three lights over the swell and the question open, before the story turns the ship (thresholds.landfallTurn). */
   landfall: at("landfall", 0.6),
@@ -424,7 +488,7 @@ export const thresholds = {
    * "Wind the clockwork" answers from crankEnabled, where First light's camera has risen to the focal plane's height
    * and zoomed on the weight (about half a screen height of scroll into the chapter; scene/direction.ts); without input
    * the keeper winds it from crankAutoStart and it is full at crankAutoWound (about 1.75 screen heights later), while
-   * the chapter's text is still held (it leaves over the last screen height), so the climax changes a title on screen.
+   * the chapter's text stands, so the climax changes a title on screen.
    * The visitor's window before the keeper starts is about one screen height of scroll (firstLightScreens).
    */
   crankEnabled: firstLightAt(firstLightScreens.rise),
@@ -432,8 +496,7 @@ export const thresholds = {
   crankAutoWound: firstLightAt(firstLightWound),
   /**
    * Landfall: the visitor stands at the ship's rail from here to here, after the way out and before the way back
-   * (scene/direction.ts); the question is answered meanwhile, the text leaves over the chapter's last screen
-   * height, and without an answer the ship turns over landfallTurn.
+   * (scene/direction.ts); the question is answered meanwhile, and without an answer the ship turns over landfallTurn.
    */
   aboard: [aboardAt(0), aboardAt(landfallScreens.aboard)],
   landfallTurn: [aboardAt(landfallScreens.turn[0]), aboardAt(landfallScreens.turn[1])],
@@ -475,13 +538,13 @@ export type AnchorId = (typeof anchorIds)[number];
 export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: number]>> = {
   /** The bed, from while it is cut until its first course is laid. */
   bed: [at("foundation", 0.28), build.firstCourse.span[1]],
-  /** The first course, from when it is laid until the next course starts over it. */
-  "first-course": [build.firstCourse.span[1] + 0.02, build.solidBase.span[0] - 0.02],
+  /** The first course, from when it is laid until Foundation's text leaves, just before the next course starts over it. */
+  "first-course": [build.firstCourse.span[1] + 0.02, textSpan("foundation")[1]],
   /** The door, once the stone bridging it is laid (shaft 0.098), while the camera looks into the entrance storey. */
   door: [at("shaft", 0.1), at("shaft", 0.27)],
   /** The stair, on the water storey's flight across the back wall (set by shaft 0.264), while the camera rises past it. */
   stair: [at("shaft", 0.28), at("shaft", 0.56)],
-  /** The weight tube, on its store storey's length (set by shaft 0.457), until the leaving text crosses it on portrait. */
+  /** The weight tube, on its store storey's length (set by shaft 0.457), while the camera rises past it. */
   "weight-tube": [at("shaft", 0.47), at("shaft", 0.72)],
   /** The windows, on the bedroom's in the kept half, once the shaft is complete, to the chapter's end. */
   windows: [at("shaft", 0.87), at("shaft", 1)],
@@ -499,9 +562,9 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   bullseye: [at("lantern", 0.58), at("lantern", 0.69)],
   /** The third catadioptric ring above that bullseye (set by lantern 0.683), until the crown ring closes the lens and the camera pulls back. */
   "prism-ring": [at("lantern", 0.69), at("lantern", 0.8)],
-  /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until the leaving text has crossed it at every width (the label gives way to it earlier on narrower screens). */
+  /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until it comes down behind the text. */
   clockwork: [at("climb", 0.84), at("climb", 0.866)],
-  /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile), at the latest when the chapter's text starts to leave. */
+  /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile). */
   weight: [thresholds.crankEnabled, firstLightAt(firstLightWound + 0.05 * long)],
 };
 
@@ -535,15 +598,11 @@ export type MomentId =
   | "question"
   | "calm";
 
-const before = Number.NEGATIVE_INFINITY;
-const onward = Number.POSITIVE_INFINITY;
-
 /**
- * When each line shows (docs/ART_DIRECTION.md, Layout and framing; components/Moment.tsx): from the first story position
- * to the second. A pinned chapter's text leaves over its last screen height, so a line that is read in place starts
- * before that. In a place where lines take turns (Rooms, The climb, First light, Landfall) the first shows already
- * while the chapter comes in and the last leaves with it; elsewhere a line joins those above it and stays. A log line's
- * hour is the story's at its start.
+ * When each line shows (docs/ART_DIRECTION.md, Layout and framing; components/TextMotion.tsx): from the first story position
+ * to the second, while its chapter's text stands (textSpan). In a place where lines take turns (Rooms, The climb, First
+ * light, Landfall) the first enters with the chapter's text and the last leaves with it; elsewhere a line joins those
+ * above it and stays. A log line's hour is the story's at its start.
  */
 export const moments: Readonly<Record<MomentId, readonly [from: number, to: number]>> = {
   "first-course": [build.firstCourse.span[0], onward],
@@ -576,7 +635,7 @@ export const moments: Readonly<Record<MomentId, readonly [from: number, to: numb
   "climb-lens": [at("climb", 0.835), onward],
   /** The whole tower stands in the frame, coming down from the lantern. */
   dark: [at("night", 0.2), onward],
-  /** These two follow the winding, not the story alone (components/Moment.tsx shownWhile). */
+  /** These two follow the winding, not the story alone (lib/texts.ts shownWhile). */
   winding: [before, onward],
   rhythm: [before, onward],
   offing: [before, at("landfall", 0.4)],
@@ -594,73 +653,109 @@ export const scrimTones = ["fog", "water"] as const;
 
 export type ScrimTone = (typeof scrimTones)[number];
 
+type TextScrim = { readonly tone: ScrimTone; readonly strength: readonly Key[] };
+
+const noScrim: TextScrim = { tone: "water", strength: [[0, 0]] };
+
 /**
- * Each scrim's strength over the story where it is whole, by the screen's shape: just enough that the text over it reads
- * (docs/ART_DIRECTION.md, Page tone and palette). They change where one chapter's text gives way to the next one's.
+ * The scrim behind each chapter's text, by the screen's shape: its tone and its strength where it is whole, over the
+ * story while that text stands: just enough that it reads (docs/ART_DIRECTION.md, Page tone and palette). Where the texts
+ * change (textSpan) one scrim goes over to the next in time.
  */
-export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimTone, readonly Key[]>>>> = {
+export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ChapterId, TextScrim>>>> = {
   wide: {
-    fog: [
-      [at("low-water", 0.3), 0],
-      [at("low-water", 0.6), 0.52],
-      // The last line stands over the reef and the crane's shadow.
-      [at("foundation", 0.5), 0.52],
-      [at("foundation", 0.65), 0.57],
-      [at("foundation", 0.75), 0.57],
-      [at("courses", 0), 0],
-    ],
-    water: [
-      [at("foundation", 0.7), 0],
-      // The bright morning sea stands behind the text first, then the surf and the reef pass behind the readings and the control.
-      [at("courses", 0), 0.92],
-      [at("courses", 0.12), 0.92],
-      [at("courses", 0.35), 0.7],
-      [at("courses", 0.9), 0.7],
-      // The surf round the reef stands behind the rows' ends.
-      [at("shaft", 0.15), 0.85],
-      [at("shaft", 0.5), 0.85],
-      [at("shaft", 0.85), 0.62],
-      [at("lantern", 0.05), 0.62],
-      // The camera levels out and the bright evening sky comes behind the text.
-      [at("lantern", 0.3), 0.89],
-      [at("lantern", 0.85), 0.89],
-      [at("climb", 0.1), 0],
-      // The zoom on the weight brings the moonlit foam behind the light label, until the keeper's winding widens it again.
-      [at("first-light", 0.02), 0],
-      [at("first-light", 0.07), 0.55],
-      [at("first-light", 0.36), 0.55],
-      [at("first-light", 0.46), 0],
-    ],
+    "low-water": {
+      tone: "fog",
+      strength: [
+        [at("low-water", 0.3), 0],
+        [at("low-water", 0.6), 0.52],
+      ],
+    },
+    foundation: {
+      tone: "fog",
+      strength: [
+        [at("foundation", 0.5), 0.52],
+        // The last line stands over the reef and the crane's shadow.
+        [at("foundation", 0.65), 0.57],
+      ],
+    },
+    courses: {
+      tone: "water",
+      strength: [
+        // The bright morning sea and its surf stand behind the text first, then the reef passes behind the readings and the control.
+        [at("courses", 0), 1],
+        [at("courses", 0.12), 0.92],
+        [at("courses", 0.35), 0.7],
+      ],
+    },
+    shaft: {
+      tone: "water",
+      strength: [
+        [at("shaft", 0), 0.7],
+        // The surf round the reef stands behind the rows' ends.
+        [at("shaft", 0.15), 0.85],
+        [at("shaft", 0.5), 0.85],
+        [at("shaft", 0.85), 0.62],
+      ],
+    },
+    rooms: { tone: "water", strength: [[at("rooms", 0), 0.62]] },
+    lantern: {
+      tone: "water",
+      strength: [
+        [at("lantern", 0.05), 0.62],
+        // The camera levels out and the bright evening sky comes behind the text.
+        [at("lantern", 0.3), 0.89],
+      ],
+    },
+    climb: {
+      tone: "water",
+      strength: [
+        [at("lantern", 0.85), 0.89],
+        [at("climb", 0.1), 0],
+      ],
+    },
+    night: noScrim,
+    "first-light": {
+      tone: "water",
+      strength: [
+        // The zoom on the weight brings the moonlit foam behind the light label, until the keeper's winding widens it again.
+        [at("first-light", 0.02), 0],
+        [at("first-light", 0.07), 0.55],
+        [at("first-light", 0.36), 0.55],
+        [at("first-light", 0.46), 0],
+      ],
+    },
+    landfall: noScrim,
+    holdfast: noScrim,
   },
   portrait: {
-    fog: [
-      [at("low-water", 0.3), 0.5],
-      [at("low-water", 0.7), 0],
-    ],
-    water: [
-      [at("low-water", 0.6), 0],
-      [at("foundation", 0), 0.55],
-      [at("foundation", 0.7), 0.5],
-      // The tower's sunlit side stands behind the text.
-      [at("courses", 0), 0.94],
-      [at("courses", 0.3), 0.94],
-      [at("courses", 0.45), 0.9],
-      [at("courses", 0.75), 0.9],
-      [at("shaft", 0), 0.75],
-      [at("shaft", 0.9), 0.75],
-      [at("rooms", 0.1), 0.55],
-      [at("rooms", 0.45), 0.61],
-      [at("lantern", 0.15), 0.61],
-      [at("lantern", 0.9), 0.55],
-      [at("climb", 0.1), 0.15],
-      [at("night", 0.95), 0.2],
-      // The zoom brings the tower's foot and the moonlit foam behind the text.
-      [at("first-light", 0.1), 0.6],
-      [at("first-light", 0.9), 0.6],
-      [at("landfall", 0.05), 0.2],
-      [at("landfall", 0.95), 0.2],
-      [at("holdfast", 0.1), 0],
-    ],
+    "low-water": {
+      tone: "fog",
+      strength: [
+        [at("low-water", 0.3), 0.5],
+        // The falling tide lays the dark sea bare of its fog behind the text.
+        [at("low-water", 0.7), 0.6],
+      ],
+    },
+    foundation: { tone: "water", strength: [[at("foundation", 0), 0.58], [at("foundation", 0.7), 0.5]] },
+    courses: {
+      tone: "water",
+      strength: [
+        // The tower's sunlit side stands behind the text.
+        [at("courses", 0.3), 0.94],
+        [at("courses", 0.45), 0.92],
+      ],
+    },
+    shaft: { tone: "water", strength: [[at("shaft", 0.4), 0.75], [at("shaft", 0.6), 0.8]] },
+    rooms: { tone: "water", strength: [[at("rooms", 0), 0.7], [at("rooms", 0.1), 0.55], [at("rooms", 0.45), 0.61], [at("rooms", 0.8), 0.66]] },
+    lantern: { tone: "water", strength: [[at("lantern", 0.15), 0.61], [at("lantern", 0.9), 0.55]] },
+    climb: { tone: "water", strength: [[at("climb", 0.1), 0.15]] },
+    night: { tone: "water", strength: [[at("night", 0), 0.2]] },
+    // The zoom brings the tower's foot and the moonlit foam behind the text.
+    "first-light": { tone: "water", strength: [[at("first-light", 0.1), 0.6]] },
+    // The reef's foam under the tower stands behind the text until the camera has left it.
+    landfall: { tone: "water", strength: [[at("landfall", 0), 0.45], [at("landfall", 0.1), 0.2]] },
+    holdfast: { tone: "water", strength: [[at("holdfast", 0), 0.2], [at("holdfast", 0.1), 0]] },
   },
 };
 
@@ -673,7 +768,8 @@ export type FixedElement = "wordmark" | "scale";
  */
 export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<FixedElement, readonly (readonly [from: number, to: number])[]>>>> = {
   wide: {
-    wordmark: [[at("foundation", 0.86), onward]],
+    // It stands on the text's scrim, whose tone goes over where Courses' text comes.
+    wordmark: [[textStart("courses"), onward]],
     scale: [
       [at("foundation", 0.92), at("lantern", 0.295)],
       [at("lantern", 0.585), onward],
@@ -700,8 +796,9 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
   wide: [
     [at("low-water", 0.7), 0],
     [at("low-water", 0.8), 0.27],
-    [at("low-water", 1), 0.27],
+    [at("low-water", 0.88), 0.42],
     // The section opens and the dark sea in front of the reef comes to the margin.
+    [at("foundation", 0), 0.52],
     [at("foundation", 0.1), 0.58],
     [at("foundation", 0.91), 0.58],
     [at("foundation", 0.93), 0.66],
@@ -726,8 +823,8 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("lantern", 0.57), 0.1],
     [at("lantern", 0.59), 0.66],
     [at("lantern", 0.7), 0.64],
-    [at("lantern", 0.9), 0.54],
-    [at("climb", 0), 0.38],
+    [at("lantern", 0.95), 0.53],
+    [at("climb", 0.01), 0.38],
     [at("climb", 0.1), 0.2],
     [at("climb", 0.2), 0],
   ],
@@ -743,6 +840,7 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("rooms", 0.3), 0.61],
     [at("rooms", 0.58), 0.65],
     [at("rooms", 0.95), 0.63],
+    [at("lantern", 0.01), 0.62],
     [at("lantern", 0.1), 0.36],
     [at("lantern", 0.2), 0.36],
     [at("lantern", 0.26), 0.47],
@@ -750,9 +848,9 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("lantern", 0.28), 0],
     [at("lantern", 0.7), 0],
     [at("lantern", 0.74), 0.16],
-    [at("lantern", 0.76), 0.46],
-    [at("lantern", 0.8), 0.38],
-    [at("climb", 0.03), 0.4],
+    [at("lantern", 0.76), 0.5],
+    [at("lantern", 0.86), 0.5],
+    [at("climb", 0.03), 0.42],
     [at("climb", 0.1), 0],
     // The storm's spray and foam.
     [at("holdfast", 0.2), 0],

@@ -1,4 +1,4 @@
-import { at, heldUntil, type ChapterId } from "@/lib/beats";
+import type { ChapterId } from "@/lib/beats";
 import { comeTo } from "@/lib/jump";
 import { store } from "@/lib/store";
 
@@ -17,22 +17,18 @@ export type ControlPlace = {
 };
 
 /**
- * A control that answers only in its part of the story (docs/ART_DIRECTION.md, Site-wide elements): outside it the
- * control is aria-disabled instead of disabled, so Tab still reaches it, and the page then goes to `from`, the story
- * position where it answers (lib/jump.ts comeTo). A pointer moves nothing: it meets the control only where it shows.
- * While closed it ignores its keys. Client only.
+ * A control that answers only in its part of the story, `from` to `to`, while its chapter's text stands
+ * (docs/ART_DIRECTION.md, Site-wide elements): outside it the control is aria-disabled instead of disabled, so Tab still
+ * reaches it, and the page then goes to `from` (lib/jump.ts comeTo). A pointer moves nothing: it meets the control only
+ * where it shows. While closed it ignores its keys. Client only.
  */
-export function controlPlace(fields: readonly HTMLInputElement[], chapter: ChapterId, from: number): ControlPlace {
+export function controlPlace(fields: readonly HTMLInputElement[], chapter: ChapterId, [from, to]: readonly [from: number, to: number]): ControlPlace {
   let open = false;
   let held = false;
   /** The page is on its way to where the control answers. */
   let coming = false;
 
-  /** Where it answers and its chapter's text is held, so it stands on screen. */
-  const inPlace = () => {
-    const { position } = store.story;
-    return position >= from && position < (store.motion === "still" ? at(chapter, 1) : heldUntil(chapter));
-  };
+  const inPlace = () => store.story.position >= from && store.story.position < to;
 
   const onFocus = (event: FocusEvent) => {
     if (!(event.target instanceof HTMLElement) || !event.target.matches(":focus-visible") || inPlace()) return;

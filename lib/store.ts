@@ -16,8 +16,8 @@ export type ScreenAnchor = {
   visible: boolean;
 };
 
-/** A text column's vertical extent on screen, CSS pixels from the viewport's top. */
-export type TextSpan = { top: number; bottom: number };
+/** A text column's vertical extent on screen, CSS pixels from the viewport's top, and how far it counts, 0 to 1 (lib/beats.ts textShareAt). */
+export type TextSpan = { top: number; bottom: number; share: number };
 
 /** Landfall's question: unanswered, answered, or left behind once the story has turned the ship itself. */
 export type LandfallAnswer = "none" | "right" | "wrong" | "skipped";
@@ -74,8 +74,8 @@ export type Store = {
   /** Screen positions of 3D points, keyed by anchor id, written by the scene. */
   anchors: Map<string, ScreenAnchor>;
   /**
-   * The chapters' text columns that stand on screen now, the first `count` of `spans`, written on gsap.ticker
-   * (lib/textColumns.ts writeTextSpans); the scene keeps the sunset glow solved only near them.
+   * The text columns that stand on screen now, or are about to or have just stood, the first `count` of `spans`, written on
+   * gsap.ticker (lib/textColumns.ts writeTextSpans); the scene keeps the sunset glow solved only near them.
    */
   text: { count: number; spans: TextSpan[] };
   interaction: {
@@ -149,7 +149,7 @@ export const store: Store = {
   tide: tideAt(0),
   page: { mix: 0, night: false, colour: rgbOf("seaFog") },
   anchors: new Map(),
-  text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0 })) },
+  text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0, share: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0, shipUnderWay: 0 },
   lens: { angle: 0, time: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },

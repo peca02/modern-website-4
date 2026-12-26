@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef } from "react";
-import { edgeScrim, layout, railingScrim, scrims, scrimTones, type ScrimTone } from "@/lib/beats";
+import { edgeScrim, layout, railingScrim, scrims, scrimTones, textChapterAt, type ChapterId, type ScrimTone } from "@/lib/beats";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { standsOverDark } from "@/lib/ground";
 import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
-import { sample } from "@/lib/track";
+import { lerp, sample } from "@/lib/track";
 
 const toneClass: Readonly<Record<ScrimTone, string>> = {
   fog: "bg-page",
@@ -21,13 +21,16 @@ const placeClass = {
 
 const places = ["text", "edge"] as const;
 
+type Shades = Record<ScrimTone, number>;
+
 /**
  * The soft shade between the scene and the text (docs/ART_DIRECTION.md, Page tone and palette and Layout and framing):
  * fog, the page colour, under chart-ink and deeper water, night-water, under lamp, from the text's side on wide screens
  * and from below on portrait; and one at the frame's edge, along the right margin on wide screens, behind the chapter
  * scale or its button, and along the top on portrait, behind the button and the wordmark. It lies over the canvas and under everything else, only while the scene is live.
- * Its strength follows the story (lib/beats.ts scrims and edgeScrim) on gsap.ticker, never React state; the edge's tone
- * goes over from one to the other in time, as the scale on it changes colour.
+ * Its strength follows the story (lib/beats.ts scrims and edgeScrim) on gsap.ticker, never React state; what is bound to
+ * a change goes over in time, wherever the scroll rests: from one chapter's scrim to the next one's where the texts
+ * change (components/TextMotion.tsx), and the edge's tone as the scale on it changes colour.
  */
 export function Scrim() {
   const root = useRef<HTMLDivElement>(null);
@@ -40,6 +43,10 @@ export function Scrim() {
     const edge = { water: 0 };
     let dark: boolean | null = null;
     let tween: gsap.core.Tween | null = null;
+    /** The text's scrim: as it stood when the texts changed last, how far it has gone over to the new one's, and as it stands. */
+    const text = { from: { fog: 0, water: 0 } satisfies Shades, over: 1, shown: { fog: 0, water: 0 } satisfies Shades };
+    let chapter: ChapterId | null = null;
+    let change: gsap.core.Tween | null = null;
     const jumped = watchJumps();
 
     const tick = () => {
@@ -54,14 +61,26 @@ export function Scrim() {
         if (atOnce) edge.water = dark ? 1 : 0;
         else tween = gsap.to(edge, { water: dark ? 1 : 0, duration: motion().duration.set, ease: motion().ease.set });
       }
+      const standing = textChapterAt(position);
+      if (standing !== chapter || landed) {
+        const atOnce = chapter === null || landed || store.motion === "still";
+        chapter = standing;
+        change?.kill();
+        change = null;
+        text.from = { ...text.shown };
+        text.over = atOnce ? 1 : 0;
+        if (!atOnce) change = gsap.to(text, { over: 1, duration: motion().duration.set, ease: motion().ease.set });
+      }
       const { wide, width, height } = store.viewport;
       const shape = wide ? "wide" : "portrait";
+      const { tone: textTone, strength: textStrength } = scrims[shape][standing];
+      for (const tone of scrimTones) text.shown[tone] = lerp(text.from[tone], tone === textTone ? sample(textStrength, position) : 0, text.over);
       const overRailing = wide && width / height < layout.railingAspect;
       const edgeStrength = Math.max(sample(edgeScrim[shape], position), overRailing ? sample(railingScrim, position) : 0);
       for (const layer of layers) {
         if (!layer.element) continue;
         const share = layer.tone === "water" ? edge.water : 1 - edge.water;
-        const strength = (layer.place === "text" ? sample(scrims[shape][layer.tone], position) : share * edgeStrength).toFixed(3);
+        const strength = (layer.place === "text" ? text.shown[layer.tone] : share * edgeStrength).toFixed(3);
         if (strength === layer.shown) continue;
         layer.element.style.opacity = strength;
         layer.shown = strength;
@@ -72,6 +91,7 @@ export function Scrim() {
     return () => {
       gsap.ticker.remove(tick);
       tween?.kill();
+      change?.kill();
     };
   });
 

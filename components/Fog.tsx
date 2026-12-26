@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef } from "react";
-import { chapterIds, isChapterId } from "@/lib/beats";
+import { isChapterId } from "@/lib/beats";
 import { gsap, useGSAP } from "@/lib/gsap";
 import { jumpToChapter } from "@/lib/jump";
 import { pageColour } from "@/lib/pageTone";
 import { rgbToCss } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { storyId } from "@/lib/story";
+import { chapterOnScreen } from "@/lib/texts";
 
 /** A plain click, which stays on this page; with a modifier the browser opens the link itself. */
 function isPlain(event: MouseEvent): boolean {
@@ -49,7 +50,7 @@ export function Fog() {
       if (!link || !id) return;
       if (id === storyId) {
         event.preventDefault();
-        document.getElementById(chapterIds[store.story.chapter] ?? storyId)?.focus({ preventScroll: true });
+        document.getElementById(chapterOnScreen())?.focus({ preventScroll: true });
         return;
       }
       if (!isChapterId(id)) return;

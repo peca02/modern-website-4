@@ -18,6 +18,7 @@ import { ScrollStage } from "@/components/ScrollStage";
 import { Scrim } from "@/components/Scrim";
 import { StoneControl } from "@/components/StoneControl";
 import { StoreSync } from "@/components/StoreSync";
+import { TextMotion } from "@/components/TextMotion";
 import { Turns } from "@/components/Turns";
 import { roomIds } from "@/lib/beats";
 import { chapterTitles } from "@/lib/content";
@@ -112,6 +113,7 @@ export default function Home() {
         </main>
         <Footer />
       </ScrollStage>
+      <TextMotion />
     </>
   );
 }

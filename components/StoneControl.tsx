@@ -33,7 +33,7 @@ export function StoneControl() {
     if (!boxElement || !field) return;
     const { interaction } = store;
     const shown = { progress: -1, text: "" };
-    const place = controlPlace([field], "courses", thresholds.stoneAutoStart);
+    const place = controlPlace([field], "courses", [thresholds.stoneAutoStart, thresholds.stoneAutoSet]);
     let target = 0;
     let dragging = false;
     let tween: gsap.core.Tween | null = null;
@@ -133,7 +133,7 @@ export function StoneControl() {
   });
 
   return (
-    <div className="flex items-stretch gap-4 scriptless:hidden">
+    <div data-text="" className="flex items-stretch gap-4 scriptless:hidden">
       <div
         ref={box}
         data-stone-control=""

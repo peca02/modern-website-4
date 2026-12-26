@@ -37,16 +37,25 @@ const roomBelow: Readonly<Record<Placement, string>> = {
 };
 
 /**
- * A chapter in normal vertical flow. When motion is allowed the scroll driver sets data-pinned on it,
- * and the in-data-pinned: variant turns the flow into a one-screen stage that ScrollTrigger pins. A jump to it gives it
+ * A chapter in normal vertical flow. When motion is allowed the scroll driver (components/ScrollStage.tsx) sets
+ * data-pinned on the section and makes it as tall as the chapter's scroll, and the in-data-pinned: variant takes its text
+ * out of the flow into a stage of one screen, which ScrollTrigger pins from before the chapter until after it: so the
+ * text stands in its place on the screen, and comes and goes there (components/TextMotion.tsx). Stages lie over one
+ * another round a change, so only a column whose text stands takes the pointer. A jump to the chapter gives the section
  * the focus (lib/jump.ts), without a ring, since it is no control.
  */
 export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: ReactNode }>) {
   const placement = chapterPlacement[id];
   return (
     <section id={id} data-chapter={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="relative outline-none">
-      <div className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:h-svh`}>
-        <div data-text-column="" className={`flex flex-col gap-6 ${placementClass[placement]} ${textColour[id]}`}>
+      <div
+        data-stage=""
+        className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:absolute in-data-pinned:inset-x-0 in-data-pinned:h-svh in-data-pinned:data-loose:opacity-0`}
+      >
+        <div
+          data-text-column=""
+          className={`pointer-events-auto flex flex-col gap-6 data-out:pointer-events-none ${placementClass[placement]} ${textColour[id]}`}
+        >
           {children}
         </div>
       </div>

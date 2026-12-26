@@ -59,7 +59,7 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
   });
 
   return (
-    <h2 ref={title} id={id} className="type-display">
+    <h2 ref={title} id={id} data-text="" className="type-display">
       {children}
     </h2>
   );

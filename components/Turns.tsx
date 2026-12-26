@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * One place where lines take turns (components/Moment.tsx), each child in the same grid cell while the chapter is
+ * One place where lines take turns (lib/beats.ts moments), each child in the same grid cell while the chapter is
  * pinned, so the place keeps the room of its tallest; in ordinary flow, where every line shows, one under another.
  */
 export function Turns({ centred = false, children }: Readonly<{ centred?: boolean; children: ReactNode }>) {

@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { at, build, chapterIds, chapterLength, climax, climbStills, holdfastAt, layout, nightMix, nightStill, roomsAt, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
+import { at, build, climax, climbStills, holdfastAt, layout, nightMix, nightStill, roomsAt, screensBetween, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
 import { clockworkStages } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
@@ -85,8 +85,7 @@ const coursesOut = at("courses", 0.9);
  * camera swings from Courses' south-west to south-east of the cut and back south-west with it, so the sun stays 35°
  * to 45° off the view, behind it, and lights the part of the back wall the camera sees; at the end it stands far
  * enough west that the crane's mast stays clear of the tower. Its last key holds the complete shaft (keyState.shaft).
- * On portrait the view widens as the tower grows, so all of it stays above the text, down to the reef; the leaving
- * text crosses it in the chapter's last screen height.
+ * On portrait the view widens as the tower grows, so all of it stays above the text, down to the reef.
  */
 const shaftRising = at("shaft", 0.15);
 const shaftMiddle = at("shaft", 0.5);
@@ -104,9 +103,8 @@ const shaftOut = at("shaft", 0.95);
  * table, the watch room's desk, clock and barometer), the mast stays hidden, and the afternoon sun, low in the west,
  * lights the tower's outer face beside the cut; from about 15:30 the cut face and the rooms stand in the sky's shade.
  * After the watch room it pulls back to see all five rooms furnished in section with the top in frame (keyState.rooms)
- * and holds that frame while the tower closes (lib/beats.ts towerClosing); it starts toward the top after the closing,
- * while Rooms' text leaves. On wide screens the room stands right
- * of the text, the tower's far side running out of frame; on portrait the room stands in the upper part and the
+ * and holds that frame while the tower closes (lib/beats.ts towerClosing); it starts toward the top after the closing.
+ * On wide screens the room stands right of the text, the tower's far side running out of frame; on portrait the room stands in the upper part and the
  * tower's lower storeys run on behind the text.
  */
 const roomsDescent = roomsAt(0.04);
@@ -236,17 +234,6 @@ const nightShot = { distance: 90, height: 28 } as const;
 const firstLightFramed = thresholds.crankEnabled;
 const firstLightOut = at("first-light", 1);
 const firstLightShot = { height: lamp.focus[1], wideShiftY: 0.3, portraitFov: 58.5, portraitShiftY: 0.386 } as const;
-
-/** Screen heights of scroll from story position `from` to `to`, chapter by chapter (lib/beats.ts chapterLength). */
-function screensBetween(from: number, to: number): number {
-  let screens = 0;
-  for (let index = Math.floor(from); index < to; index += 1) {
-    const span = Math.min(to, index + 1) - Math.max(from, index);
-    const id = chapterIds[index];
-    if (span > 0 && id) screens += span * chapterLength[id];
-  }
-  return screens;
-}
 
 /**
  * The eye's distance from the axis while it backs out: its logarithm (so the frame shrinks at an even rate) over the
@@ -1453,8 +1440,7 @@ export function sectionOffset(position: number): number {
  * (scene/section.ts), rising evenly (flat) over lib/beats.ts towerClosing while the camera holds Rooms' pull-back, so
  * scrolling back fades the half out again. It stays 1 through the climb and is 0 again from sectionReopen on, set at once
  * while nothing in view depends on it. After First light's climax the tower closes again in view by the same dissolve,
- * evenly over lib/beats.ts towerSweep (the chapter's last screen height, the text leaving and the camera holding the
- * whole tower), so Landfall and Holdfast show the whole, lit tower and scrolling back opens the section again.
+ * evenly over lib/beats.ts towerSweep (the chapter's last screen height, the camera holding the whole tower), so Landfall and Holdfast show the whole, lit tower and scrolling back opens the section again.
  */
 export function sectionClosed(position: number): number {
   if (position >= sectionReopen) return clamp01((position - towerSweep[0]) / (towerSweep[1] - towerSweep[0]));

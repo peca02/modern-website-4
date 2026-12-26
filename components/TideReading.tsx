@@ -31,7 +31,7 @@ export function TideReading() {
   });
 
   return (
-    <p ref={reading} data-tide-reading="" className="type-reading">
+    <p ref={reading} data-tide-reading="" data-text="" className="type-reading">
       {atStart}
     </p>
   );

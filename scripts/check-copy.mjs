@@ -2,13 +2,13 @@
 // lint. It composes every line as the page does (lib/content.ts lines with lib/figures.ts) and checks: no exclamation
 // mark anywhere in lib/content.ts; no second person outside the controls and Landfall's question; no line over 200
 // characters; "we" is the engineer's word and never the keeper's; no typed hour in a log line, and the hours the story
-// gives them run forward down the page; no moment (lib/beats.ts moments) that starts once its chapter's text leaves.
+// gives them run forward down the page; no moment (lib/beats.ts moments) that starts while its chapter's text does not stand.
 //
 //   node scripts/check-copy.mjs
 import { readFileSync } from "node:fs";
 import "./lib/alias.mjs";
 
-const { chapterIds, chapterLength, isMomentId, moments, timeOfDay } = await import("../lib/beats.ts");
+const { chapterIds, isMomentId, moments, textSpan, timeOfDay } = await import("../lib/beats.ts");
 const { chapterTitles, hero, landfallControl, lineIds, lines, roomTitles, site } = await import("../lib/content.ts");
 const { figures } = await import("../lib/figures.ts");
 const { notation } = await import("../lib/light.ts");
@@ -58,10 +58,8 @@ for (const id of lineIds) {
 for (const [id, [from, to]] of Object.entries(moments)) {
   if (!(from < to)) failures.push(`${id}: its moment ends before it starts`);
   if (!Number.isFinite(from)) continue;
-  const chapter = Math.floor(from);
-  const length = chapterLength[chapterIds[chapter]];
-  const held = chapter + (length - 1) / length;
-  if (from >= held) failures.push(`${id}: starts at ${from.toFixed(3)}, after its chapter's text starts to leave (${held.toFixed(3)})`);
+  const [comes, leaves] = textSpan(chapterIds[Math.floor(from)]);
+  if (from < comes || from >= leaves) failures.push(`${id}: starts at ${from.toFixed(3)}, while its chapter's text does not stand (${comes.toFixed(3)} to ${leaves.toFixed(3)})`);
 }
 
 if (failures.length > 0) {
