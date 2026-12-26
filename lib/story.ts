@@ -40,6 +40,18 @@ export function scrollAtStory(position: number): number {
   return start + (end - start) * Math.min(Math.max(position - index, 0), 1);
 }
 
+/**
+ * A place on the page: the story position, and beyond the story's end the screen heights below it, so 12 is the footer's
+ * end. scrollAtPlace is its inverse.
+ */
+export function pagePlaceAt(y: number): number {
+  return storyAtScroll(y) + Math.max(y - scrollAtStory(chapterCount), 0) / window.innerHeight;
+}
+
+export function scrollAtPlace(place: number): number {
+  return scrollAtStory(place) + Math.max(place - chapterCount, 0) * window.innerHeight;
+}
+
 /** Scroll pixels per story unit in the chapter at this position. */
 export function storySpanAt(position: number): number {
   const index = chapterIndexAt(position);

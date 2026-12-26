@@ -3,8 +3,8 @@
 import { useRef, type ReactNode } from "react";
 import { chapterIndexAt, chapterLength, isChapterId, motionQuery, nightMix, tide, timeOfDay } from "@/lib/beats";
 import { gsap, ScrollSmoother, ScrollTrigger, useGSAP } from "@/lib/gsap";
-import { openAtLink } from "@/lib/jump";
 import { applyPageTone } from "@/lib/pageTone";
+import { openPage, takeScrollRestoration } from "@/lib/place";
 import { store } from "@/lib/store";
 import { chapterIdAt, setStoryBounds, storyAtScroll, storySpanAt } from "@/lib/story";
 
@@ -46,6 +46,7 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
 
   useGSAP(
     () => {
+      takeScrollRestoration();
       const mm = gsap.matchMedia();
       mm.add({ full: motionQuery, still: `not all and ${motionQuery}` }, (context) => {
         const full = context.conditions?.full === true;
@@ -62,6 +63,9 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
               wrapper: wrapperElement,
               content: contentElement,
               smooth: smoothSeconds,
+              // Pinned, the content changes its height only with the window, for which ScrollTrigger refreshes; the smoother's
+              // own refresh on top of it comes a moment later and lets the page glide again from an earlier place.
+              autoResize: false,
               // It would scroll to whatever takes the focus, which in a pinned chapter lands beside the place: a control
               // takes the page to where it answers (lib/controlPlace.ts), a chapter is on screen when it gets the focus.
               onFocusIn: (_smoother: ScrollSmoother, event: Event) => !(event.target instanceof Element && event.target.closest("section[data-chapter]")),
@@ -111,9 +115,14 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
         };
         wrapperElement.addEventListener("scroll", holdWrapper);
 
-        void document.fonts.ready.then(() => {
+        // The smoother refreshes by itself in the first frame after it is made, and a page put somewhere before that would
+        // glide there from the start: this frame, asked for after its own, comes after it.
+        const firstFrame = new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        });
+        void Promise.all([document.fonts.ready, firstFrame]).then(() => {
           ScrollTrigger.refresh();
-          openAtLink();
+          openPage();
         });
 
         return () => {

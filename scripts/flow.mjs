@@ -49,6 +49,10 @@
 //   tab: Tab alone, from the top of the page, goes through the header and all three controls, the page going to where each
 //   answers, and back with Shift; from near by it scrolls there; a control lets the focus go once the story leaves its part
 //   or the crank is full, and the arrow keys scroll again; a closed control ignores its keys and a click.
+//   reload: a page reloaded, or come back to with back and forward, opens where it was left: past the first chapters,
+//   where the browser alone cannot reach, twice in a row without creeping, on a slow device without gliding there, over the footer, on a phone, with reduced
+//   motion, in a window of another size (the same story position), past the climax with the title bold and the notation
+//   full at once, and it answers the first scroll; a fresh visit starts at the start or at its link's chapter.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
 //   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
 //   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
@@ -1417,6 +1421,166 @@ async function tabChecks(browser) {
   await stillContext.close();
 }
 
+/** Waits until a page that has just been opened again has its pins and its place, and returns where it stands. */
+async function reopened(page) {
+  await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return pagePlace(page);
+}
+
+async function pagePlace(page) {
+  return page.evaluate(() => {
+    const { dataset } = document.documentElement;
+    return {
+      story: Number(dataset.story),
+      y: window.scrollY,
+      // Where the content really stands: ScrollSmoother moves it by a transform.
+      content: Math.round(-document.querySelector("#smooth-content").getBoundingClientRect().top),
+      max: document.documentElement.scrollHeight - window.innerHeight,
+    };
+  });
+}
+
+const samePlace = (a, b) => a.y === b.y && Math.abs(b.content - b.y) <= 1 && Math.abs(a.story - b.story) < 1e-4;
+
+async function reloadChecks(browser) {
+  const url = `http://localhost:${args.port}/`;
+
+  const wide = async () => {
+    const { context, page } = await open(browser);
+    await scrollToStory(page, 6.5);
+    const before = await pagePlace(page);
+    await page.reload();
+    const once = await reopened(page);
+    await page.reload();
+    const twice = await reopened(page);
+    check("reload opens the page where it was left, twice in a row", samePlace(before, once) && samePlace(before, twice), JSON.stringify([before, once, twice]));
+    await page.mouse.move(700, 450);
+    await page.mouse.wheel(0, 300);
+    await page.waitForFunction((y) => window.scrollY >= y + 299, twice.y, { timeout: 5_000 }).catch(() => undefined);
+    const scrolled = await pagePlace(page);
+    check("reload the page answers the first scroll after it", scrolled.y === twice.y + 300, JSON.stringify(scrolled));
+
+    // At 8.76 the title is held and the label shows; at 8.95 the label gives way to the text and keeps its last words.
+    const climaxes = [];
+    for (const position of [8.76, 8.95]) {
+      await scrollToStory(page, position);
+      await waitForWeight(page, boldWeight);
+      await page.reload();
+      await page.waitForFunction(() => Number(document.documentElement.dataset.story) > 8.7, undefined, { timeout: 60_000 }).catch(() => undefined);
+      const weights = await weightsOver(page, 3);
+      if (position === 8.76) await waitForLabel(page, fullNotation);
+      climaxes.push({ weights, ...(await lightState(page)), crank: (await crankState(page)).value });
+    }
+    check(
+      "reload past the climax shows the title bold at once and the full notation",
+      climaxes.every(({ weights, crank }) => weights.every((weight) => weight === boldWeight) && crank === 100) && climaxes[0].label === fullNotation && climaxes[0].labelShown,
+      JSON.stringify(climaxes),
+    );
+
+    await scrollToStory(page, 10.92);
+    const footer = await pagePlace(page);
+    await page.reload();
+    const footerAgain = await reopened(page);
+    check("reload with the footer half in opens there", samePlace(footer, footerAgain), JSON.stringify([footer, footerAgain]));
+    await context.close();
+  };
+
+  // On a slow device: no place between the start and the kept one is ever passed, also not in the moments after it.
+  const slow = async () => {
+    const { context, page } = await open(browser);
+    await scrollToStory(page, 6.5);
+    await page.addInitScript(() => {
+      const track = { stories: [], frames: 0 };
+      window.__opening = track;
+      const step = () => {
+        const { story } = document.documentElement.dataset;
+        if (story !== undefined && story !== track.stories.at(-1)) track.stories.push(story);
+        if (Number(story) > 0) track.frames += 1;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const session = await context.newCDPSession(page);
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    const seen = [];
+    for (let i = 0; i < 3; i += 1) {
+      await page.reload();
+      await page.waitForFunction(() => window.__opening?.frames >= 90, undefined, { timeout: 60_000 }).catch(() => undefined);
+      seen.push(await page.evaluate(() => window.__opening.stories));
+    }
+    check("reload on a slow device never glides through the story", seen.every((stories) => stories.filter((story) => Number(story) !== 0).join() === "6.5000"), JSON.stringify(seen));
+    await context.close();
+  };
+
+  const history = async () => {
+    const { context, page } = await open(browser);
+    await scrollToStory(page, 7.6);
+    const left = await pagePlace(page);
+    await page.goto("about:blank");
+    await page.goBack({ waitUntil: "load" });
+    const back = await reopened(page);
+    await scrollToStory(page, 9.3);
+    const later = await pagePlace(page);
+    await page.goBack({ waitUntil: "load" });
+    await page.goForward({ waitUntil: "load" });
+    const forward = await reopened(page);
+    check("reload back and forward open the page where it was left", samePlace(left, back) && samePlace(later, forward), JSON.stringify([left, back, later, forward]));
+
+    await page.goto("about:blank");
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goBack({ waitUntil: "load" });
+    const smaller = await reopened(page);
+    check("reload in a window of another size opens at the same story position", Math.abs(smaller.story - later.story) < 0.001 && smaller.y !== later.y, JSON.stringify([later, smaller]));
+
+    await page.goto("about:blank");
+    await page.goto(url);
+    const fresh = await reopened(page);
+    await scrollToStory(page, 5.4);
+    await page.goto("about:blank");
+    await page.goto(`${url}#rooms`);
+    const linked = await reopened(page);
+    await scrollToStory(page, 6.2);
+    const beyond = await pagePlace(page);
+    await page.reload();
+    const again = await reopened(page);
+    check(
+      "reload a fresh visit starts at the start or at its link's chapter, and the link does not hold a reload",
+      fresh.y === 0 && linked.story >= 4 && linked.story < 4.002 && samePlace(beyond, again),
+      JSON.stringify([fresh, linked, beyond, again]),
+    );
+    await context.close();
+  };
+
+  const variant = async (name, options) => {
+    const { context, page } = await open(browser, options);
+    const places = [];
+    for (const position of [4.6, 10.4]) {
+      await scrollToStory(page, position);
+      const before = await pagePlace(page);
+      await page.reload();
+      places.push([before, await reopened(page)]);
+    }
+    // The page's very end: in flow the story ends half a screen height above it.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => window.scrollY > 0 && Math.abs(document.querySelector("#smooth-content").getBoundingClientRect().top + window.scrollY) < 0.5 && Number(document.documentElement.dataset.story) === 11, undefined, { polling: 50, timeout: 20_000 }).catch(() => undefined);
+    const end = await pagePlace(page);
+    await page.reload();
+    places.push([end, await reopened(page)]);
+    check(`reload ${name} opens the page where it was left, its end included`, places.every(([before, after]) => samePlace(before, after)) && places[2][0].y === places[2][0].max, JSON.stringify(places));
+    await context.close();
+  };
+
+  await Promise.all([
+    wide(),
+    slow(),
+    history(),
+    variant("on a phone", { hasTouch: true, viewport: { width: 375, height: 812 } }),
+    variant("with reduced motion", { reducedMotion: "reduce" }),
+    variant("in a window under 560 px high", { viewport: { width: 900, height: 500 } }),
+  ]);
+}
+
 const answerInWords = "The light on the right is Holdfast. It flashes three times every 15 seconds, and neither of the others does.";
 
 async function nojsChecks(browser) {
@@ -1497,7 +1661,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

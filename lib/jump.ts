@@ -33,10 +33,11 @@ export function onJumpInto(chapter: ChapterId, reset: () => void): () => void {
   };
 }
 
-/** Puts the page at a scroll offset, resets the chapter's control and counts the jump in one go, so nothing sees one without the others. */
-function land(chapter: ChapterId, top: number): void {
-  // Rounded up: a pixel short, the story would still stand at the end of the chapter before.
-  const y = Math.ceil(top);
+/**
+ * Puts the page at a scroll offset, in whole pixels, and counts the jump in one go, so nothing sees one without the other.
+ * Into a chapter, its control is reset with them; a page that opens where it was left (lib/place.ts) has nothing to reset.
+ */
+export function land(y: number, into?: ChapterId): void {
   const smoother = ScrollSmoother.get();
   if (smoother) {
     // It updates the story itself: asking ScrollTrigger for another update in the same tick would put the page back where
@@ -46,8 +47,13 @@ function land(chapter: ChapterId, top: number): void {
     window.scrollTo({ top: y, behavior: "instant" });
     ScrollTrigger.update();
   }
-  resets.get(chapter)?.();
+  if (into) resets.get(into)?.();
   store.jump.count += 1;
+}
+
+/** Rounded up: a pixel short, the story would still stand at the end of the chapter before. */
+function landIn(chapter: ChapterId, top: number): void {
+  land(Math.ceil(top), chapter);
 }
 
 /** Whether the scene has drawn the place the last jump landed in; without a live scene there is nothing to wait for. */
@@ -68,7 +74,7 @@ function jump(chapter: ChapterId, top: () => number, arrived: () => void, covere
   travel?.kill();
   stopWaiting();
   const arrive = () => {
-    land(chapter, top());
+    landIn(chapter, top());
     arrived();
   };
   if (store.motion === "still") {
@@ -110,19 +116,13 @@ export function jumpToChapter(id: ChapterId, covered = false): void {
   );
 }
 
-let opened = false;
-
 /**
  * A page opened at a chapter's link (in a new tab, or from elsewhere) starts there once the pins are set; the browser went
- * by the page's height before them. Not after a reload, where the browser puts the page back where it was.
+ * by the page's height before them. In flow the browser's own place is right.
  */
 export function openAtLink(): void {
-  if (opened) return;
-  opened = true;
   const id = window.location.hash.slice(1);
-  const [entry] = performance.getEntriesByType("navigation");
-  const fresh = entry instanceof PerformanceNavigationTiming && entry.type === "navigate";
-  if (fresh && store.motion === "full" && isChapterId(id)) land(id, scrollAtStory(chapterIds.indexOf(id)));
+  if (store.motion === "full" && isChapterId(id)) landIn(id, scrollAtStory(chapterIds.indexOf(id)));
 }
 
 /** Takes the page to the story position where a control answers: it scrolls there from near by, and jumps from far away. */
