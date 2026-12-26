@@ -522,7 +522,7 @@ const flashingLight = "Fl W 42m";
 const fullNotation = "Fl(3) W 15s 42m 24M";
 const lightWeight = 300;
 const regularWeight = 450;
-const litWeight = 600;
+const litWeight = 500;
 /** First light's title at a winding before full: evenly from light to regular. */
 const weightAt = (wound) => lightWeight + ((regularWeight - lightWeight) * wound) / 100;
 /** The browser rounds a weight it reports to quarters. */

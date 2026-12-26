@@ -50,7 +50,7 @@
   --font-weight-regular: 450;
   --font-weight-medium: 550;
   /* First light's title once the light is lit. */
-  --font-weight-lit: 600;
+  --font-weight-lit: 500;
   --font-weight-bold: 700;
 }
 
