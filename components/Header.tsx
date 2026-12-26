@@ -1,7 +1,7 @@
 import { ChapterIndex } from "@/components/ChapterIndex";
 import { chartBox, chartButton } from "@/components/chartBox";
-import { FlareMark } from "@/components/FlareMark";
 import { Ground } from "@/components/Ground";
+import { HeaderFlare } from "@/components/HeaderFlare";
 import { chapterIds } from "@/lib/beats";
 import { header, site } from "@/lib/content";
 import { chapterListId, storyId } from "@/lib/story";
@@ -29,7 +29,7 @@ export function Header() {
           data-header-element=""
           className="type-ui pointer-events-auto -m-2 flex items-center gap-2 p-2 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current"
         >
-          <FlareMark className="h-5 w-auto fill-light" />
+          <HeaderFlare />
           <span>
             {site.name} <span className="sr-only">{header.toStart}</span>
           </span>

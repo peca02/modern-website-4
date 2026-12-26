@@ -95,9 +95,10 @@ export type Store = {
   };
   /**
    * The lens's turn on the scene clock (lib/light.ts advanceLens, called by the Director every frame): its angle from
-   * rest in radians, clockwise seen from above, within one turn, and the clock time it was advanced to.
+   * rest in radians, clockwise seen from above, within one turn, and the clock time it was advanced to; and the eye's
+   * bearing from the tower (a plan angle), for the header's flare to see the beams pass (components/HeaderFlare.tsx).
    */
-  lens: { angle: number; time: number };
+  lens: { angle: number; time: number; bearing: number };
   /**
    * The lamp's flame on the scene clock (scene/lantern/lampLight.ts advanceLamp, called by the Director every frame):
    * its level, 0 dark to 1 lit full; whether the winding stands at or above a third; the clock time the flame started
@@ -151,7 +152,7 @@ export const store: Store = {
   anchors: new Map(),
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0, share: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0, shipUnderWay: 0 },
-  lens: { angle: 0, time: 0 },
+  lens: { angle: 0, time: 0, bearing: 0 },
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },
   ship: { turn: 0, ahead: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },

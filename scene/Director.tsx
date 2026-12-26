@@ -94,9 +94,10 @@ export function Director() {
     advanceShip(store.ship, store.story.position);
     const current = poseAt(store.story.position, width / height, pose.current, wound, store.ship);
 
+    store.lens.bearing = Math.atan2(current.eye.z - lanternLamp.focus[2], current.eye.x - lanternLamp.focus[0]);
     flashEase.current ??= gsap.parseEase(motion().ease.flash);
     if (advanceFlash(store.flash, store.clock.time, wound >= 100, instant || jumped, flashEase.current)) {
-      facePanel(store.lens, Math.atan2(current.eye.z - lanternLamp.focus[2], current.eye.x - lanternLamp.focus[0]));
+      facePanel(store.lens, store.lens.bearing);
     }
 
     const camera = state.camera;

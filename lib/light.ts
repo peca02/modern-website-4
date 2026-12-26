@@ -77,6 +77,19 @@ export function facePanel(turn: LensTurn, bearing: number): LensTurn {
   return turn;
 }
 
+/** The bearing the group's first beam leaves along with the lens at rest: seen from there, a group starts at angle 0. */
+export const groupBearing = Math.max(...panelCentres);
+
+/** Seconds since a beam's axis last passed an eye on this bearing (a plan angle), with the lens turned by angle at full speed. */
+export function sinceBeam(angle: number, bearing: number): number {
+  let nearest = fullTurn;
+  for (const centre of panelCentres) {
+    const past = centre + angle - bearing;
+    nearest = Math.min(nearest, past - fullTurn * Math.floor(past / fullTurn));
+  }
+  return nearest / lensFullSpeed;
+}
+
 /**
  * How far the light has come, as a chart would write it (docs/ART_DIRECTION.md, Visual signature): unlit; a fixed light
  * once the lamp burns (a third of the winding, lib/build.ts clockworkStages); flashing once the lens turns (two

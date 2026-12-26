@@ -8,12 +8,13 @@ import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
 
 /**
- * First light's title (docs/ART_DIRECTION.md, Typography and Signature moments 5): light until the winding is full,
- * then, at the climax, bold over the flash's decay on the flash curve (lib/beats.ts climax), and back to light when the
- * story goes back above First light, which resets the crank. The DOM finds the climax itself, from the crank's latch and
- * the keeper's winding (lib/build.ts clockworkAt), so the title changes without the scene too. With reduced motion, and
- * on a page that opens or jumps past the winding, it changes at once. It reads the store every frame through gsap.ticker,
- * never React state.
+ * First light's title (docs/ART_DIRECTION.md, Typography and Signature moments 5): its weight follows the clockwork's
+ * winding from light when run down to regular just short of full, back and forth with the crank and the keeper, then goes
+ * to bold at the climax over the flash's decay on the flash curve (lib/beats.ts climax), and back to light over the set
+ * duration when the story goes back above First light, which resets the crank. The DOM finds the climax itself, from the
+ * crank's latch and the keeper's winding (lib/build.ts clockworkAt), so the title changes without the scene too. With
+ * reduced motion it stays light until full and is then bold at once; a page that opens or jumps past the winding shows
+ * its weight at once. It reads the store every frame through gsap.ticker, never React state.
  */
 export function FirstLightTitle({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -23,31 +24,53 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
     if (!element) return;
     // The type tokens' weights (app/globals.css, @theme static).
     const style = getComputedStyle(document.documentElement);
-    const light = Number.parseFloat(style.getPropertyValue("--font-weight-light"));
-    const bold = Number.parseFloat(style.getPropertyValue("--font-weight-bold"));
+    const weightOf = (name: string) => Number.parseFloat(style.getPropertyValue(`--font-weight-${name}`));
+    const light = weightOf("light");
+    const regular = weightOf("regular");
+    const bold = weightOf("bold");
     const jumped = watchJumps();
-    let shown: boolean | null = null;
+    /** The winding the weight follows, 0 to 1, and how far the climax has taken it on to bold. */
+    const shown = { winding: 0, climax: 0 };
+    let first = true;
+    let full = false;
     let tween: gsap.core.Tween | null = null;
+    let written = light;
 
     const tick = () => {
-      const landed = jumped();
-      const still = store.motion === "still";
-      const full = clockworkAt(store.story.position, store.interaction.crank, still) >= 100;
-      if (full === shown && !(landed && tween)) return;
-      const first = shown === null;
-      shown = full;
-      tween?.kill();
-      tween = null;
-      if (first && !full) return;
-      const fontWeight = full ? bold : light;
-      if (first || still || landed) {
-        gsap.set(element, { fontWeight });
-        return;
+      const atOnce = jumped() || first || store.motion === "still";
+      first = false;
+      const wound = clockworkAt(store.story.position, store.interaction.crank, store.motion === "still");
+      const wasFull = full;
+      full = wound >= 100;
+      const winding = wound / 100;
+      if (atOnce) {
+        tween?.kill();
+        tween = null;
+        shown.winding = winding;
+        shown.climax = full ? 1 : 0;
+      } else if (full !== wasFull || (wound === 0 && shown.winding > 0 && !tween)) {
+        // The climax, or a reset above First light, where the winding falls to nothing in one step.
+        tween?.kill();
+        const { duration, ease } = motion();
+        if (full) shown.winding = 1;
+        tween = full
+          ? gsap.to(shown, { climax: 1, duration: climax.decay, ease: ease.flash })
+          : gsap.to(shown, { winding: 0, climax: 0, duration: duration.set, ease: ease.set });
+        tween.eventCallback("onComplete", () => {
+          tween = null;
+        });
+      } else if (!tween || (wound > 0 && shown.climax === 0)) {
+        // Wound again while the weight still falls back from a winding let go.
+        tween?.kill();
+        tween = null;
+        shown.winding = winding;
       }
-      const { duration, ease } = motion();
-      tween = full
-        ? gsap.to(element, { fontWeight, duration: climax.decay, ease: ease.flash })
-        : gsap.to(element, { fontWeight, duration: duration.set, ease: ease.set });
+
+      const { interpolate } = gsap.utils;
+      const weight = Math.round(interpolate(interpolate(light, regular, shown.winding), bold, shown.climax) * 10) / 10;
+      if (weight === written) return;
+      written = weight;
+      element.style.fontWeight = String(weight);
     };
 
     gsap.ticker.add(tick);
