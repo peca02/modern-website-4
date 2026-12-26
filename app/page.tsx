@@ -34,7 +34,7 @@ export default function Home() {
       <AnchorLabels />
       <LightLabel />
       <Fog />
-      <ScrollStage>
+      <ScrollStage footer={<Footer />}>
         <main id={storyId} tabIndex={-1} className="outline-none">
           <Chapter id="low-water">
             <Hero />
@@ -111,7 +111,6 @@ export default function Home() {
             <Line id="calm" />
           </Chapter>
         </main>
-        <Footer />
       </ScrollStage>
       <TextMotion />
     </>

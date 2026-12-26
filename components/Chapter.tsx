@@ -38,11 +38,10 @@ const roomBelow: Readonly<Record<Placement, string>> = {
 
 /**
  * A chapter in normal vertical flow. When motion is allowed the scroll driver (components/ScrollStage.tsx) sets
- * data-pinned on the section and makes it as tall as the chapter's scroll, and the in-data-pinned: variant takes its text
- * out of the flow into a stage of one screen, which ScrollTrigger pins from before the chapter until after it: so the
- * text stands in its place on the screen, and comes and goes there (components/TextMotion.tsx). Stages lie over one
- * another round a change, so only a column whose text stands takes the pointer. A jump to the chapter gives the section
- * the focus (lib/jump.ts), without a ring, since it is no control.
+ * data-pinned on the section, and the in-data-pinned: variant takes its text out of the flow into a stage of one screen,
+ * fixed on it: so nothing moves the text while the page scrolls, and it comes and goes in its place
+ * (components/TextMotion.tsx). The stages lie over one another, so only a column whose text stands takes the pointer. A
+ * jump to the chapter gives the section the focus (lib/jump.ts), without a ring, since it is no control.
  */
 export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: ReactNode }>) {
   const placement = chapterPlacement[id];
@@ -50,7 +49,7 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
     <section id={id} data-chapter={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="relative outline-none">
       <div
         data-stage=""
-        className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:absolute in-data-pinned:inset-x-0 in-data-pinned:h-svh in-data-pinned:data-loose:opacity-0`}
+        className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:fixed in-data-pinned:inset-x-0 in-data-pinned:top-0 in-data-pinned:h-svh`}
       >
         <div
           data-text-column=""

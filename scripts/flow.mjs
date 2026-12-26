@@ -10,7 +10,8 @@
 //   texts: every text stands in its place: through every change of text, down and back, at a visitor's pace, flying past
 //   and turning back in the middle of one, no text on screen moves, no two chapters' texts and no two of a chapter's
 //   lines that take turns show together, and wherever the scroll rests one whole text stands, on a wide screen with the
-//   smooth scroll and on a phone without it; a text that is out takes no pointer.
+//   smooth scroll and on a phone without it; a text that is out takes no pointer; and in the browser's own frames of a
+//   smooth scroll no row of text jumps by a pixel, at a display scale of 125 % and at 100 %.
 //   lines: each line of the chapters' text shows at its moment (lib/beats.ts moments, read from there) and only then,
 //   down the page and back up, none over another where they take turns, without moving the title; every chapter's text
 //   fits one screen; the served HTML holds every line under one h1, ten h2 and five h3; the hero's tide reading falls to
@@ -67,6 +68,7 @@ import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
 import "./lib/alias.mjs";
 import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
+import { decodePng } from "./lib/png.mjs";
 import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const { chapterIds, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
@@ -1096,11 +1098,81 @@ async function rideThrough(page, stops, seconds) {
       }
       const rest = look();
       if (rest.length === 0 || rest.some(({ element }) => getComputedStyle(element).opacity !== "1")) faults.add(`no whole text at rest at ${story()}`);
-      for (const [chapter, by] of Object.entries(moved)) if (by > 0.1) faults.add(`${chapter} moved by ${by.toFixed(1)} px`);
+      for (const [chapter, by] of Object.entries(moved)) if (by > 0) faults.add(`${chapter} moved by ${by.toFixed(4)} px`);
       return { frames, faults: [...faults] };
     },
     [stops, seconds],
   );
+}
+
+/**
+ * How far each row of a standing text strays from its place in the frames the browser itself puts on screen during a
+ * smooth scroll, in device pixels: a text moved against the scroll stands still by the numbers to a few thousandths of a
+ * pixel, and those are enough for a row on the edge between two pixels to jump from one to the other and back.
+ */
+async function rowsAstray(browser, viewport, scale, positions) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+  const page = await context.newPage();
+  await page.goto(`http://localhost:${args.port}/?tier=minimal&clock=0`, { waitUntil: "load" });
+  await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  const session = await context.newCDPSession(page);
+  let frames = [];
+  session.on("Page.screencastFrame", ({ data, sessionId }) => {
+    frames.push(data);
+    void session.send("Page.screencastFrameAck", { sessionId });
+  });
+  await page.mouse.move(viewport.width / 2, viewport.height / 2);
+  const faults = [];
+  let seen = 0;
+  for (const position of positions) {
+    await scrollToStory(page, position);
+    await textsAstray(page, textsDue(position));
+    const rows = await page.evaluate((id) => {
+      const found = [];
+      // The readings' figures change with the scroll.
+      for (const text of document.querySelectorAll(`#${id} [data-text]:not(dl)`)) {
+        if (getComputedStyle(text).opacity !== "1") continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const box of range.getClientRects()) if (box.width > 8) found.push({ text: text.textContent.slice(0, 16), x: box.left, y: box.top, width: box.width, height: box.height });
+      }
+      return found;
+    }, textChapterAt(position));
+    frames = [];
+    await session.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+    for (const by of [23, 37, 51]) {
+      await page.mouse.wheel(0, by);
+      await page.waitForTimeout(250);
+    }
+    await page.waitForTimeout(900);
+    await session.send("Page.stopScreencast");
+    const images = frames.map((data) => decodePng(Buffer.from(data, "base64")));
+    seen += images.length;
+    const shown = images[0].width / viewport.width;
+    /** The middle of the row's ink, against the ground above each column of pixels, which changes with the story's hour. */
+    const middle = (image, row) => {
+      const left = Math.floor(row.x * shown);
+      const top = Math.floor(row.y * shown);
+      let ink = 0;
+      let sum = 0;
+      for (let x = left; x < left + Math.min(row.width * shown, 300); x += 1) {
+        const ground = image.pixels[(top * image.width + x) * image.channels];
+        for (let y = 0; y < row.height * shown; y += 1) {
+          const difference = Math.abs(image.pixels[((top + y) * image.width + x) * image.channels] - ground);
+          if (difference <= 40) continue;
+          ink += difference;
+          sum += difference * y;
+        }
+      }
+      return sum / ink;
+    };
+    for (const row of rows) {
+      const middles = images.map((image) => middle(image, row));
+      if (Math.max(...middles) - Math.min(...middles) > 0.3) faults.push(`"${row.text}" at ${position}`);
+    }
+  }
+  await context.close();
+  return { faults, seen };
 }
 
 async function textsChecks(browser) {
@@ -1148,6 +1220,23 @@ async function textsChecks(browser) {
   const takes = await page.evaluate(() =>
     Object.fromEntries(Array.from(document.querySelectorAll("section[data-chapter] [data-text-column]"), (column) => [column.closest("section[data-chapter]").dataset.chapter, getComputedStyle(column).pointerEvents])),
   );
+  // The centred chapters' text stands on the screen's axis, where the tower stands in the last one.
+  const off = [];
+  for (const [width, height] of [[1440, 900], [1920, 945], [375, 812]]) {
+    const { context, page } = await open(browser, { viewport: { width, height } });
+    const columns = await page.evaluate(() => ["climb", "holdfast"].map((id) => document.querySelector(`#${id} [data-text-column]`).getBoundingClientRect()).map(({ left, right }) => (left + right) / 2));
+    if (columns.some((middle) => Math.abs(middle - width / 2) > 1)) off.push(`${width}: ${columns.join(" and ")}`);
+    await context.close();
+  }
+  check("texts the climb's and Holdfast's stand on the screen's axis", off.length === 0, off.join("; "));
+
+  const rides = await Promise.all([
+    rowsAstray(browser, { width: 1536, height: 730 }, 1.25, [3.4, 6.05]),
+    rowsAstray(browser, { width: 1536, height: 730 }, 1.25, [7.4, 9.2]),
+    rowsAstray(browser, { width: 1920, height: 945 }, 1, [2.3, 5.3]),
+  ]);
+  const shaking = rides.flatMap(({ faults }) => faults);
+  check("texts no row jumps by a pixel while the page scrolls", shaking.length === 0, shaking.length > 0 ? shaking.join("; ") : `${rides.reduce((sum, { seen }) => sum + seen, 0)} frames`);
   check("texts only the one that stands takes the pointer", Object.entries(takes).every(([id, events]) => events === (id === "courses" ? "auto" : "none")), JSON.stringify(takes));
   await context.close();
 }
@@ -1553,8 +1642,8 @@ async function pagePlace(page) {
     return {
       story: Number(dataset.story),
       y: window.scrollY,
-      // Where the content really stands: ScrollSmoother moves it by a transform.
-      content: Math.round(-document.querySelector("#smooth-content").getBoundingClientRect().top),
+      // Where the page really stands: ScrollSmoother moves the content by a transform; in flow the story itself scrolls.
+      content: Math.round(-document.querySelector(dataset.motion === "full" ? "#smooth-content" : "main").getBoundingClientRect().top),
       max: document.documentElement.scrollHeight - window.innerHeight,
     };
   });

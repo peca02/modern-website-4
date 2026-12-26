@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { chapterCount, chapterIndexAt, motionQuery, nightMix, screensBetween, tide, timeOfDay } from "@/lib/beats";
+import { chapterIds, chapterIndexAt, motionQuery, nightMix, screensBetween, tide, timeOfDay } from "@/lib/beats";
 import { gsap, ScrollSmoother, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { applyPageTone } from "@/lib/pageTone";
 import { openPage, takeScrollRestoration } from "@/lib/place";
@@ -9,12 +9,6 @@ import { store } from "@/lib/store";
 import { chapterIdAt, setStoryBounds, storyAtScroll, storySpanAt } from "@/lib/story";
 
 const smoothSeconds = 1.2;
-
-/**
- * Screen heights for which a chapter's stage is pinned before the chapter and after it, as far as the story reaches: its
- * text comes and goes in time, so the page must be able to scroll on meanwhile without carrying it off.
- */
-const stageRoom = 2;
 
 function writeStory(y: number, velocity: number, publish: { story: string; chapter: string }): void {
   const html = document.documentElement;
@@ -43,11 +37,15 @@ function writeStory(y: number, velocity: number, publish: { story: string; chapt
 }
 
 /**
- * The smooth-scroll wrapper and the scroll driver: when motion is allowed it gives each chapter its length of scroll and
- * pins its text's stage in place (components/Chapter.tsx), and it writes the story position, time of day, tide and page
- * tone into the store as the page scrolls.
+ * The smooth-scroll wrapper and the scroll driver. When motion is allowed the chapters' texts are fixed on the screen
+ * (components/Chapter.tsx), outside the wrapper, and what scrolls is each chapter's length of scroll, empty, and the
+ * footer: a text inside the scrolled content would have to be moved back against it on every frame, and the two moves
+ * never cancel to the last thousandth of a pixel, so its rows would jump between two pixels. Without motion the lengths
+ * are empty and the page is ordinary flow. It writes the story position, time of day, tide and page tone into the store
+ * as the page scrolls.
  */
-export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
+export function ScrollStage({ children, footer }: Readonly<{ children: ReactNode; footer: ReactNode }>) {
+  const story = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
@@ -65,21 +63,14 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
         store.motion = full ? "full" : "still";
         html.dataset.motion = store.motion;
 
-        const sections = gsap.utils.toArray<HTMLElement>("[data-chapter]", contentElement);
-        const stages = full
-          ? sections.flatMap((section, index) => {
-              const element = section.querySelector<HTMLElement>("[data-stage]");
-              const before = Math.min(screensBetween(0, index), stageRoom);
-              const after = Math.min(screensBetween(index + 1, chapterCount), stageRoom);
-              return element ? [{ section, element, length: screensBetween(index, index + 1), before, after }] : [];
-            })
-          : [];
-        // Pinned, a chapter's section is as tall as its scroll and holds nothing but its stage, which starts `before` it;
-        // the smoother measures the content once, so they take their places first.
-        for (const { section, element, length, before } of stages) {
-          section.dataset.pinned = "";
-          section.style.height = `${100 * length}svh`;
-          element.style.top = `${-100 * before}svh`;
+        const sections = gsap.utils.toArray<HTMLElement>("[data-chapter]", story.current);
+        const lengths = gsap.utils.toArray<HTMLElement>("[data-length]", contentElement);
+        // The smoother measures the content once, so the lengths take their heights before it.
+        if (full) {
+          for (const section of sections) section.dataset.pinned = "";
+          lengths.forEach((length, index) => {
+            length.style.height = `${100 * screensBetween(index, index + 1)}svh`;
+          });
         }
 
         const smoother = full
@@ -90,7 +81,7 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
               // Pinned, the content changes its height only with the window, for which ScrollTrigger refreshes; the smoother's
               // own refresh on top of it comes a moment later and lets the page glide again from an earlier place.
               autoResize: false,
-              // It would scroll to whatever takes the focus, which in a pinned chapter lands beside the place: a control
+              // It would scroll to whatever takes the focus, and a chapter has no place of its own in the page: a control
               // takes the page to where it answers (lib/controlPlace.ts), a chapter is on screen when it gets the focus.
               onFocusIn: (_smoother: ScrollSmoother, event: Event) => !(event.target instanceof Element && event.target.closest("section[data-chapter]")),
             })
@@ -98,25 +89,9 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
 
         // Pinned, a chapter runs from where its top reaches the top of the viewport to where its end does. In flow, a
         // chapter starts where its top reaches the middle of the viewport, so the last one is reachable.
-        const triggers = sections.map((section) =>
-          ScrollTrigger.create({ trigger: section, start: full ? "top top" : "top center", end: full ? "bottom top" : "bottom center" }),
+        const triggers = (full ? lengths : sections).map((trigger) =>
+          ScrollTrigger.create({ trigger, start: full ? "top top" : "top center", end: full ? "bottom top" : "bottom center" }),
         );
-        for (const { section, element, before, after } of stages) {
-          // Let go, a stage scrolls with the page, so it shows nothing, even if the page flew by faster than its text left.
-          const loosen = ({ progress }: ScrollTrigger) => {
-            element.toggleAttribute("data-loose", (progress === 0 && before > 0) || (progress === 1 && after > 0));
-          };
-          ScrollTrigger.create({
-            trigger: element,
-            pin: element,
-            pinSpacing: false,
-            start: "top top",
-            end: () => `+=${section.offsetHeight + (before + after) * element.offsetHeight}`,
-            invalidateOnRefresh: true,
-            onToggle: loosen,
-            onRefresh: loosen,
-          });
-        }
 
         const publish = { story: "", chapter: "" };
         ScrollTrigger.create({
@@ -137,13 +112,6 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
           onUpdate: (self) => writeStory(self.scroll(), self.getVelocity(), publish),
         });
 
-        // The browser scrolls the wrapper itself to an element that takes the focus outside it; the page moves instead
-        // (lib/controlPlace.ts), so the wrapper is put back before that shows.
-        const holdWrapper = () => {
-          if (smoother && wrapperElement.scrollTop !== 0) wrapperElement.scrollTop = 0;
-        };
-        wrapperElement.addEventListener("scroll", holdWrapper);
-
         // The smoother refreshes by itself in the first frame after it is made, and a page put somewhere before that would
         // glide there from the start: this frame, asked for after its own, comes after it.
         const firstFrame = new Promise<void>((resolve) => {
@@ -155,27 +123,27 @@ export function ScrollStage({ children }: Readonly<{ children: ReactNode }>) {
         });
 
         return () => {
-          wrapperElement.removeEventListener("scroll", holdWrapper);
           smoother?.kill();
-          for (const { section, element } of stages) {
-            delete section.dataset.pinned;
-            section.style.height = "";
-            element.style.top = "";
-            element.removeAttribute("data-loose");
-          }
+          for (const section of sections) delete section.dataset.pinned;
+          for (const length of lengths) length.style.height = "";
         };
       });
       return () => mm.revert();
     },
-    { scope: wrapper },
+    { scope: story },
   );
 
   return (
-    <div id="smooth-wrapper" ref={wrapper}>
-      <div id="smooth-content" ref={content}>
-        {children}
+    <>
+      <div ref={story}>{children}</div>
+      <div id="smooth-wrapper" ref={wrapper} className="pointer-events-none">
+        <div id="smooth-content" ref={content}>
+          {chapterIds.map((id) => (
+            <div key={id} data-length={id} />
+          ))}
+          {footer}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
-

@@ -12,7 +12,7 @@ import { site } from "@/lib/content";
 export function Footer() {
   return (
     <footer className="grid-page min-h-svh py-20">
-      <div data-text-column="" className={`flex flex-col gap-6 scene-live:text-lamp ${placementClass.closing}`}>
+      <div data-text-column="" className={`pointer-events-auto flex flex-col gap-6 scene-live:text-lamp ${placementClass.closing}`}>
         <p className="type-title flex items-center gap-2">
           <FlareMark className="h-7 w-auto fill-light" />
           {site.name}
