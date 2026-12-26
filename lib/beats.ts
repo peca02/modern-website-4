@@ -600,8 +600,11 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
   wide: {
     fog: [
       [at("low-water", 0.3), 0],
-      [at("low-water", 0.6), 0.45],
-      [at("foundation", 0.75), 0.45],
+      [at("low-water", 0.6), 0.52],
+      // The last line stands over the reef and the crane's shadow.
+      [at("foundation", 0.5), 0.52],
+      [at("foundation", 0.65), 0.57],
+      [at("foundation", 0.75), 0.57],
       [at("courses", 0), 0],
     ],
     water: [
@@ -634,7 +637,9 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<ScrimT
       [at("foundation", 0), 0.55],
       [at("foundation", 0.7), 0.5],
       // The tower's sunlit side stands behind the text.
-      [at("courses", 0), 0.9],
+      [at("courses", 0), 0.94],
+      [at("courses", 0.3), 0.94],
+      [at("courses", 0.45), 0.9],
       [at("courses", 0.75), 0.9],
       [at("shaft", 0), 0.75],
       [at("shaft", 0.9), 0.75],
@@ -730,8 +735,8 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("rooms", 0), 0.6],
     [at("rooms", 0.22), 0.57],
     [at("rooms", 0.32), 0.34],
-    [at("rooms", 0.5), 0.34],
-    [at("rooms", 0.65), 0.63],
+    [at("rooms", 0.47), 0.34],
+    [at("rooms", 0.58), 0.65],
     [at("rooms", 0.95), 0.63],
     [at("lantern", 0.1), 0.36],
     [at("lantern", 0.2), 0.36],
