@@ -1,6 +1,6 @@
 import { AnchorLabel } from "@/components/AnchorLabel";
 import { anchorLabels } from "@/lib/content";
-import { bedDepth, countIn, firstCourseStones, panelRings, tubeLength } from "@/lib/figures";
+import { bedDepth, countIn, firstCourseStones, tubeLength } from "@/lib/figures";
 import { treads } from "@/lib/lighthouse/interior";
 import { lens, weightMass } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -27,8 +27,6 @@ export function AnchorLabels() {
       <AnchorLabel id="bunks" text={anchorLabels.bunks(bunk.length)} />
       <AnchorLabel id="armchairs" text={anchorLabels.armchairs(countIn("sitting", "armchair"))} />
       <AnchorLabel id="desk" text={anchorLabels.desk(deskSize.width)} />
-      <AnchorLabel id="bullseye" text={anchorLabels.bullseye(lens.panels)} />
-      <AnchorLabel id="prism-ring" text={anchorLabels.prismRing(panelRings)} />
       <AnchorLabel id="clockwork" text={anchorLabels.clockwork(lens.turn)} />
       <AnchorLabel id="weight" text={anchorLabels.weight(weightMass)} />
     </div>

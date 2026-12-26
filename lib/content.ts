@@ -122,8 +122,6 @@ export const anchorLabels = {
   bunks: (length: number) => `Bunks, ${length.toFixed(2)} m long`,
   armchairs: (count: number) => `Armchairs, ${count}`,
   desk: (width: number) => `Desk, ${width.toFixed(1)} m wide`,
-  bullseye: (count: number) => `Bullseye panels, ${count}`,
-  prismRing: (count: number) => `Prism rings, ${count} a panel`,
   clockwork: (seconds: number) => `Clockwork, ${seconds} s a turn`,
   weight: (kilograms: number) => `Weight, ${(kilograms / 1000).toFixed(1)} t`,
 } as const;

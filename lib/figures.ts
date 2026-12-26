@@ -17,7 +17,7 @@ export const firstCourseStones = stones.filter((stone) => stone.course === 0);
 export const bedDepth = reefTop - bed.floor;
 export const tubeLength = weightTube.top - weightTube.bottom;
 /** The prism rings round each bullseye. */
-export const panelRings = lens.refractingRings + lens.catadioptricRings;
+const panelRings = lens.refractingRings + lens.catadioptricRings;
 
 const firstWeights = firstCourseStones.map((stone) => stone.weight);
 

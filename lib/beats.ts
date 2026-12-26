@@ -522,8 +522,6 @@ export const anchorIds = [
   "bunks",
   "armchairs",
   "desk",
-  "bullseye",
-  "prism-ring",
   "clockwork",
   "weight",
 ] as const;
@@ -558,10 +556,6 @@ export const anchorSpans: Readonly<Record<AnchorId, readonly [from: number, to: 
   armchairs: [roomsAt(0.69), roomsAt(0.79)],
   /** The desk (set by roomsAt(0.847)), into the pull-back, ending before the chapter's key state. */
   desk: [roomsAt(0.85), roomsAt(0.97)],
-  /** In Lantern and lens one at a time, each once its ring is set (lib/build.ts lensRingArrival). The bullseye of the panel facing the lantern shot (set by lantern 0.578), until the prism ring's label takes over. */
-  bullseye: [at("lantern", 0.58), at("lantern", 0.69)],
-  /** The third catadioptric ring above that bullseye (set by lantern 0.683), until the crown ring closes the lens and the camera pulls back. */
-  "prism-ring": [at("lantern", 0.69), at("lantern", 0.8)],
   /** In The climb, the clockwork's governor once the eye has come up through the deck's hatch and sees it past the pedestal's columns, until it comes down behind the text. */
   clockwork: [at("climb", 0.84), at("climb", 0.866)],
   /** In First light, the clockwork's weight on its middle as it rises (scene/Anchors.tsx), from when the crank answers until the lamp lights at a third of the winding (components/AnchorLabel.tsx shownWhile). */
