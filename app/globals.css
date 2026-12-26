@@ -42,13 +42,15 @@
   --spacing-gutter: clamp(1rem, 0.75rem + 1vw, 2rem);
 }
 
-/* Font weights. Static, so every weight is emitted: components/FirstLightTitle.tsx reads light and bold at runtime. */
+/* Font weights. Static, so every weight is emitted: components/FirstLightTitle.tsx reads light, regular and lit at runtime. */
 @theme static {
   --font-weight-*: initial;
   --font-weight-light: 300;
   --font-weight-title: 340;
   --font-weight-regular: 450;
   --font-weight-medium: 550;
+  /* First light's title once the light is lit. */
+  --font-weight-lit: 600;
   --font-weight-bold: 700;
 }
 

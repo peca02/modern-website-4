@@ -10,10 +10,10 @@ import { store } from "@/lib/store";
 /**
  * First light's title (docs/ART_DIRECTION.md, Typography and Signature moments 5): its weight follows the clockwork's
  * winding from light when run down to regular just short of full, back and forth with the crank and the keeper, then goes
- * to bold at the climax over the flash's decay on the flash curve (lib/beats.ts climax), and back to light over the set
+ * to its full weight (lit) at the climax over the flash's decay on the flash curve (lib/beats.ts climax), and back to light over the set
  * duration when the story goes back above First light, which resets the crank. The DOM finds the climax itself, from the
  * crank's latch and the keeper's winding (lib/build.ts clockworkAt), so the title changes without the scene too. With
- * reduced motion it stays light until full and is then bold at once; a page that opens or jumps past the winding shows
+ * reduced motion it stays light until full and then takes its full weight at once; a page that opens or jumps past the winding shows
  * its weight at once. It reads the store every frame through gsap.ticker, never React state.
  */
 export function FirstLightTitle({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
@@ -27,9 +27,9 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
     const weightOf = (name: string) => Number.parseFloat(style.getPropertyValue(`--font-weight-${name}`));
     const light = weightOf("light");
     const regular = weightOf("regular");
-    const bold = weightOf("bold");
+    const lit = weightOf("lit");
     const jumped = watchJumps();
-    /** The winding the weight follows, 0 to 1, and how far the climax has taken it on to bold. */
+    /** The winding the weight follows, 0 to 1, and how far the climax has taken it on to its full weight. */
     const shown = { winding: 0, climax: 0 };
     let first = true;
     let full = false;
@@ -67,7 +67,7 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
       }
 
       const { interpolate } = gsap.utils;
-      const weight = Math.round(interpolate(interpolate(light, regular, shown.winding), bold, shown.climax) * 10) / 10;
+      const weight = Math.round(interpolate(interpolate(light, regular, shown.winding), lit, shown.climax) * 10) / 10;
       if (weight === written) return;
       written = weight;
       element.style.fontWeight = String(weight);

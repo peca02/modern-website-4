@@ -30,9 +30,12 @@
 //   its drawing changes without travel and the keeper's winding jumps from run down to full.
 //   light: the climax and the light label in First light, without the scene: the label builds up with the keeper's
 //   winding ("Unlit 39.5m", "F W 42m" from a third, "Fl W 42m" from two thirds, the full notation at full) and with
-//   the crank's keys back and forth before full; End winds it full and the title goes from light to bold over the
-//   flash's decay while the label shows the full notation; the keeper's full does the same; scrolling back above First
+//   the crank's keys back and forth before full; the title grows from light toward regular with it; End winds it full and
+//   the title takes its full weight over the flash's decay while the label shows the full notation; the keeper's full does the same; scrolling back above First
 //   light resets both; with reduced motion the title changes at once.
+//   flare: the wordmark's flare without the scene: steady until the climax, which it flashes with; then dimmed, flashing
+//   three times 2.5 s apart in every 15 s; steady while Landfall's question is open, also after a wrong answer, and
+//   flashing again after the right one; steady with reduced motion.
 //   landfall: "Which one is Holdfast?" is closed until the ship's rail is reached; the group is named by the question
 //   and each option described by its light's rhythm; Tab, Space, the arrow keys, a click on an option's text and a tap
 //   choose; each wrong light gives its own line, on one line on a phone and without moving the title; the right one is
@@ -58,7 +61,7 @@
 //   or the crank is full, and the arrow keys scroll again; a closed control ignores its keys and a click.
 //   reload: a page reloaded, or come back to with back and forward, opens where it was left: past the first chapters,
 //   where the browser alone cannot reach, twice in a row without creeping, on a slow device without gliding there, over the footer, on a phone, with reduced
-//   motion, in a window of another size (the same story position), past the climax with the title bold and the notation
+//   motion, in a window of another size (the same story position), past the climax with the title at its full weight and the notation
 //   full at once, and it answers the first scroll; a fresh visit starts at the start or at its link's chapter.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
 //   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
@@ -518,7 +521,12 @@ const fixedLight = "F W 42m";
 const flashingLight = "Fl W 42m";
 const fullNotation = "Fl(3) W 15s 42m 24M";
 const lightWeight = 300;
-const boldWeight = 700;
+const regularWeight = 450;
+const litWeight = 600;
+/** First light's title at a winding before full: evenly from light to regular. */
+const weightAt = (wound) => lightWeight + ((regularWeight - lightWeight) * wound) / 100;
+/** The browser rounds a weight it reports to quarters. */
+const weightStep = 0.5;
 
 /** Waits until the light label's fade has finished, then reads it and First light's title as the visitor sees them. */
 async function lightState(page) {
@@ -546,7 +554,7 @@ async function lightState(page) {
 /** Waits until First light's title has the weight, or 10 s have passed. */
 async function waitForWeight(page, weight) {
   await page
-    .waitForFunction((goal) => Number(getComputedStyle(document.getElementById("first-light-title")).fontWeight) === goal, weight, {
+    .waitForFunction((goal) => Math.abs(Number(getComputedStyle(document.getElementById("first-light-title")).fontWeight) - goal) < 0.25, weight, {
       polling: 50,
       timeout: 10_000,
     })
@@ -586,15 +594,15 @@ async function lightChecks(browser) {
   const stages = [];
   for (const position of [8.4, 8.54, 8.68, 8.75]) {
     await scrollToStory(page, position);
-    if (position === 8.75) await waitForWeight(page, boldWeight);
+    if (position === 8.75) await waitForWeight(page, litWeight);
     stages.push(await lightState(page));
   }
   check(
-    "light label builds up with the keeper's winding",
+    "light label builds up and the title grows with the keeper's winding",
     stages.every((state) => state.labelShown) &&
       stages.map((state) => state.label).join(" | ") === [unlitDeck, fixedLight, flashingLight, fullNotation].join(" | ") &&
-      stages.slice(0, 3).every((state) => state.weight === lightWeight) &&
-      stages[3].weight === boldWeight,
+      stages.slice(0, 3).every((state) => Math.abs(state.weight - weightAt(keeper(state.story))) < weightStep) &&
+      stages[3].weight === litWeight,
     JSON.stringify(stages),
   );
 
@@ -615,31 +623,34 @@ async function lightChecks(browser) {
   for (let i = 0; i < 4; i += 1) await page.keyboard.press("PageUp");
   await waitForCrank(page, 40);
   await waitForLabel(page, fixedLight);
+  await waitForWeight(page, weightAt(40));
   const fixed = await lightState(page);
   for (let i = 0; i < 3; i += 1) await page.keyboard.press("PageUp");
   await waitForCrank(page, 70);
   await waitForLabel(page, flashingLight);
+  await waitForWeight(page, weightAt(70));
   const flashing = await lightState(page);
   for (let i = 0; i < 4; i += 1) await page.keyboard.press("PageDown");
   await waitForCrank(page, 30);
   await waitForLabel(page, unlitDeck);
+  await waitForWeight(page, weightAt(30));
   const back = await lightState(page);
   check(
-    "light label follows the crank back and forth before full",
-    fixed.label === fixedLight && flashing.label === flashingLight && back.label === unlitDeck && [fixed, flashing, back].every((state) => state.labelShown && state.weight === lightWeight),
+    "light label and title follow the crank back and forth before full",
+    fixed.label === fixedLight && flashing.label === flashingLight && back.label === unlitDeck && [fixed, flashing, back].every((state) => state.labelShown) && [[fixed, 40], [flashing, 70], [back, 30]].every(([state, wound]) => Math.abs(state.weight - weightAt(wound)) < weightStep),
     `${JSON.stringify(fixed)}, ${JSON.stringify(flashing)}, ${JSON.stringify(back)}`,
   );
 
-  // End: the climax. The title goes bold over the flash's decay, not at once, and the label shows the full notation.
+  // End: the climax. The title takes its full weight over the flash's decay, not at once, and the label shows the full notation.
   await page.keyboard.press("End");
   const during = await weightsOver(page, 30);
-  await waitForWeight(page, boldWeight);
+  await waitForWeight(page, litWeight);
   await waitForLabel(page, fullNotation);
   const full = await lightState(page);
-  const between = during.filter((weight) => weight > lightWeight && weight < boldWeight);
+  const between = during.filter((weight) => weight > regularWeight && weight < litWeight);
   check(
-    "End plays the climax: the title goes bold over the flash's decay and the label shows the full notation",
-    between.length > 0 && full.weight === boldWeight && full.label === fullNotation && full.labelShown,
+    "End plays the climax: the title takes its full weight over the flash's decay and the label shows the full notation",
+    between.length > 0 && full.weight === litWeight && full.label === fullNotation && full.labelShown,
     `weights on the way ${between.length} of ${during.length} (${during.slice(0, 8).map((weight) => weight.toFixed(0)).join(", ")}…), ${JSON.stringify(full)}`,
   );
   await context.close();
@@ -661,14 +672,93 @@ async function lightChecks(browser) {
     check(
       "climax with reduced motion changes the title at once",
       before.weight === lightWeight &&
-        jumped[2] === boldWeight &&
+        jumped[2] === litWeight &&
         reset.at(-1) === lightWeight &&
-        keeper.every((weight) => weight === boldWeight) &&
+        keeper.every((weight) => weight === litWeight) &&
         keeperState.label === fullNotation,
       `before ${JSON.stringify(before)}, End ${jumped.join(", ")}, reset ${reset.join(", ")}, keeper ${keeper.join(", ")} ${JSON.stringify(keeperState)}`,
     );
     await stillContext.close();
   }
+}
+
+/** The header flare's opacity over this many seconds, a sample a frame, and the moments at which it lit up. */
+async function flareOver(page, seconds) {
+  const samples = await page.evaluate(
+    (length) =>
+      new Promise((resolve) => {
+        const flare = document.querySelector("[data-flare]");
+        const start = performance.now();
+        const taken = [];
+        const step = () => {
+          const time = (performance.now() - start) / 1000;
+          taken.push([time, Number(getComputedStyle(flare).opacity)]);
+          if (time >= length) resolve(taken);
+          else requestAnimationFrame(step);
+        };
+        step();
+      }),
+    seconds,
+  );
+  const levels = samples.map(([, level]) => level);
+  const flashes = samples.filter(([, level], i) => i > 0 && level - samples[i - 1][1] > 0.3).map(([time]) => time);
+  return { lowest: Math.min(...levels), highest: Math.max(...levels), flashes, detail: `${Math.min(...levels)} to ${Math.max(...levels)}, flashes at ${flashes.map((time) => time.toFixed(2)).join(", ") || "none"}` };
+}
+
+async function flareRhythmChecks(browser) {
+  const { context, page } = await open(browser);
+  await scrollToStory(page, 8.2);
+  const field = page.locator('[data-crank-control] input[type="range"]');
+  await field.focus();
+  for (let i = 0; i < 9; i += 1) await page.keyboard.press("PageUp");
+  await waitForCrank(page, 90);
+  const before = await flareOver(page, 1);
+  check("flare steady before the climax", before.lowest === 1, before.detail);
+  const watching = flareOver(page, 18.5);
+  await page.keyboard.press("End");
+  const after = await watching;
+  const gaps = after.flashes.slice(1).map((time, i) => time - after.flashes[i]);
+  check(
+    "flare flashes with the climax, then three times 2.5 s apart and dark for 10 s",
+    after.flashes.length === 4 && [2.5, 10, 2.5].every((gap, i) => Math.abs(gaps[i] - gap) < 0.15) && after.flashes[0] > 2.4 && after.flashes[0] < 3 && after.lowest < 0.4,
+    after.detail,
+  );
+  await scrollToStory(page, 7.9);
+  await page.waitForTimeout(1000);
+  const reset = await flareOver(page, 1);
+  check("flare steady again above First light", reset.lowest === 1, reset.detail);
+  await context.close();
+}
+
+async function flareQuestionChecks(browser) {
+  const { context, page } = await open(browser);
+  await scrollToStory(page, 9.6);
+  await page.waitForTimeout(1000);
+  const options = page.locator('[data-landfall-control] input[type="radio"]');
+  const asked = await flareOver(page, 2);
+  await options.first().click({ force: true });
+  const wrong = await flareOver(page, 2);
+  check("flare steady while Landfall's question is open", asked.lowest === 1 && wrong.lowest === 1, `${asked.detail}; after a wrong answer ${wrong.detail}`);
+  await options.last().click({ force: true });
+  const right = await flareOver(page, 13);
+  check("flare flashes again after the right answer", right.lowest < 0.4 && right.flashes.length >= 1, right.detail);
+  await context.close();
+}
+
+async function flareStillChecks(browser) {
+  const { context, page } = await open(browser, { reducedMotion: "reduce" });
+  await scrollToStory(page, 8.2);
+  await page.locator('[data-crank-control] input[type="range"]').focus();
+  await page.keyboard.press("End");
+  await waitForCrank(page, 100);
+  const still = await flareOver(page, 3);
+  check("flare steady with reduced motion", still.lowest === 1, still.detail);
+  await context.close();
+}
+
+/** Side by side, since a rhythm of 15 s takes its time. */
+async function flareChecks(browser) {
+  await Promise.all([flareRhythmChecks(browser), flareQuestionChecks(browser), flareStillChecks(browser)]);
 }
 
 /** The readings as the DOM shows them, and the light label's text and state once its fade has finished. */
@@ -1512,7 +1602,7 @@ async function headerChecks(browser) {
   const crank = await crankState(page);
   check(
     "header a jump past the climax changes the title at once",
-    past.every((weight) => weight === boldWeight) && state.focus === "landfall" && crank.value === 100 && crank.closed,
+    past.every((weight) => weight === litWeight) && state.focus === "landfall" && crank.value === 100 && crank.closed,
     `${past.join(", ")}, ${JSON.stringify(state)}, ${JSON.stringify(crank)}`,
   );
   await link("first-light").click();
@@ -1738,7 +1828,7 @@ async function reloadChecks(browser) {
     const climaxes = [];
     for (const position of [8.76, 8.95]) {
       await scrollToStory(page, position);
-      await waitForWeight(page, boldWeight);
+      await waitForWeight(page, litWeight);
       await page.reload();
       await page.waitForFunction(() => Number(document.documentElement.dataset.story) > 8.7, undefined, { timeout: 60_000 }).catch(() => undefined);
       const weights = await weightsOver(page, 3);
@@ -1746,8 +1836,8 @@ async function reloadChecks(browser) {
       climaxes.push({ weights, ...(await lightState(page)), crank: (await crankState(page)).value });
     }
     check(
-      "reload past the climax shows the title bold at once and the full notation",
-      climaxes.every(({ weights, crank }) => weights.every((weight) => weight === boldWeight) && crank === 100) && climaxes[0].label === fullNotation && climaxes[0].labelShown,
+      "reload past the climax shows the title at its full weight at once and the full notation",
+      climaxes.every(({ weights, crank }) => weights.every((weight) => weight === litWeight) && crank === 100) && climaxes[0].label === fullNotation && climaxes[0].labelShown,
       JSON.stringify(climaxes),
     );
 
@@ -1934,7 +2024,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });
