@@ -1,22 +1,23 @@
 "use client";
 
 import { isChapterId, isMomentId, type ChapterId, type MomentId } from "@/lib/beats";
-import { isEntrance } from "@/lib/entrances";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
-import { createTextMove, type TextMove } from "@/lib/textMoves";
 import { chapterStands, momentStands } from "@/lib/texts";
 
-/** Seconds between two texts that enter together, in the page's order. */
-const between = 0.14;
+/** The climb's lines: their size far away and as they pass the camera, and the seconds they take to leave. */
+const depth = { far: 0.72, near: 1.5, passes: 0.36 };
 
 type Text = {
+  readonly element: HTMLElement;
   readonly chapter: ChapterId;
   /** Every moment round it: a room's log line shows in its own and in its room's. */
   readonly moments: readonly MomentId[];
+  /** It comes from the depth and passes the camera, instead of fading in its place. */
+  readonly deep: boolean;
   shown: boolean | null;
-  readonly move: TextMove;
+  tween: gsap.core.Tween | null;
 };
 
 const chapterOf = (element: HTMLElement): ChapterId | null => {
@@ -35,82 +36,88 @@ function momentsRound(element: HTMLElement): MomentId[] {
 
 /**
  * Plays the coming and going of every text (data-text: a title, a line, the readings, a control as a whole) in its place
- * on the screen (docs/ART_DIRECTION.md, Layout and framing and Motion language): a text stands while its chapter's does and
- * its moment lasts (lib/texts.ts). Where the story passes a change, what leaves goes all at once, and only then what comes
- * enters, one text after another in the page's order, so two texts never stand together, however fast the page scrolls.
- * How each comes and goes is its data-text's value (lib/entrances.ts), and data-text-leaves' where it goes on another way
- * (lib/textMoves.ts). The change plays in time and is not bound to the scroll. With reduced motion, when the page opens,
- * after a jump, which happens under the fog, and when the window's width changes, every text takes its state at once.
- * The served HTML holds every text visible, so without JavaScript all stand. A text that is out is hidden by opacity
- * alone: it keeps its place, so nothing round it moves, and a screen reader reads all of them in their order at any time;
- * a column whose text is out takes no pointer. <html data-texts> says whether any text is on its way (moving) or all
- * stand as they should (settled). It reads the store every frame through gsap.ticker, never React state. Renders nothing.
+ * on the screen (docs/ART_DIRECTION.md, Layout and framing): a text stands while its chapter's does and its moment lasts
+ * (lib/texts.ts). Where the story passes a change, what leaves goes over a beat, all at once, and only then what comes
+ * enters over the set duration, so two texts never stand together, however fast the page scrolls. Texts fade, quietly, so
+ * the scene keeps the eye; only the climb's log lines (data-text="depth"), while the camera is inside the tower, come from
+ * deep in the frame and leave past the camera, and the other way round as the page scrolls back. The change plays in time
+ * and is not bound to the scroll. With reduced motion, when the page opens and after a jump, which happens under the
+ * fog, every text takes its state at once. The served HTML holds every text visible, so without JavaScript all stand.
+ * Hidden by opacity alone: a text keeps its place, so nothing round it moves, and a screen reader reads all of them in
+ * their order at any time; a column whose text is out takes no pointer. It reads the store every frame through
+ * gsap.ticker, never React state. Renders nothing.
  */
 export function TextMotion() {
   useGSAP(() => {
-    const page = document.documentElement;
-    const texts: Text[] = [];
-    const publish = () => {
-      page.dataset.texts = texts.some(({ move }) => move.moving()) ? "moving" : "settled";
-    };
-    for (const element of document.querySelectorAll<HTMLElement>("[data-text]")) {
+    const texts = Array.from(document.querySelectorAll<HTMLElement>("[data-text]")).flatMap((element): Text[] => {
       const chapter = chapterOf(element);
-      const { text: comes, textLeaves: leaves = comes } = element.dataset;
-      if (!chapter || !isEntrance(comes) || !isEntrance(leaves)) throw new Error(`a text without its chapter or its entrance: ${element.textContent}`);
-      texts.push({ chapter, moments: momentsRound(element), shown: null, move: createTextMove(element, comes, leaves, publish) });
-    }
+      return chapter ? [{ element, chapter, moments: momentsRound(element), deep: element.dataset.text === "depth", shown: null, tween: null }] : [];
+    });
     const columns = Array.from(document.querySelectorAll<HTMLElement>("[data-text-column]")).flatMap((element) => {
       const chapter = chapterOf(element);
       return chapter ? [{ element, chapter }] : [];
     });
     const jumped = watchJumps();
     let variant: typeof store.motion | null = null;
-    let width = store.viewport.width;
-    /** The way the story runs: a text that passes the camera comes back from it when the page scrolls back. */
-    let position = store.story.position;
-    let forward = true;
     /** The ticker's time at which everything on its way out is gone. */
     let gone = 0;
+    let position = store.story.position;
+    let forward = true;
 
     const tick = () => {
-      const landed = jumped() || variant !== store.motion || width !== store.viewport.width;
+      const landed = jumped() || variant !== store.motion;
       variant = store.motion;
-      width = store.viewport.width;
       if (store.story.position !== position) forward = store.story.position > position;
       position = store.story.position;
       const changed = texts.filter((text) => {
         const stands = chapterStands(text.chapter) && text.moments.every(momentStands);
-        if (stands === text.shown && !(landed && text.move.moving())) return false;
+        if (stands === text.shown && !(landed && text.tween)) return false;
         text.shown = stands;
+        text.tween?.kill();
+        text.tween = null;
         return true;
       });
       if (changed.length === 0) return;
       for (const { element, chapter } of columns) element.toggleAttribute("data-out", !chapterStands(chapter));
 
       if (landed || variant === "still") {
-        for (const { move, shown } of changed) move.place(shown === true);
-        publish();
+        for (const { element, shown } of changed) gsap.set(element, { opacity: shown ? 1 : 0, clearProps: "transform" });
         return;
       }
+      const { duration, ease } = motion();
       const { time } = gsap.ticker;
-      for (const { move, shown } of changed) {
-        if (shown) continue;
-        if (move.showing()) gone = time + motion().duration.exit;
-        move.leave(forward);
+      const play = (text: Text, from: gsap.TweenVars, to: gsap.TweenVars) => {
+        text.tween = gsap.fromTo(text.element, from, {
+          ...to,
+          immediateRender: false,
+          clearProps: "transform",
+          onComplete: () => {
+            text.tween = null;
+          },
+        });
+      };
+      const showing = ({ element }: Text) => Number(gsap.getProperty(element, "opacity")) > 0;
+      for (const text of changed) {
+        // One still waiting to enter has nothing to take away.
+        if (text.shown || !showing(text)) continue;
+        const seconds = text.deep ? depth.passes : duration.beat;
+        play(text, {}, { opacity: 0, ...(text.deep && { scale: forward ? depth.near : depth.far }), duration: seconds, ease: ease.lift });
+        gone = Math.max(gone, time + seconds);
       }
-      // One called back on its way out stands alone in its place, so it need not wait.
-      changed
-        .filter(({ shown }) => shown)
-        .forEach(({ move }, index) => move.enter(Math.max(gone - time, 0) + index * between, forward));
-      publish();
+      for (const text of changed) {
+        if (!text.shown) continue;
+        // One called back on its way out stands alone in its place, so it need not wait, and comes back from where it is.
+        const back = showing(text);
+        const from = text.deep && !back ? { scale: forward ? depth.far : depth.near } : {};
+        play(text, from, { opacity: 1, ...(text.deep && { scale: 1 }), duration: duration.set, delay: back ? 0 : Math.max(gone - time, 0), ease: ease.set });
+      }
     };
 
     gsap.ticker.add(tick);
     tick();
     return () => {
       gsap.ticker.remove(tick);
-      for (const { move } of texts) move.place(true);
-      delete page.dataset.texts;
+      for (const { tween } of texts) tween?.kill();
     };
   });
 

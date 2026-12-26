@@ -10,7 +10,6 @@ import { onJumpInto } from "@/lib/jump";
 import { holdfastLight, notation, seaLights } from "@/lib/light";
 import { store, type LandfallAnswer } from "@/lib/store";
 import { scrollAtStory } from "@/lib/story";
-import { surfaceIn } from "@/lib/textMoves";
 import { sample, type Key } from "@/lib/track";
 
 const landfall = at("landfall", 0);
@@ -69,7 +68,6 @@ export function LandfallControl() {
     const { interaction } = store;
     let chosen: number | null = null;
     let shown = "";
-    let surfacing: gsap.core.Tween | null = null;
     let departure: gsap.core.Timeline | null = null;
     let passage: gsap.core.Tween | null = null;
     let sails = false;
@@ -152,8 +150,6 @@ export function LandfallControl() {
       if (text !== shown) {
         shown = text;
         lineElement.textContent = text;
-        surfacing?.progress(1);
-        surfacing = text !== "" && store.motion === "full" ? surfaceIn(lineElement) : null;
       }
     };
 
@@ -164,7 +160,6 @@ export function LandfallControl() {
       gsap.ticker.remove(tick);
       stay();
       departure?.kill();
-      surfacing?.kill();
       place.release();
       forgetJump();
       groupElement.removeEventListener("change", onChange);
@@ -172,7 +167,7 @@ export function LandfallControl() {
   });
 
   return (
-    <fieldset ref={group} data-landfall-control="" data-text="flash" className="min-w-0">
+    <fieldset ref={group} data-landfall-control="" data-text="" className="min-w-0">
       <legend className="type-body mb-4 max-w-measure">{landfallControl.question}</legend>
       {seaLights.map((light, index) => (
         <div key={light.rhythm} className="relative scriptless:hidden">

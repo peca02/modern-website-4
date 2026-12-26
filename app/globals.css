@@ -60,7 +60,6 @@
   --ease-flash: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-flat: linear;
   --transition-duration-beat: 180ms;
-  --transition-duration-exit: 360ms;
   --transition-duration-set: 900ms;
   --transition-duration-tide: 2400ms;
 }

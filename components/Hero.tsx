@@ -6,8 +6,8 @@ export function Hero() {
   return (
     <>
       <h1 id="low-water-title" className="flex flex-col gap-6">
-        <span data-text="course" className="type-display">{hero.wordmark}</span>
-        <span data-text="course" className="type-title max-w-measure">{hero.line}</span>
+        <span data-text="" className="type-display">{hero.wordmark}</span>
+        <span data-text="" className="type-title max-w-measure">{hero.line}</span>
       </h1>
       <TideReading />
     </>
