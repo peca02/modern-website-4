@@ -618,8 +618,8 @@ export const moments: Readonly<Record<MomentId, readonly [from: number, to: numb
   /** The tower's other half fades in (towerClosing). */
   closing: [roomsAt(1.06), onward],
   lens: [build.lantern.lens.span[0], onward],
-  /** The title until the rail camera takes over at the door (climbStills.door), then a line for each place it passes (scene/direction.ts). */
-  "climb-title": [before, at("climb", 0.14)],
+  /** The title once the camera has left the lantern, which stands alone until then, until the rail camera takes over at the door (climbStills.door), then a line for each place it passes (scene/direction.ts). */
+  "climb-title": [at("climb", 0), at("climb", 0.14)],
   "climb-door": [at("climb", 0.14), at("climb", 0.24)],
   "climb-stair": [at("climb", 0.25), at("climb", 0.33)],
   "climb-window": [at("climb", 0.335), at("climb", 0.465)],

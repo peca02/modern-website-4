@@ -5,7 +5,7 @@ import { float } from "@/lib/lighthouse/glsl";
  * The keeper's hand lamp (docs/ART_DIRECTION.md, Light): a warm point light the climber carries a little below and
  * right of the eye, so the inside of the closed tower reads at dusk. It is computed in the lit materials' own light
  * patches (scene/sky/skyLight.ts, scene/reef/rock.ts) after the sun's `sunlit` share, so the contact shading never
- * dims it, and it is a uniform, not a three light: no program depends on it, and with its intensity at 0 outside the
+ * dims it, with the light the room round it gives back, and it is a uniform, not a three light: no program depends on it, and with its intensity at 0 outside the
  * climb every frame before it is unchanged. Its intensity and reach are tracks in scene/direction.ts (handLampAt).
  */
 
@@ -23,7 +23,7 @@ const carried = { right: 0.22, up: -0.32, forward: 0.12 } as const;
  * glass spreads it), so a wall within arm's reach does not glare while a room's far side still reads; it ends
  * smoothly at the reach.
  */
-const softness = 1.1;
+const softness = 1.7;
 
 export const handLampUniforms = {
   /** The lamp's world position and its reach (metres; 0 where it is out). */
@@ -52,6 +52,8 @@ export const handLampFragmentGlsl = /* glsl */ `
     lampLight.direction = toLamp / max(lampDistance, 1e-4);
     lampLight.color = uHandLampColour * (reach * reach / (lampDistance * lampDistance + ${float(softness * softness)}));
     lampLight.visible = reach > 0.0;
+    // What the walls, the boards and the furniture round the lamp give back, from every side.
+    reflectedLight.indirectDiffuse += uHandLampColour * (0.35 * reach * reach / (lampDistance * lampDistance + 9.0)) * BRDF_Lambert(material.diffuseColor);
     if (lampLight.visible) {
       RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }

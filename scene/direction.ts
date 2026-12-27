@@ -860,16 +860,19 @@ function shotAt(position: number, aspect: number, out: Shot): Shot {
 }
 
 /**
- * The keeper's hand lamp (scene/handLamp.ts): it is lit while the eye comes in through the door's passage and carried up
+ * The keeper's hand lamp (scene/handLamp.ts): it is lit as the eye comes up to the door, so the door reads, and carried up
  * into the lens, and goes out once the eye has backed out through the bullseye's glass, while nothing in view takes its
- * light (lampOut), so it never lights the outside and its going out is not seen. Its intensity in candela and its reach
+ * light (lampOut), so its going out is not seen. Its intensity in candela and its reach
  * in metres.
  */
-const handLamp = { candela: 4.5, reach: 9 } as const;
+const handLamp = { candela: 9.5, reach: 13 } as const;
 const handLampKeys: readonly Key[] = [
-  [railStory(0), 0],
-  [railStory(1), 1],
-  [exitGlass, 1],
+  [at("climb", 0.06), 0],
+  [at("climb", 0.1), 1],
+  // Among the clockwork's and the lens's brass it burns lower, or the front plate glares white.
+  [at("climb", 0.79), 1],
+  [at("climb", 0.83), 0.45],
+  [exitGlass, 0.45],
   [lampOut, 0],
 ];
 

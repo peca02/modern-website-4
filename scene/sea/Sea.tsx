@@ -212,11 +212,25 @@ class SeaMaterial extends ShaderMaterial {
           // The storm's foam takes this one's place, so the whole storm costs one lookup of noise more, near the eye alone.
           float white = uStormFoam < 1.0 ? foam(vGrid, coverage) * (1.0 - uStormFoam) : 0.0;
           vec3 thick = vec3(1.0);
+          // The swell's foam is torn water, not a sheet: it opens into holes and threads, lies thin and blue-grey where it
+          // spreads and thick only in heaps, and toward the section's cut it thins out unevenly instead of ending on it.
+          if (white > 0.0) {
+            float broad = gradientNoise(vGrid * 0.33 + vec2(0.05, 0.02) * uTime + 5.3).x;
+            float tornKeep = 1.0 - smoothstep(0.25, 1.0, footprint);
+            float fineKeep = 1.0 - smoothstep(0.08, 0.35, footprint);
+            float torn = tornKeep > 0.0 ? tornKeep * gradientNoise(vGrid * vec2(1.1, 1.5) + 0.8 * broad - vec2(0.07, 0.04) * uTime).x : 0.0;
+            float threads = fineKeep > 0.0 ? fineKeep * (0.2 - abs(gradientNoise(vGrid * vec2(3.1, 3.9) + 1.2 * torn).x)) : 0.0;
+            float heap = 0.55 * broad + 0.6 * torn + 0.7 * threads;
+            float open = uSectionClosed < 1.0 ? smoothstep(0.0, 4.0, uSection.z - dot(vWorld.xz, uSection.xy) + 5.0 * (broad + 0.5 * torn) - 0.5) : 1.0;
+            open = mix(open, 1.0, uSectionClosed);
+            white *= smoothstep(-0.28, 0.12, heap) * (0.55 + 0.45 * smoothstep(-0.1, 0.4, heap)) * open;
+            thick = mix(vec3(0.42, 0.55, 0.61), vec3(0.92), smoothstep(-0.15, 0.45, heap));
+          }
           if (uStormFoam > 0.0) {
             vec3 torn = stormFoam(vGrid, footprint, coverage, vCrest, still, depth);
             float share = uStormFoam * torn.x;
             // Thin foam lets the water's blue through.
-            thick = mix(vec3(1.0), mix(vec3(0.2, 0.31, 0.37), vec3(1.0), torn.y), share / max(white + share, 1e-4));
+            thick = mix(thick, mix(vec3(0.2, 0.31, 0.37), vec3(1.0), torn.y), share / max(white + share, 1e-4));
             white += share;
             colour += ambient * vec3(0.05, 0.085, 0.095) * (uStormFoam * torn.z * (1.0 - fresnel));
           }
