@@ -18,6 +18,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+import { mark } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 
@@ -74,8 +75,10 @@ export function Readiness({ chain }: { chain: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
+    mark("compile starts");
     const compiled: Promise<unknown>[] = [chain ? compileUnderTarget(gl, scene, camera, scene) : gl.compileAsync(scene, camera)];
     if (tiers[store.tier].shadowMapSize > 0) compiled.push(compileShadowCasters(gl, scene, camera));
+    mark("compile asked");
     Promise.all(compiled).then(
       () => {
         if (cancelled) return;
