@@ -37,12 +37,13 @@ export function FirstLightTitle({ id, children }: Readonly<{ id: string; childre
     let written = light;
 
     const tick = () => {
-      const atOnce = jumped() || first || store.motion === "still";
+      const still = store.motion === "still";
+      const atOnce = jumped() || first || still;
       first = false;
-      const wound = clockworkAt(store.story.position, store.interaction.crank, store.motion === "still");
+      const wound = clockworkAt(store.story.position, store.interaction.crank, still);
       const wasFull = full;
       full = wound >= 100;
-      const winding = wound / 100;
+      const winding = still && !full ? 0 : wound / 100;
       if (atOnce) {
         tween?.kill();
         tween = null;

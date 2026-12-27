@@ -662,6 +662,9 @@ async function lightChecks(browser) {
     await scrollToStory(stillPage, 8.2);
     const before = await lightState(stillPage);
     await stillPage.locator('[data-crank-control] input[type="range"]').focus();
+    await stillPage.keyboard.press("PageUp");
+    await waitForCrank(stillPage, 10);
+    const winding = await weightsOver(stillPage, 3);
     await stillPage.keyboard.press("End");
     const jumped = await weightsOver(stillPage, 3);
     await scrollToStory(stillPage, 7.9);
@@ -670,13 +673,14 @@ async function lightChecks(browser) {
     const keeper = await weightsOver(stillPage, 3);
     const keeperState = await lightState(stillPage);
     check(
-      "climax with reduced motion changes the title at once",
+      "climax with reduced motion changes the title at once and not before",
       before.weight === lightWeight &&
+        winding.at(-1) === lightWeight &&
         jumped[2] === litWeight &&
         reset.at(-1) === lightWeight &&
         keeper.every((weight) => weight === litWeight) &&
         keeperState.label === fullNotation,
-      `before ${JSON.stringify(before)}, End ${jumped.join(", ")}, reset ${reset.join(", ")}, keeper ${keeper.join(", ")} ${JSON.stringify(keeperState)}`,
+      `before ${JSON.stringify(before)}, wound a tenth ${winding.join(", ")}, End ${jumped.join(", ")}, reset ${reset.join(", ")}, keeper ${keeper.join(", ")} ${JSON.stringify(keeperState)}`,
     );
     await stillContext.close();
   }
