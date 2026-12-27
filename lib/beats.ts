@@ -626,7 +626,8 @@ export const moments: Readonly<Record<MomentId, readonly [from: number, to: numb
   "climb-kitchen": [at("climb", 0.475), at("climb", 0.645)],
   "climb-sitting": [at("climb", 0.66), at("climb", 0.745)],
   "climb-watch": [at("climb", 0.755), at("climb", 0.825)],
-  "climb-lens": [at("climb", 0.835), onward],
+  /** Not until the clockwork's front plate, which glares in the hand lamp behind the text's place, has turned dark. */
+  "climb-lens": [at("climb", 0.855), onward],
   /** The whole tower stands in the frame, coming down from the lantern. */
   dark: [at("night", 0.2), onward],
   /** These two follow the winding, not the story alone (lib/texts.ts shownWhile). */

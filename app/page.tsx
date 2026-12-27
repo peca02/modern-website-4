@@ -54,7 +54,7 @@ export default function Home() {
           <Chapter id="shaft">
             <ChapterTitle id="shaft" />
             <Line id="wall" />
-            <Line id="stair" />
+            <Line id="stair" shaded />
           </Chapter>
           <Chapter id="rooms">
             <ChapterTitle id="rooms" />

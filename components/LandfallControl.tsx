@@ -168,7 +168,7 @@ export function LandfallControl() {
 
   return (
     <fieldset ref={group} data-landfall-control="" data-text="" className="min-w-0">
-      <legend className="type-body mb-4 max-w-measure">{landfallControl.question}</legend>
+      <legend className="type-body mb-4 max-w-measure small-wide:scene-live:shade-text">{landfallControl.question}</legend>
       {seaLights.map((light, index) => (
         <div key={light.rhythm} className="relative scriptless:hidden">
           <label className="type-ui group flex w-fit items-center gap-3 py-2.5 pr-2 has-enabled:not-has-aria-disabled:cursor-pointer">

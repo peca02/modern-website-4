@@ -67,6 +67,9 @@
 }
 
 @custom-variant wide (@media (min-aspect-ratio: 1 / 1));
+/* Wide screens on which something bright passes behind one text (shade-text): nearly square ones, and small ones. */
+@custom-variant near-square (@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 7 / 5));
+@custom-variant small-wide (@media (min-aspect-ratio: 1 / 1) and (width < 96rem));
 @custom-variant fine (@media (hover: hover) and (pointer: fine));
 /* Without JavaScript. Not the reverse, scripting: enabled, which a browser that does not know the query would never match. */
 @custom-variant scriptless (@media (scripting: none));
@@ -193,6 +196,13 @@
     rgb(0 0 0 / 0) 84%,
     rgb(0 0 0 / 0) 85%
   );
+}
+
+/* A soft shade of deeper water behind just one text, without an edge: the spread carries it out before it blurs away. */
+@utility shade-text {
+  --shade: color-mix(in srgb, var(--color-night-water) 40%, transparent);
+  background-color: var(--shade);
+  box-shadow: 0 0 1.25rem 1.25rem var(--shade);
 }
 
 /*
