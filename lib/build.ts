@@ -81,6 +81,17 @@ export const crankPerTurn = 25;
  */
 export const clockworkStages = { lamp: 100 / 3, lens: 200 / 3 } as const;
 
+/** The winding (percent) up to which First light's zoom on the weight holds its middle frame. */
+const zoomHeld = 85;
+
+/**
+ * How much of First light's zoom shows at this winding: whole to zoomHeld, then smoothly none by full, where the frame
+ * is the whole tower again (scene/direction.ts zoomOnWeight). The text's scrim there goes with it (components/Scrim.tsx).
+ */
+export function zoomShare(wound: number): number {
+  return 1 - smoothstep(zoomHeld, 100, wound);
+}
+
 /**
  * How far the clockwork is wound, 0 to 100. The keeper winds it as the story runs from crankAutoStart to
  * crankAutoWound; "Wind the clockwork" (`visitor`, 0 to 100) can wind it further but never let it run below that, so

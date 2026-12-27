@@ -1,6 +1,6 @@
 import type { Vector3 } from "three";
 import { at, build, climax, climbStills, holdfastAt, layout, nightMix, nightStill, roomsAt, screensBetween, storm, thresholds, tide, timeOfDay, towerClosing, towerSweep, wayBackScreens } from "@/lib/beats";
-import { clockworkStages } from "@/lib/build";
+import { clockworkStages, zoomShare } from "@/lib/build";
 import { deck, roomIds, stair, storeys, walkAt, walkingEye, walkLength, wrapHalf, type StoreyId } from "@/lib/lighthouse/interior";
 import { cableTop, clockwork, lamp, lens, lensPassage, railing } from "@/lib/lighthouse/lantern";
 import { door, windows } from "@/lib/lighthouse/openings";
@@ -769,7 +769,7 @@ const shiftY: PerShape = {
  * lens shift. A frame is the span of heights it shows on the tower's axis on the shape's reference screen, placed in
  * zoomBand: the whole height on wide screens, on portrait the band above the text. Run down it holds the entrance
  * storey with the weight at the tube's foot; to a third it follows the weight up and widens until the lantern is in
- * frame as the lamp lights (monotone, stopping there); it holds that middle frame to zoomHeld and from there widens
+ * frame as the lamp lights (monotone, stopping there); it holds that middle frame to 85 % and from there widens
  * smoothly back to the whole tower, the frame the tracks give, by full. Chosen by the owner after phase 6a, step 7a.
  */
 type Band = readonly [low: number, high: number];
@@ -796,15 +796,12 @@ const zoomHigh: PerShape = {
   wide: zoomFrames.wide.map(([w, , high]): Key => [w, high]),
   portrait: zoomFrames.portrait.map(([w, , high]): Key => [w, high]),
 };
-/** The winding (percent) up to which the middle frame holds; from here to full it widens back to the whole tower. */
-const zoomHeld = 85;
-
 /** A frame as the height on the axis at the view's centre and the half-height it shows there, metres. */
 type Frame = { centre: number; half: number };
 const trackFrame: Frame = { centre: 0, half: 0 };
 const zoomedFrame: Frame = { centre: 0, half: 0 };
 
-/** The zoomed frame at this winding on the shape's reference screen, held from a third (it widens from zoomHeld, zoomShare). */
+/** The zoomed frame at this winding on the shape's reference screen, held from a third (it widens by lib/build.ts zoomShare). */
 function zoomedAt(shape: Shape, wound: number, out: Frame): Frame {
   const low = sample(zoomLow[shape], wound, "monotone");
   const high = sample(zoomHigh[shape], wound, "monotone");
@@ -812,11 +809,6 @@ function zoomedAt(shape: Shape, wound: number, out: Frame): Frame {
   out.half = (high - low) / (bandHigh - bandLow);
   out.centre = low - bandLow * out.half;
   return out;
-}
-
-/** How much of the zoomed frame shows at this winding: whole to zoomHeld, then smoothly none by full. */
-function zoomShare(wound: number): number {
-  return 1 - smoothstep(zoomHeld, 100, wound);
 }
 
 /**

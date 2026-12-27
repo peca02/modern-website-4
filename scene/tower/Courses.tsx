@@ -23,10 +23,13 @@ import {
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { arrivalSet, arrivalStart, closingProgress, closingShown } from "@/lib/build";
 import { float, floatArray } from "@/lib/lighthouse/glsl";
+import { wrapHalf } from "@/lib/lighthouse/interior";
 import { deckBuild } from "@/lib/lighthouse/lantern";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
+import { openings, type Opening } from "@/lib/lighthouse/openings";
 import {
   bed,
+  bore,
   closingStone,
   courses,
   dovetail,
@@ -91,14 +94,24 @@ function seedOf(id: number): number {
 
 const kindIndex = { centre: 0, ring: 1, facing: 2 } as const;
 
+/** How far an opening reaches to either side of its axis at the bore, where it is widest for the eye (radians). */
+const openingReach = Math.max(...openings.map((opening) => opening.inside)) / bore;
+
 /**
  * Which of a stone's edges are joints, as bits for the fragment shader: its template's mortise end (1) and tenon end
  * (2) are plain jambs of an opening; its inner arc (4) is the face of the bore; its outer arc (8) is the tower's face.
+ * Two more tell which of its level faces stay open to the light once the courses are laid: its top (16), an opening's
+ * sill, and its bed (32), an opening's head.
  */
 function edgesOf(stone: Stone): number {
   const ends = templateEnds(stone);
   const bored = stone.course >= solidCourses && stone.ring === 1;
-  return (ends.mortise ? 1 : 0) + (ends.tenon ? 2 : 0) + (bored ? 4 : 0) + (stone.kind === "facing" ? 8 : 0);
+  const meets = (opening: Opening) => Math.abs(wrapHalf(stone.start + stone.span / 2 - opening.angle)) < stone.span / 2 + openingReach;
+  const sill = openings.some((opening) => stone.course === opening.course - 1 && meets(opening));
+  const head = openings.some((opening) => stone.course === opening.course + opening.courses && meets(opening));
+  return (
+    (ends.mortise ? 1 : 0) + (ends.tenon ? 2 : 0) + (bored ? 4 : 0) + (stone.kind === "facing" ? 8 : 0) + (sill ? 16 : 0) + (head ? 32 : 0)
+  );
 }
 
 /** The instance data of a template's stones (attribute layout in the vertex shader below). */
@@ -299,6 +312,23 @@ const fragmentShader = /* glsl */ `
     return toJoint;
   }
 
+  // Whether a face lies inside a joint: a top or a bed another course covers, an end or an arc its neighbour covers. The
+  // joints stay open and are finer than the shadow map, so without this the sun or the moon lit them to their depth and
+  // they showed as bright broken hairlines. A face is covered once its course and the one over it are complete.
+  bool stoneBuried(vec3 p, vec3 n) {
+    int edges = int(vStoneShape.z + 0.5);
+    // The entrance floor is the solid base's top inside the bore.
+    if (n.y > 0.7 && abs(p.y - towerSolidTop) < 0.1 && dot(p.xz, p.xz) < towerBore * towerBore) return false;
+    if (n.y > 0.7) return p.y < uTowerSpan.y - 0.1 && (edges & 16) == 0;
+    if (p.y > uTowerSpan.y) return false;
+    if (n.y < -0.7) return (edges & 32) == 0;
+    if (vStoneLook.x < 0.5) return true;
+    float outward = dot(n.xz, normalize(p.xz));
+    if (outward > 0.7) return (edges & 8) == 0;
+    if (outward < -0.7) return (edges & 4) == 0;
+    return (edges & (vStoneLocal.x < vStoneLocal.y ? 1 : 2)) == 0;
+  }
+
   void main() {
     {
       if (stoneHidden(vStoneLook.w)) discard;
@@ -312,6 +342,13 @@ const fragmentShader = /* glsl */ `
       stoneSkyOpen = shaftSkyOpen(p, n);
       stoneBounce = shaftBounce(stoneSkyOpen);
       stoneSunlit = inShaft(p) ? towerSunlight(p) : 1.0;
+      bool buried = stoneBuried(p, n);
+      if (buried) {
+        // Near the tone of the joints drawn on the faces (line, below), so a joint reads as one line near and far.
+        stoneSunlit = 0.12;
+        stoneSkyOpen *= 0.35;
+        stoneBounce *= 0.35;
+      }
       // The joints read as dark lines a little over a centimetre wide on each stone, widened where a pixel is wider.
       float distanceToJoint = stoneJointDistance(vStoneLocal, vStoneShape, vStoneLook.x, abs(n.y));
       float width = max(0.012, 1.2 * footprint);
@@ -322,7 +359,7 @@ const fragmentShader = /* glsl */ `
       csm_FragNormal = normalize((viewMatrix * vec4(bumped, 0.0)).xyz);
       // A set stone glints once: a light that switches on at once and dies away.
       csm_Emissive = uSunLight * (0.08 * vStoneLook.z) * albedo;
-      csm_Emissive += uSunLight * wetGlint(p, n, footprint, vStoneShape.w - vStoneLocal.w, vStoneLook.y);
+      if (!buried) csm_Emissive += uSunLight * wetGlint(p, n, footprint, vStoneShape.w - vStoneLocal.w, vStoneLook.y);
     }
   }
 `;

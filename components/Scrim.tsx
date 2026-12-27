@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { edgeScrim, layout, railingScrim, scrims, scrimTones, textChapterAt, type ChapterId, type ScrimTone } from "@/lib/beats";
+import { clockworkAt, zoomShare } from "@/lib/build";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { standsOverDark } from "@/lib/ground";
 import { watchJumps } from "@/lib/jump";
@@ -30,7 +31,9 @@ type Shades = Record<ScrimTone, number>;
  * scale or its button, and along the top on portrait, behind the button and the wordmark. It lies over the canvas and under everything else, only while the scene is live.
  * Its strength follows the story (lib/beats.ts scrims and edgeScrim) on gsap.ticker, never React state; what is bound to
  * a change goes over in time, wherever the scroll rests: from one chapter's scrim to the next one's where the texts
- * change (components/TextMotion.tsx), and the edge's tone as the scale on it changes colour.
+ * change (components/TextMotion.tsx), and the edge's tone as the scale on it changes colour. First light's, which
+ * carries the text over the foam its zoom brings, goes as the winding widens the frame, so the climax's flash fills the
+ * whole screen; with reduced motion, which has no flash, it stays.
  */
 export function Scrim() {
   const root = useRef<HTMLDivElement>(null);
@@ -74,7 +77,9 @@ export function Scrim() {
       const { wide, width, height } = store.viewport;
       const shape = wide ? "wide" : "portrait";
       const { tone: textTone, strength: textStrength } = scrims[shape][standing];
-      for (const tone of scrimTones) text.shown[tone] = lerp(text.from[tone], tone === textTone ? sample(textStrength, position) : 0, text.over);
+      const needed = standing === "first-light" && store.motion === "full" ? 1 - (1 - zoomShare(clockworkAt(position, store.interaction.crank, false))) ** 3 : 1;
+      const strength = needed * sample(textStrength, position);
+      for (const tone of scrimTones) text.shown[tone] = lerp(text.from[tone], tone === textTone ? strength : 0, text.over);
       const overRailing = wide && width / height < layout.railingAspect;
       const edgeStrength = Math.max(sample(edgeScrim[shape], position), overRailing ? sample(railingScrim, position) : 0);
       for (const layer of layers) {

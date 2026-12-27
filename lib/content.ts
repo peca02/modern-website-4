@@ -227,7 +227,7 @@ export const lines = {
   winding: {
     kind: "text",
     text: ({ weight }) =>
-      `A weight of ${weight.tonnes.toFixed(1)} t rests at the foot of the tube. Winding lifts it ${Math.round(weight.travel)} m. As it falls again, it turns the lens.`,
+      `A weight of ${weight.tonnes.toFixed(1)} t hangs in the tube. Winding lifts it ${Math.round(weight.travel)} m. As it falls again, it turns the lens.`,
   },
   rhythm: {
     kind: "text",
