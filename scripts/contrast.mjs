@@ -108,8 +108,9 @@ async function check(width, height, positions) {
     await page.goto(`http://localhost:${args.port}/?tier=${args.tier}`);
     await page.evaluate(async () => {
       const { dataset } = document.documentElement;
-      while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !dataset.storyBounds) {
+      while ((dataset.parts ?? dataset.scene) !== "ready" || !dataset.load?.includes("fonts") || !dataset.storyBounds) {
         if (dataset.scene === "failed") throw new Error("the scene failed");
+        window.__frames.skip = dataset.scene === "ready";
         await window.__frames.run(0, 1);
       }
       window.__frames.skip = true;

@@ -26,7 +26,7 @@ const shownWhile: Partial<Record<AnchorId, () => boolean>> = {
  * A chart callout that follows a point of the scene (docs/ART_DIRECTION.md, Visual signature): a small dot on the
  * point and a 1 px leader line rising from it to the label. It follows store.anchors on gsap.ticker by transform, and
  * shows while the story is inside its span (lib/beats.ts anchorSpans) and its part is in the state it names (shownWhile),
- * the scene is live, the point is in the frame, and the whole label fits the viewport clear of every text column and of the header. The label reads to the right of its line, or to
+ * the scene is live and lacks no part there, the point is in the frame, and the whole label fits the viewport clear of every text column and of the header. The label reads to the right of its line, or to
  * the left where the right has no room; it keeps its side while that still fits. Every label is lamp-coloured,
  * whatever it stands over.
  */
@@ -66,7 +66,7 @@ export function AnchorLabel({ id, text }: Readonly<{ id: AnchorId; text: string 
       const anchor = store.anchors.get(id);
       let visible = false;
       let side = shown.side;
-      if (live && anchor?.visible && position >= from && position < to && (!inState || inState())) {
+      if (live && position < store.parts.until && anchor?.visible && position >= from && position < to && (!inState || inState())) {
         const width = captionElement.offsetWidth;
         const height = captionElement.offsetHeight;
         const boxesNow = columnBoxes(obstacles);

@@ -3,6 +3,7 @@
  * variants and Playwright can wait for a state:
  * - data-load: the finished phases, space-separated (e.g. [data-load~="frame"]);
  * - data-scene: "loading", "ready" (the scene drew its first frame) or "failed";
+ * - data-parts: "loading" or "ready" (every part of the scene can be drawn, also those the page's place does not need yet);
  * - data-preloader: "held" or "released" (all phases done, the scene failed, or the timeout).
  * Without JavaScript none of them is set, and there is no preloader.
  */
@@ -29,6 +30,7 @@ const scenePhases: readonly LoadPhase[] = ["code", "context", "shaders", "frame"
 const done = new Set<LoadPhase>();
 const listeners = new Set<(snapshot: LoadSnapshot) => void>();
 let scene: SceneState = "loading";
+let parts: "loading" | "ready" = "loading";
 let released: ReleaseReason | null = null;
 let started = false;
 
@@ -40,6 +42,7 @@ function publish(): void {
   const html = document.documentElement;
   html.dataset.load = loadPhases.filter((phase) => done.has(phase)).join(" ");
   html.dataset.scene = scene;
+  html.dataset.parts = parts;
   html.dataset.preloader = released ? "released" : "held";
   const current = snapshot();
   for (const listener of listeners) listener(current);
@@ -65,6 +68,12 @@ export function markLoaded(phase: LoadPhase): void {
   done.add(phase);
   if (scenePhases.every((p) => done.has(p))) scene = "ready";
   if (done.size === loadPhases.length) released ??= "loaded";
+  publish();
+}
+
+/** Every part of the scene has its programs and has been drawn once (scene/Readiness.tsx). */
+export function markPartsReady(): void {
+  parts = "ready";
   publish();
 }
 
