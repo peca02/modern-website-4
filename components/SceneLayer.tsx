@@ -1,13 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { interlude } from "@/lib/perf";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
 
 const NoScene = () => null;
 
 const Scene = dynamic(
   () =>
-    import("@/scene/Scene").then(
+    new Promise((resolve) => setTimeout(resolve, interlude)).then(() => import("@/scene/Scene")).then(
       (module) => {
         markLoaded("code");
         return module.Scene;

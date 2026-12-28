@@ -17,6 +17,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
+import { log } from "@/lib/perf";
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
@@ -216,6 +217,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
           object.shadow.needsUpdate = true;
         });
       }
+      const started = performance.now();
       gl.setRenderTarget(buffer);
       gl.render(scene, camera);
       gl.setRenderTarget(null);
@@ -224,6 +226,8 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
+      const took = performance.now() - started;
+      if (took > 100) log(`first draw ${index}: ${Math.round(took)} ms`);
       report((index + 1) / parts.length);
     }
     await finished(gl);

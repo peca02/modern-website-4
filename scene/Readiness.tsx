@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { allowQuiet, markLoaded, markSceneFailed, markShaders } from "@/lib/loadClock";
+import { log } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce, makesInBackground, priceOfOne } from "@/scene/programs";
@@ -54,6 +55,7 @@ export function Readiness() {
       const least = Math.min(price * slow.all, slow.longest);
       const patient = least > slow.from;
       if (patient) allowQuiet(least / 2);
+      log(`a program costs ${price.toFixed(2)} s, all at least ${least.toFixed(1)}`);
       const asked = performance.now();
       let ready = 0;
       const advance = () => {
@@ -65,8 +67,10 @@ export function Readiness() {
         advance();
       });
       ready = 1;
+      log("compiled");
       while (!cancelled && patient && (performance.now() - asked) / 1000 < least - hush.before) await pause(100);
       if (!cancelled && patient) await hushed();
+      log("at rest");
       if (advancing !== null) window.clearInterval(advancing);
       if (cancelled) return;
       advance();
@@ -74,6 +78,7 @@ export function Readiness() {
         if (!cancelled) markShaders(compiling + (1 - compiling) * share);
       });
       if (cancelled) return;
+      log("drawn once");
       markLoaded("shaders");
       framesSinceReady.current = 0;
       setFrameloop("always");
