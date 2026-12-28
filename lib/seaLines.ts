@@ -59,6 +59,8 @@ export type LinesFrame = {
   share: number;
   /** How far the scene has taken over, 0 to 1. */
   leave: number;
+  /** How much of their greater height the waves have, 1 while the site loads to 0 at their own. */
+  swell: number;
   /** How many of the model's waves the scene sums. */
   waveCount: number;
   pointer: { x: number; y: number; level: number };
@@ -163,7 +165,7 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
       rows = layRows(width, height, ship);
       moved = new Float32Array((rows[0]?.line.points ?? 0) * 3);
     },
-    draw(context, { position, time, share, leave, waveCount, pointer, ink, ship: attitude }) {
+    draw(context, { position, time, share, leave, swell, waveCount, pointer, ink, ship: attitude }) {
       context.clearRect(0, 0, width, height);
       const { eye } = poseAt(position, width / height, pose, 0, attitude);
       const { forward, right, up, focal, centreX, centreY } = viewOf(pose, width, height);
@@ -171,7 +173,7 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
       const colour = (alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
       const level = tideHeight(tide(position));
       const amplitude = seaState(position);
-      const raised = lerp(look.height, 1, smoothstep(0, look.sinks, leave));
+      const raised = lerp(1, look.height, swell * (1 - smoothstep(0, look.sinks, leave)));
       const risen = clamp01((share - look.rock.from) / (look.rock.to - look.rock.from));
 
       for (const row of rows) {

@@ -79,7 +79,7 @@ export function Director() {
   const flashEase = useRef<((progress: number) => number) | null>(null);
 
   useFrame((state, delta) => {
-    if (!store.clock.frozen) store.clock.time += delta;
+    if (!store.clock.frozen) store.clock.time += delta * store.opening.pace;
     // After a jump nothing that lives on the clock plays: what changed on the way was not seen (lib/jump.ts).
     const jumped = store.jump.count !== jumps.current;
     jumps.current = store.jump.count;

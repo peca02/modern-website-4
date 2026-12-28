@@ -47,6 +47,7 @@ let started = false;
 let shaders = 0;
 /** Seconds since anything arrived. */
 let quiet = 0;
+let patience = stallSeconds;
 let watch: number | null = null;
 /** Takes a scene that is ready only after the page has opened without it (coverLateScene). */
 let cover: ((show: () => void) => void) | null = null;
@@ -91,7 +92,7 @@ export function startLoadClock(opened: boolean): void {
     watch = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
       quiet += watchMs / 1000;
-      if (quiet < stallSeconds) return;
+      if (quiet < patience) return;
       released ??= "stalled";
       arrived();
     }, watchMs);
@@ -119,6 +120,11 @@ export function markShaders(share: number): void {
   if (share <= shaders || scene === "failed") return;
   shaders = Math.min(share, 1);
   arrived();
+}
+
+/** This computer needs longer for each thing that arrives: seconds more without any before the loading counts as stalled. */
+export function allowQuiet(seconds: number): void {
+  patience = stallSeconds + seconds;
 }
 
 /** No WebGL, a failed shader or a lost context: the fallback takes over and the preloader lets go. */
