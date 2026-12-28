@@ -63,17 +63,27 @@
 //   where the browser alone cannot reach, twice in a row without creeping, on a slow device without gliding there, over the footer, on a phone, with reduced
 //   motion, in a window of another size (the same story position), past the climax with the title at its full weight and the notation
 //   full at once, and it answers the first scroll; a fresh visit starts at the start or at its link's chapter.
+//   load: the preloader, on a first visit played by scripts/lib/compiler.mjs: the page is covered from its first paint; the
+//   lines come as far as the site has loaded, stand where they are while nothing arrives, their waves going on, and are
+//   whole when the page opens; it neither scrolls by wheel and keys nor shows a text before that; then the cover goes, the
+//   hero's text and last the header enter, and the first scroll moves the page. A load that stalls opens the page after
+//   twelve seconds without anything new, and the scene that comes later is shown under the fog; the page opens at once
+//   without WebGL and when the scene's code does not arrive, and by itself when no code does; a page reloaded by night and
+//   one opened at a chapter's link are covered in that place's colour from the first frame and lift there with the text
+//   standing; with reduced motion the lines stand still and give way at once.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
 //   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
 //   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
 //   under the story's end with nothing in it that takes the focus, the light label clear under its text on a phone, and the
 //   answer kept from the page.
+import { readdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
 import "./lib/alias.mjs";
 import { closingStone, courses, solidTop } from "../lib/lighthouse/tower.ts";
+import { slowCompiler, watchOpening } from "./lib/compiler.mjs";
 import { decodePng } from "./lib/png.mjs";
-import { ensureServer, scrollToStory, stopServer } from "./lib/server.mjs";
+import { ensureServer, openPage, root, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const { chapterIds, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
 const { chapterTitles, site } = await import("../lib/content.ts");
@@ -108,7 +118,7 @@ async function open(browser, { reducedMotion = "no-preference", hasTouch = false
   const page = await context.newPage();
   page.on("pageerror", (error) => console.error(`page error: ${error.message}`));
   await page.goto(`http://localhost:${args.port}/?tier=minimal&clock=0`, { waitUntil: "load" });
-  await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  await page.waitForSelector(openPage, { timeout: 60_000 });
   return { context, page };
 }
 
@@ -1210,7 +1220,7 @@ async function rowsAstray(browser, viewport, scale, positions) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
   const page = await context.newPage();
   await page.goto(`http://localhost:${args.port}/?tier=minimal&clock=0`, { waitUntil: "load" });
-  await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  await page.waitForSelector(openPage, { timeout: 60_000 });
   const session = await context.newCDPSession(page);
   let frames = [];
   session.on("Page.screencastFrame", ({ data, sessionId }) => {
@@ -1642,7 +1652,7 @@ async function headerChecks(browser) {
 
   // With a modifier the click is the browser's: a new tab, which opens at the chapter's start.
   const [tab] = await Promise.all([context.waitForEvent("page"), link("rooms").click({ modifiers: ["ControlOrMeta"] })]);
-  await tab.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  await tab.waitForSelector(openPage, { timeout: 60_000 });
   const opened = await landed(tab, 4);
   state = await headerState(page);
   check("header a click with a modifier opens a tab at the chapter's start", state.story === 0 && opened.story >= 4 && opened.story < 4.002 && opened.current === "rooms", `${JSON.stringify(state)}, ${JSON.stringify(opened)}`);
@@ -1790,7 +1800,7 @@ async function tabChecks(browser) {
 
 /** Waits until a page that has just been opened again has its pins and its place, and returns where it stands. */
 async function reopened(page) {
-  await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
+  await page.waitForSelector(openPage, { timeout: 60_000 });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   return pagePlace(page);
 }
@@ -1948,6 +1958,159 @@ async function reloadChecks(browser) {
   ]);
 }
 
+/** Opens the page as a first visitor does, and records its opening. */
+async function visit(browser, { compiler = { each: 0.08 }, viewport = { width: 1024, height: 640 }, reducedMotion = "no-preference", hash = "", block = null } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => console.error(`page error: ${error.message}`));
+  if (compiler) await page.addInitScript(slowCompiler, compiler);
+  await page.addInitScript(watchOpening);
+  if (block) await page.route(block, (route) => route.abort());
+  await page.goto(`http://localhost:${args.port}/?tier=low${hash}`, { waitUntil: "commit" });
+  return { context, page };
+}
+
+const reaches = (page, state, seconds = 50) => page.waitForSelector(`html[data-preloader="${state}"]`, { state: "attached", timeout: seconds * 1000 });
+const openingOf = (page) => page.evaluate(() => window.__opening);
+
+/** Waits until the lines, on their way, have stood where they are for so many milliseconds. */
+const linesStand = (page, ms) =>
+  page.waitForFunction((least) => {
+    const share = Number(document.querySelector("[data-cover]")?.dataset.share ?? 0);
+    const known = (window.__stands ??= { share, since: performance.now() });
+    if (share !== known.share) Object.assign(known, { share, since: performance.now() });
+    return share > 0.2 && performance.now() - known.since > least;
+  }, ms);
+
+/** The lines as the page has drawn them, to tell whether they move. */
+const linesDrawn = (page) => page.evaluate(() => document.querySelector("[data-cover] canvas").toDataURL());
+
+async function loadChecks(browserWithoutScene) {
+  const browser = await chromium.launch();
+  const first = async () => {
+    const { context, page } = await visit(browser, { compiler: { each: 0.1, late: 14, gap: 4 } });
+    await linesStand(page, 1500);
+    const waiting = await linesDrawn(page);
+    const over = await page.evaluate(() => document.elementFromPoint(120, 330)?.closest("[data-cover]") !== null);
+    await page.mouse.move(500, 300);
+    await page.mouse.wheel(0, 600);
+    for (const key of ["End", " ", "PageDown"]) await page.keyboard.press(key);
+    await page.waitForTimeout(400);
+    const alive = (await linesDrawn(page)) !== waiting;
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await reaches(page, "opening");
+    await page.waitForFunction(() => window.scrollY === 0);
+    await reaches(page, "released", 20);
+    const seen = await openingOf(page);
+    const held = seen.filter(({ state }) => state === "held");
+    const opening = seen.filter(({ state }) => state === "opening");
+    const shares = seen.map(({ share }) => share);
+    const longest = Math.max(...held.slice(1).map((entry, i) => entry.at - held[i].at));
+    check("load the page is covered from its first frame until it opens", seen[0].state === "held" && held.every(({ cover }) => cover === 1) && over, `${JSON.stringify(seen[0])}, the cover on top: ${over}`);
+    check("load the lines only ever come nearer, and have come when the page opens", shares.every((share, i) => i === 0 || share >= shares[i - 1]) && opening[0].share >= 0.96 && held[0].share < 0.1, `${held[0].share} to ${opening[0].share}`);
+    check("load the lines stand where they are while nothing arrives, their waves going on", longest > 1.5 && alive, `${longest.toFixed(1)} s, the waves ${alive ? "move" : "stand"}`);
+    check("load the page does not scroll by wheel or keys while it is held", scrolled === 0 && held.every(({ story }) => story === 0), `at ${scrolled}`);
+    const starts = (name) => opening.find((entry) => entry[name] > 0)?.at ?? Infinity;
+    const from = opening[0].at;
+    const last = seen.at(-1);
+    check(
+      "load the scene opens out of the lines, then the hero's text enters, then the header",
+      opening[0].scene === "ready" && opening[0].title === 0 && opening[0].header === 0 && starts("title") > from + 1 && starts("header") > starts("title") && last.title === 1 && last.header === 1 && last.cover === 0,
+      `the text after ${(starts("title") - from).toFixed(2)} s, the header after ${(starts("header") - from).toFixed(2)} s, at the end ${JSON.stringify(last)}`,
+    );
+    await page.mouse.wheel(0, 300);
+    await page.waitForFunction(() => window.scrollY === 300 && Number(document.documentElement.dataset.story) > 0.2, undefined, { timeout: 20_000 }).catch(() => undefined);
+    check("load the open page answers the first scroll", (await page.evaluate(() => window.scrollY)) === 300);
+    await context.close();
+  };
+
+  const stalled = async () => {
+    const { context, page } = await visit(browser, { compiler: { each: 0.02, late: 14, gap: 15 } });
+    await reaches(page, "released", 30);
+    const seen = await openingOf(page);
+    const lifted = seen.find(({ state }) => state === "lifting");
+    const before = seen[seen.indexOf(lifted) - 1];
+    check("load a load that stalls opens the page without the scene", lifted !== undefined && lifted.scene === "loading" && lifted.at - before.at > 9 && lifted.title === 1 && seen.at(-1).title === 1, JSON.stringify([before, lifted]));
+    await page.waitForSelector('html[data-scene="ready"]', { state: "attached", timeout: 40_000 });
+    await page.waitForFunction(() => window.__opening.at(-1).fog === 0 && window.__opening.at(-1).scene === "ready", undefined, { timeout: 20_000 }).catch(() => undefined);
+    const later = (await openingOf(page)).slice(seen.length);
+    const shown = later.find(({ scene }) => scene === "ready");
+    check("load a scene that comes after that is shown under the fog", shown?.fog === 1 && later.at(-1).fog === 0, JSON.stringify(shown));
+    await context.close();
+  };
+
+  const without = async () => {
+    const plain = await visit(browserWithoutScene, { compiler: null });
+    await reaches(plain.page, "released", 20);
+    const failed = await openingOf(plain.page);
+    await plain.context.close();
+    const chunks = `${root}.next/static/chunks`;
+    const sceneChunk = readdirSync(chunks).find((name) => name.endsWith(".js") && readFileSync(`${chunks}/${name}`, "utf8").includes("WebGLRenderer"));
+    const cut = await visit(browser, { compiler: null, block: `**/${sceneChunk}` });
+    await reaches(cut.page, "released", 20);
+    const missing = await openingOf(cut.page);
+    await cut.context.close();
+    for (const [name, seen] of [["without WebGL", failed], ["when the scene's code does not arrive", missing]]) {
+      const lifted = seen.find(({ state }) => state === "lifting");
+      check(`load ${name} the page opens at once, its text standing`, lifted?.scene === "failed" && lifted.title === 1 && seen.at(-1).cover === 0 && seen.at(-1).at < 10, JSON.stringify(lifted));
+    }
+  };
+
+  const codeless = async () => {
+    const { context, page } = await visit(browser, { compiler: null, block: "**/*.js" });
+    await reaches(page, "released", 20);
+    const seen = await openingOf(page);
+    const { at, title, cover } = seen.at(-1);
+    check("load when no code arrives the page opens by itself", at > 11 && title === 1 && cover === 0, `after ${at.toFixed(1)} s`);
+    await context.close();
+  };
+
+  const elsewhere = async () => {
+    const { context, page } = await visit(browser);
+    await page.waitForSelector('html[data-story-bounds][data-load~="place"]', { state: "attached" });
+    await reaches(page, "released", 40);
+    await scrollToStory(page, 7.6);
+    await page.reload({ waitUntil: "commit" });
+    await reaches(page, "released", 40);
+    const night = await openingOf(page);
+    await context.close();
+    const link = await visit(browser, { hash: "#climb" });
+    await reaches(link.page, "released", 40);
+    const climb = await openingOf(link.page);
+    await link.context.close();
+    for (const [name, seen, story, colour] of [["a page reloaded by night", night, 7.6, "rgb(13, 34, 51)"], ["a page opened at a chapter's link", climb, 6, "rgb(116, 130, 141)"]]) {
+      const held = seen.filter(({ state }) => state === "held");
+      const lifted = seen.find(({ state }) => state === "lifting");
+      check(
+        `load ${name} is covered in its place's colour from the first frame and lifts there`,
+        held.length > 0 && held.every(({ ground }) => ground === colour) && lifted !== undefined && Math.abs(lifted.story - story) < 0.002 && lifted.scene === "ready" && !seen.some(({ state }) => state === "opening") && (story === 6 || lifted.title === 0),
+        `${[...new Set(held.map(({ ground }) => ground))].join(" then ")}, lifting at ${lifted?.story}`,
+      );
+    }
+  };
+
+  const still = async () => {
+    const { context, page } = await visit(browser, { reducedMotion: "reduce", compiler: { each: 0.05, late: 20, gap: 3 } });
+    await linesStand(page, 800);
+    const before = await linesDrawn(page);
+    await page.mouse.move(400, 400);
+    await page.waitForTimeout(400);
+    const same = (await linesDrawn(page)) === before;
+    await reaches(page, "released", 40);
+    const seen = await openingOf(page);
+    const lifted = seen.find(({ state }) => state === "lifting");
+    check("load with reduced motion the lines stand still and give way at once", same && lifted?.title === 1 && !seen.some(({ state }) => state === "opening") && seen.at(-1).at - lifted.at < 1, `still: ${same}, ${JSON.stringify(lifted)}`);
+    await context.close();
+  };
+
+  try {
+    // Two at a time: the scene is built on the processor here.
+    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere)]);
+  } finally {
+    await browser.close();
+  }
+}
+
 const answerInWords = "The light on the right is Holdfast. It flashes three times every 15 seconds, and neither of the others does.";
 
 async function nojsChecks(browser) {
@@ -2028,7 +2191,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

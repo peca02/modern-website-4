@@ -72,12 +72,38 @@ function castersOf(parts: readonly Part[]): Group {
  */
 export const chainPrograms: { buffer: WebGLRenderTarget | null; passes: { material: Material; surface: Surface }[] } = { buffer: null, passes: [] };
 
+/** How far a piece of the work has come, 0 to 1. */
+type Report = (share: number) => void;
+
+/** Milliseconds between two looks at how many programs are ready. */
+const lookMs = 100;
+
+/**
+ * Reports the share of the programs that are ready until it is stopped. Only a browser that compiles in parallel can be
+ * asked without being held up; in others nothing is known before the end.
+ */
+function watchPrograms(gl: WebGLRenderer, report: Report): () => void {
+  const context = gl.getContext();
+  const parallel = context.getExtension("KHR_parallel_shader_compile");
+  if (!parallel) return () => undefined;
+  const pending = new Set((gl.info.programs ?? []).map(({ program }) => program).filter((program) => program instanceof WebGLProgram));
+  const all = pending.size;
+  const look = () => {
+    for (const program of pending) {
+      if (context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true) pending.delete(program);
+    }
+    if (all > 0) report(1 - pending.size / all);
+  };
+  const timer = window.setInterval(look, lookMs);
+  return () => window.clearInterval(timer);
+}
+
 /**
  * Compiles every program without blocking the main thread where the browser compiles in parallel, for the surface it will
  * draw to: compileAsync creates the programs at once, so the target only needs to be set while it is called. `shadows`: the
  * tier draws a shadow map, for which every caster's depth material has a program of its own.
  */
-export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: Camera, shadows: boolean): Promise<void> {
+export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: Camera, shadows: boolean, report: Report): Promise<void> {
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
   const compile = (objects: Object3D, lights: Scene | null, surface: Surface) => {
     const previous = gl.getRenderTarget();
@@ -93,7 +119,9 @@ export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: C
   const compiling = chainPrograms.passes.map(({ material, surface }) => compile(new Mesh(triangle, material), null, surface));
   compiling.push(compile(scene, scene, chainPrograms.buffer ? "target" : "screen"));
   if (shadows) compiling.push(compile(castersOf(sceneParts(scene)), scene, "target"));
+  const stopWatching = watchPrograms(gl, report);
   await Promise.all(compiling);
+  stopWatching();
   target.dispose();
 }
 
@@ -133,7 +161,7 @@ const corner = 16;
  * shadow map they will draw to: one part at a time, each program's first draw waited for, so the browser's graphics thread is
  * free between them.
  */
-export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number): Promise<void> {
+export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number, report: Report): Promise<void> {
   const parts = sceneParts(scene);
   const { buffer } = chainPrograms;
   const objects = parts.flatMap((part) => part.objects);
@@ -154,7 +182,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
   try {
     for (const object of objects) object.layers.disableAll();
     buffer?.viewport.set(0, 0, corner, corner);
-    for (const part of parts) {
+    for (const [index, part] of parts.entries()) {
       for (const object of part.objects) object.layers.enable(0);
       if (shadowMapSize > 0) {
         scene.traverse((object) => {
@@ -171,6 +199,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
+      report((index + 1) / parts.length);
     }
     await finished(gl);
   } finally {

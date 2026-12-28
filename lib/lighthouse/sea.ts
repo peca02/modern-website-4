@@ -184,6 +184,44 @@ export function seaOffset(x: number, z: number, time: number, count: number, amp
   return out;
 }
 
+/**
+ * What seaOffset gives without the storm, at `points` grid points in a straight line from (x, z), a step apart: x, y and z
+ * point after point into `out`. Along it each wave's phase grows evenly, so its sine and cosine are turned from point to
+ * point instead of computed anew, many times cheaper.
+ */
+export function seaOffsetsAlong(
+  line: { readonly x: number; readonly z: number; readonly stepX: number; readonly stepZ: number; readonly points: number },
+  time: number,
+  count: number,
+  amplitude: number,
+  out: Float32Array,
+): Float32Array {
+  out.fill(0, 0, line.points * 3);
+  const n = Math.min(count, waves.length);
+  for (let i = 0; i < n; i += 1) {
+    const wave = waves[i];
+    if (!wave) break;
+    const theta = wave.k * (wave.dirX * line.x + wave.dirZ * line.z) + wave.phase - ((wave.omega * time) % turn);
+    const step = wave.k * (wave.dirX * line.stepX + wave.dirZ * line.stepZ);
+    const a = wave.amplitude * amplitude;
+    const sideX = chop * a * wave.dirX;
+    const sideZ = chop * a * wave.dirZ;
+    const stepSin = Math.sin(step);
+    const stepCos = Math.cos(step);
+    let s = Math.sin(theta);
+    let c = Math.cos(theta);
+    for (let j = 0; j < line.points * 3; j += 3) {
+      out[j] = (out[j] ?? 0) - sideX * s;
+      out[j + 1] = (out[j + 1] ?? 0) + a * c;
+      out[j + 2] = (out[j + 2] ?? 0) - sideZ * s;
+      const next = s * stepCos + c * stepSin;
+      c = c * stepCos - s * stepSin;
+      s = next;
+    }
+  }
+  return out;
+}
+
 /** The unit normal of the moved surface at the grid point (x, z), from the analytic tangents. */
 export function seaNormal(x: number, z: number, time: number, count: number, amplitude: number, storm: SeaStorm, out: Vec3): Vec3 {
   const { dxdx, dzdz, dxdz, dydx, dydz } = surfaceAt(x, z, time, count, amplitude, storm);

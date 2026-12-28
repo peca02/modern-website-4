@@ -2,15 +2,18 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+import { markLoaded, markSceneFailed, markShaders } from "@/lib/loadClock";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce } from "@/scene/programs";
 
+/** The share of the shaders' time that goes into making the programs ready, on a first visit; the rest is their first draws. */
+const compiling = 0.96;
+
 /**
  * Makes every program ready before the first frame, so nothing later in the story waits for one: compiles them all, as they
- * will draw (scene/programs.ts), and draws every part of the scene once out of sight. Then it starts the frame loop and
- * reports the first frame drawn, so the preloader and the scripts know the scene is ready.
+ * will draw (scene/programs.ts), and draws every part of the scene once out of sight. It reports how far it has come all the while.
+ * Then it starts the frame loop and reports the first frame drawn, so the preloader and the scripts know the scene is ready.
  */
 export function Readiness() {
   const gl = useThree((state) => state.gl);
@@ -23,9 +26,13 @@ export function Readiness() {
     let cancelled = false;
     const prepare = async () => {
       const { shadowMapSize } = tiers[store.tier];
-      await compilePrograms(gl, scene, camera, shadowMapSize > 0);
+      await compilePrograms(gl, scene, camera, shadowMapSize > 0, (share) => {
+        if (!cancelled) markShaders(compiling * share);
+      });
       if (cancelled) return;
-      await drawOnce(gl, scene, camera, shadowMapSize);
+      await drawOnce(gl, scene, camera, shadowMapSize, (share) => {
+        if (!cancelled) markShaders(compiling + (1 - compiling) * share);
+      });
       if (cancelled) return;
       markLoaded("shaders");
       framesSinceReady.current = 0;

@@ -33,6 +33,18 @@ export function takeOver() {
         control.frame(ms);
       }
     },
+    /** Runs the page through its loading and its opening, until it stands open; draws nothing from the scene's first frame on. */
+    async open() {
+      const { dataset } = document.documentElement;
+      while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !dataset.storyBounds) {
+        if (dataset.scene === "failed") throw new Error("the scene failed");
+        await control.run(0, 1);
+      }
+      control.skip = true;
+      const { links } = control;
+      while (dataset.preloader !== "released") await control.run(100, 1);
+      return links;
+    },
   };
   window.__frames = control;
 

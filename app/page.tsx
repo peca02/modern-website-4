@@ -11,6 +11,7 @@ import { LandfallControl } from "@/components/LandfallControl";
 import { LightLabel } from "@/components/LightLabel";
 import { Line } from "@/components/Line";
 import { Moment } from "@/components/Moment";
+import { Preloader } from "@/components/Preloader";
 import { Readings } from "@/components/Readings";
 import { Room } from "@/components/Room";
 import { SceneLayer } from "@/components/SceneLayer";
@@ -31,6 +32,7 @@ export default function Home() {
       <Header />
       <SceneLayer />
       <Scrim />
+      <Preloader />
       <AnchorLabels />
       <LightLabel />
       <Fog />

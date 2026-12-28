@@ -106,14 +106,7 @@ async function check(width, height, positions) {
     const page = await browser.newPage({ viewport: { width, height } });
     await page.addInitScript(takeOver);
     await page.goto(`http://localhost:${args.port}/?tier=${args.tier}`);
-    await page.evaluate(async () => {
-      const { dataset } = document.documentElement;
-      while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !dataset.storyBounds) {
-        if (dataset.scene === "failed") throw new Error("the scene failed");
-        await window.__frames.run(0, 1);
-      }
-      window.__frames.skip = true;
-    });
+    await page.evaluate(() => window.__frames.open());
     const bounds = (await page.getAttribute("html", "data-story-bounds")).split(",").map(Number);
     for (const position of positions) {
       await page.evaluate(async (y) => {

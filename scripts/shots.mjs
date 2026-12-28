@@ -6,7 +6,7 @@
 // Starts `next start` on the port (run `npm run build` first) and stops it at the end; a server that
 // already answers there is used only with --reuse, since it may serve an old build. For each width it
 // loads the page once (with ?tier= and ?clock=), waits for the fonts and the scroll driver
-// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-scene="ready"; it stops
+// (data-load~="fonts", data-story-bounds, data-preloader="released") and, unless --no-scene, for the scene (data-scene="ready"; it stops
 // when the scene fails, e.g. on a shader error, and prints the page's console errors);
 // then for each story position it scrolls to it, waits until <html data-story> settles at the target
 // (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
@@ -21,7 +21,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { decodePng } from "./lib/png.mjs";
-import { ensureServer, root, scrollToStory, stopServer } from "./lib/server.mjs";
+import { ensureServer, openPage, root, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const heights = { 375: 812, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
 
@@ -78,12 +78,12 @@ try {
     if (args.tier) query.set("tier", args.tier);
     if (args.clock !== null && args.clock !== "none") query.set("clock", args.clock);
     await page.goto(`http://localhost:${args.port}/?${query}`, { waitUntil: "load" });
-    await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
     if (args.scene) {
       await page.waitForSelector('html[data-scene="ready"], html[data-scene="failed"]', { timeout: 300_000 });
       if ((await page.getAttribute("html", "data-scene")) === "failed") throw new Error("the scene failed (see the console errors above)");
     }
     const linkedBefore = await page.evaluate(() => window.__programLinks);
+    await page.waitForSelector(openPage, { timeout: 60_000 });
 
     for (const position of args.positions) {
       await scrollToStory(page, position);

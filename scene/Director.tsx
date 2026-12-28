@@ -14,7 +14,7 @@ import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { smoothstep } from "@/lib/track";
 import { clockworkWound } from "@/scene/clockwork";
-import { airAt, crane, createAir, createHandLamp, createPose, createStorm, handLampAt, moonAt, poseAt, shapeOf, softnessAt, stormAt, stormTime, sunDirection } from "@/scene/direction";
+import { airAt, crane, createAir, createHandLamp, createPose, createStorm, handLampAt, moonAt, openingFog, poseAt, shapeOf, softnessAt, stormAt, stormTime, sunDirection } from "@/scene/direction";
 import { updateHandLamp } from "@/scene/handLamp";
 import { advanceFlash } from "@/scene/lantern/flash";
 import { advanceLamp, lampWound } from "@/scene/lantern/lampLight";
@@ -143,7 +143,7 @@ export function Director() {
       probe,
       maskGlow: aside,
       glowFree: glowFreeAt(horizonRow, height),
-      fogDensity: conditions.fogDensity,
+      fogDensity: conditions.fogDensity * openingFog(store.opening.cleared),
       fogHeight: conditions.fogHeight,
       glow: conditions.glow,
       cloudCover: conditions.cloudCover,

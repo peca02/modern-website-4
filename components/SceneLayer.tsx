@@ -1,14 +1,22 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { markLoaded } from "@/lib/loadClock";
+import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+
+const NoScene = () => null;
 
 const Scene = dynamic(
   () =>
-    import("@/scene/Scene").then((module) => {
-      markLoaded("code");
-      return module.Scene;
-    }),
+    import("@/scene/Scene").then(
+      (module) => {
+        markLoaded("code");
+        return module.Scene;
+      },
+      () => {
+        markSceneFailed();
+        return NoScene;
+      },
+    ),
   { ssr: false },
 );
 

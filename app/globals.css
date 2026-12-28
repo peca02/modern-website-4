@@ -11,6 +11,8 @@
   --color-light: #CC3478;
   /* Written every frame by the scroll driver from the time of day; sea-fog before it runs and without JS. */
   --color-page: var(--color-sea-fog);
+  /* The preloader's ground: the page colour where the page will open. Set before the first paint by lib/holdPage.ts. */
+  --color-opening: var(--color-sea-fog);
 
   --font-*: initial;
   --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
@@ -76,6 +78,13 @@
 /* There the chapter list stands in the page wherever the scale does not stand at the margin (the opposite of margin-scale). */
 @custom-variant plain-list (@media (scripting: none) and (not ((min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine))));
 @custom-variant scene-live (&:where([data-scene="ready"], [data-scene="ready"] *));
+/*
+ * The preloader's state (components/Preloader.tsx): held while the site loads, then either opening, as its lines sink into
+ * the first frame, under the text, or lifting, as it fades off a page that opens elsewhere, over everything.
+ */
+@custom-variant held (&:where([data-preloader="held"], [data-preloader="held"] *));
+@custom-variant covering (&:where([data-preloader="held"] *, [data-preloader="lifting"] *));
+@custom-variant opening (&:where([data-preloader="opening"] *));
 @custom-variant night (&:where([data-night], [data-night] *));
 /* Where the chapter scale stands at the right margin: a precise pointer, which can hover its names, and room for them. */
 @custom-variant margin-scale (@media (min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine));

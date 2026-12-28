@@ -1325,6 +1325,16 @@ export function airAt(position: number, out: Air): Air {
 }
 
 /**
+ * How much denser the fog lies as the page opens out of the preloader (components/Preloader.tsx), over the opening's 0 to 1:
+ * nothing shows but the page colour at first, then the water in front, then the reef. Exactly 1 at its end.
+ */
+const openingDensity = 3.4;
+
+export function openingFog(cleared: number): number {
+  return Math.exp(openingDensity * (1 - cleared) ** 2);
+}
+
+/**
  * How soft the sea and the sky are drawn behind a near part (0 to 1; docs/ART_DIRECTION.md, Sea): from the camera's
  * way in to the rooms until they are furnished, and from the deck's slabs to the finished lens. It comes and goes with
  * the camera's own moves, each over about half a screen height of scroll, and is exactly 0 elsewhere, the key states

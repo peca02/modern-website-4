@@ -16,7 +16,7 @@ import { chapterListId, storyId } from "@/lib/story";
  */
 export function Header() {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between px-margin pt-margin scriptless:absolute plain-list:static plain-list:flex-col plain-list:items-start plain-list:gap-10">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 held:has-focus-visible:z-40 flex items-center justify-between px-margin pt-margin scriptless:absolute plain-list:static plain-list:flex-col plain-list:items-start plain-list:gap-10">
       <a
         href={`#${storyId}`}
         className={`${chartBox} absolute top-margin left-margin z-10 bg-page opacity-0 focus:opacity-100`}

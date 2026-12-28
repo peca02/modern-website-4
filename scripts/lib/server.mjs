@@ -34,6 +34,9 @@ export function stopServer(server) {
   if (server) process.kill(-server.pid);
 }
 
+/** The page stands open where it opens, its text and measures in place, the preloader gone (components/Preloader.tsx). */
+export const openPage = 'html[data-load~="fonts"][data-story-bounds][data-preloader="released"]';
+
 /** Mirrors scrollAtStory in lib/story.ts. */
 export function scrollAtStory(bounds, position) {
   const count = bounds.length - 1;

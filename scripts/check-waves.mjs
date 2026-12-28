@@ -10,11 +10,12 @@
 // by more than 1e-3, or when a value is not finite. Run it after any change to the waves or their GLSL.
 import { chromium } from "playwright";
 import { tiers } from "../lib/quality.ts";
-import { seaGlsl, seaNormal, seaOffset, stormPhases, stormWaveCount, waveCount, wavePhases } from "../lib/lighthouse/sea.ts";
+import { seaGlsl, seaNormal, seaOffset, seaOffsetsAlong, stormPhases, stormWaveCount, waveCount, wavePhases } from "../lib/lighthouse/sea.ts";
 import { difference } from "./lib/difference.mjs";
 
 const offsetTolerance = 0.001;
 /** The storm's crests stand up to 15 m over still water, and SwiftShader's sine and cosine are up to 1.9e-4 off (measured). */
+const alongTolerance = 1e-5;
 const stormOffsetTolerance = 0.003;
 const normalTolerance = 0.001;
 
@@ -156,6 +157,20 @@ rows.forEach((row, r) => {
   });
 });
 
+// The same waves along a straight row, as the preloader draws them (lib/seaLines.ts): 300 points in each of 200 rows.
+let worstAlong = 0;
+const along = new Float32Array(900);
+for (let k = 0; k < 200; k += 1) {
+  const line = { x: 11 * k - 1000, z: 900 - 9 * k, stepX: Math.cos(k) * 3, stepZ: Math.sin(k) * 3, points: 300 };
+  const time = 2.5 * k;
+  const count = 1 + (k % waveCount);
+  seaOffsetsAlong(line, time, count, 0.8, along);
+  for (let j = 0; j < line.points; j += 1) {
+    seaOffset(line.x + j * line.stepX, line.z + j * line.stepZ, time, count, 0.8, { strength: 0, time: 0 }, offset);
+    worstAlong = Math.max(worstAlong, difference([offset.x, offset.y, offset.z], along.slice(j * 3, j * 3 + 3)));
+  }
+}
+
 const describe = (worst) =>
   worst.x === undefined
     ? ""
@@ -165,7 +180,8 @@ console.log(`waves: ${samples} samples (${points.length} points, ${times.length}
 console.log(`waves: largest offset difference ${(worstOffset.delta * 1000).toFixed(4)} mm${describe(worstOffset)}`);
 console.log(`waves: largest offset difference in the storm ${(worstStormOffset.delta * 1000).toFixed(4)} mm${describe(worstStormOffset)}`);
 console.log(`waves: largest normal difference ${worstNormal.delta.toExponential(2)}${describe(worstNormal)}`);
-const failed = worstOffset.delta > offsetTolerance || worstStormOffset.delta > stormOffsetTolerance || worstNormal.delta > normalTolerance;
+console.log(`waves: largest difference along a row ${(worstAlong * 1000).toFixed(4)} mm`);
+const failed = worstAlong > alongTolerance || worstOffset.delta > offsetTolerance || worstStormOffset.delta > stormOffsetTolerance || worstNormal.delta > normalTolerance;
 if (failed) {
   console.error(`waves: FAIL (offsets within ${offsetTolerance * 1000} mm, in the storm ${stormOffsetTolerance * 1000} mm, and normals within ${normalTolerance} required)`);
   process.exit(1);

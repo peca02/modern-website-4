@@ -12,7 +12,7 @@ import { textColumns, writeTextSpans } from "@/lib/textColumns";
 export function StoreSync() {
   useEffect(() => {
     const html = document.documentElement;
-    startLoadClock();
+    startLoadClock(html.dataset.preloader === "released");
 
     const overrides = readOverrides(window.location.search);
     store.tier = overrides.tier ?? pickTier(readDevice());

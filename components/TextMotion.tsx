@@ -41,8 +41,9 @@ function momentsRound(element: HTMLElement): MomentId[] {
  * enters over the set duration, so two texts never stand together, however fast the page scrolls. Texts fade, quietly, so
  * the scene keeps the eye; only the climb's log lines (data-text="depth"), while the camera is inside the tower, come from
  * deep in the frame and leave past the camera, and the other way round as the page scrolls back. The change plays in time
- * and is not bound to the scroll. With reduced motion, when the page opens and after a jump, which happens under the
- * fog, every text takes its state at once. The served HTML holds every text visible, so without JavaScript all stand.
+ * and is not bound to the scroll. With reduced motion, when the page opens in the middle of the story and after a jump, which
+ * happens under the fog, every text takes its state at once; at the story's start the hero waits for the preloader to call
+ * it in (store.opening.texts). The served HTML holds every text visible, so without JavaScript all stand.
  * Hidden by opacity alone: a text keeps its place, so nothing round it moves, and a screen reader reads all of them in
  * their order at any time; a column whose text is out takes no pointer. It reads the store every frame through
  * gsap.ticker, never React state. Renders nothing.
@@ -63,14 +64,18 @@ export function TextMotion() {
     let gone = 0;
     let position = store.story.position;
     let forward = true;
+    let called = false;
 
     const tick = () => {
-      const landed = jumped() || variant !== store.motion;
+      // Called in under a cover that then lifts off the whole page, not as the scene opens.
+      const uncovered = store.opening.texts && !called && store.opening.cleared === 1;
+      called = store.opening.texts;
+      const landed = jumped() || uncovered || variant !== store.motion;
       variant = store.motion;
       if (store.story.position !== position) forward = store.story.position > position;
       position = store.story.position;
       const changed = texts.filter((text) => {
-        const stands = chapterStands(text.chapter) && text.moments.every(momentStands);
+        const stands = store.opening.texts && chapterStands(text.chapter) && text.moments.every(momentStands);
         if (stands === text.shown && !(landed && text.tween)) return false;
         text.shown = stands;
         text.tween?.kill();

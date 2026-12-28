@@ -57,7 +57,7 @@ function landIn(chapter: ChapterId, top: number): void {
 }
 
 /** Whether the scene has drawn the place the last jump landed in; without a live scene there is nothing to wait for. */
-function drawn(): boolean {
+export function jumpDrawn(): boolean {
   return loadSnapshot().scene !== "ready" || store.jump.drawn === store.jump.count;
 }
 
@@ -67,19 +67,16 @@ function stopWaiting(): void {
 }
 
 /**
- * Jumps to a scroll offset in a chapter (read on arrival, as the page may change size meanwhile). A jump while another
- * is under way takes over from the fog as it stands. `covered`: the page is hidden already, by the phones' list.
+ * Changes the page under the fog: it closes, `change` happens at once, and it lifts once the scene has drawn the place the
+ * page then stands in. One while another is under way takes over from the fog as it stands. `covered`: the page is hidden
+ * already, by the phones' list. With reduced motion there is no fog.
  */
-function jump(chapter: ChapterId, top: () => number, arrived: () => void, covered: boolean): void {
+export function underFog(change: () => void, covered = false): void {
   travel?.kill();
   stopWaiting();
-  const arrive = () => {
-    landIn(chapter, top());
-    arrived();
-  };
   if (store.motion === "still") {
     store.jump.fog = 0;
-    travel = gsap.timeline().call(arrive, undefined, 0);
+    travel = gsap.timeline().call(change, undefined, 0);
     return;
   }
   const { jump: state } = store;
@@ -89,11 +86,11 @@ function jump(chapter: ChapterId, top: () => number, arrived: () => void, covere
   const timeline = gsap.timeline();
   timeline
     .to(state, { fog: 1, duration: closeSeconds * (1 - state.fog), ease: ease.set })
-    .call(arrive)
+    .call(change)
     .addPause(">", () => {
       stopWaiting();
       waiting = () => {
-        if (!drawn()) return;
+        if (!jumpDrawn()) return;
         stopWaiting();
         timeline.play();
       };
@@ -102,6 +99,14 @@ function jump(chapter: ChapterId, top: () => number, arrived: () => void, covere
     .to(state, { tone: () => store.page.mix, duration: duration.beat, ease: ease.flat })
     .to(state, { fog: 0, duration: duration.set, ease: ease.set }, "<50%");
   travel = timeline;
+}
+
+/** Jumps to a scroll offset in a chapter, read on arrival, as the page may change size meanwhile. */
+function jump(chapter: ChapterId, top: () => number, arrived: () => void, covered: boolean): void {
+  underFog(() => {
+    landIn(chapter, top());
+    arrived();
+  }, covered);
 }
 
 /** Jumps to a chapter's start and gives it the focus, so Tab and a screen reader go on from there. */

@@ -1,5 +1,9 @@
-import { ScrollTrigger } from "@/lib/gsap";
-import { land, openAtLink } from "@/lib/jump";
+import { chapterCount, chapterIds, isChapterId, nightMix, timeOfDay } from "@/lib/beats";
+import { gsap, ScrollTrigger } from "@/lib/gsap";
+import { placeKey, toneKey } from "@/lib/holdPage";
+import { jumpDrawn, land, openAtLink } from "@/lib/jump";
+import { markLoaded } from "@/lib/loadClock";
+import { rgbToCss } from "@/lib/palette";
 import { store } from "@/lib/store";
 import { pagePlaceAt, scrollAtPlace } from "@/lib/story";
 
@@ -9,12 +13,11 @@ import { pagePlaceAt, scrollAtPlace } from "@/lib/story";
  * position in the story, not pixels, so a window of another size opens at the same one. Client only.
  */
 
-const placeKey = "holdfast-place";
-
 /** Storage may be blocked by the browser's settings; the page then opens at its start. */
 function keepPlace(): void {
   try {
     window.sessionStorage.setItem(placeKey, String(pagePlaceAt(store.scroll.y)));
+    window.sessionStorage.setItem(toneKey, rgbToCss(store.page.colour));
   } catch {
     return;
   }
@@ -36,6 +39,19 @@ function returns(): boolean {
   return entry instanceof PerformanceNavigationTiming && (entry.type === "reload" || entry.type === "back_forward");
 }
 
+/** Where the page will open: a story position, and beyond the story's end screen heights below it. */
+function openingPlace(): number {
+  const kept = returns() ? keptPlace() : null;
+  if (kept !== null) return kept;
+  const id = window.location.hash.slice(1);
+  return isChapterId(id) ? chapterIds.indexOf(id) : 0;
+}
+
+/** The page's tone where it will open (lib/pageTone.ts), before it stands there. */
+export function openingTone(): number {
+  return nightMix(timeOfDay(Math.min(openingPlace(), chapterCount)));
+}
+
 /** Takes the scroll restoration from the browser, through ScrollTrigger, which sets it again at every refresh. */
 export function takeScrollRestoration(): void {
   ScrollTrigger.clearScrollMemory("manual");
@@ -54,6 +70,15 @@ export function openPage(): void {
   const place = returns() ? keptPlace() : null;
   if (place === null) openAtLink();
   else land(Math.min(Math.round(scrollAtPlace(place)), ScrollTrigger.maxScroll(window)));
+
+  // The preloader covers the page until it stands there, on the screen too: a scene already drawing has to catch up.
+  const settled = () => {
+    if (!jumpDrawn()) return;
+    gsap.ticker.remove(settled);
+    markLoaded("place");
+  };
+  gsap.ticker.add(settled);
+  settled();
 
   window.addEventListener("pagehide", keepPlace);
   document.addEventListener("visibilitychange", () => {

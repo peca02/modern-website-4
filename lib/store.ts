@@ -131,6 +131,11 @@ export type Store = {
    * (lib/pageTone.ts), which goes over to the new place's under it.
    */
   jump: { count: number; drawn: number; fog: number; tone: number };
+  /**
+   * The page's opening (components/Preloader.tsx): whether the chapters' texts may stand yet, and how far the first frame
+   * has come out of the preloader's fog, 0 to 1 (scene/direction.ts openingFog); 1 when it opens without that.
+   */
+  opening: { texts: boolean; cleared: number };
   motion: MotionVariant;
   clock: {
     /** Scene time in seconds; frozen when ?clock= is set. */
@@ -159,6 +164,7 @@ export const store: Store = {
   storm: { shift: 0, set: false },
   sound: { enabled: false },
   jump: { count: 0, drawn: 0, fog: 0, tone: 0 },
+  opening: { texts: false, cleared: 1 },
   motion: "full",
   clock: { time: 0, frozen: false },
 };
