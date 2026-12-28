@@ -52,6 +52,12 @@ const floorArrivals = [
   deckParts.map((part) => lanternArrival[part.id] ?? ([0, 0] as const)),
 ];
 
+/** No floor is laid whole. */
+const noLid = -1000;
+/** A floor shades a point from this far under it on (metres), and the shade's edge is at most this soft (shaftSkyOpen). */
+const beyondFloor = 0.014;
+const softest = 0.6;
+
 export const shaftLightUniforms = {
   uFloorLaid: { value: floorLevels.map(() => 0) },
   /**
@@ -59,9 +65,15 @@ export const shaftLightUniforms = {
    * programs that hold one took Direct3D's compiler seven to ten seconds.
    */
   uShaftRays: { value: rayCount },
+  /**
+   * Where the rays' answer is known without them: below the highest floor laid whole under the deck no light comes from the
+   * top (a height, metres), and while no floor is laid none stops it. They were half the climb's work for nothing.
+   */
+  uShaftLid: { value: noLid },
+  uAnyFloor: { value: false },
 } satisfies Record<string, IUniform>;
 
-/** Sets each floor's laid share from the story position: the mean of its parts' progress through their arrival. */
+/** Sets each floor's laid share from the story position, the mean of its parts' progress through their arrival, and what follows from them. */
 export function updateShaftLight(position: number): void {
   const laid = shaftLightUniforms.uFloorLaid.value;
   floorArrivals.forEach((arrivals, floor) => {
@@ -69,6 +81,12 @@ export function updateShaftLight(position: number): void {
     for (const [start, set] of arrivals) sum += Math.min(Math.max((position - start) / Math.max(set - start, 1e-6), 0), 1);
     laid[floor] = arrivals.length > 0 ? sum / arrivals.length : 0;
   });
+  shaftLightUniforms.uAnyFloor.value = laid.some((share) => share > 0);
+  let lid: number = noLid;
+  floorLevels.forEach((level, floor) => {
+    if ((laid[floor] ?? 0) >= 1 && level < masonryTop - softest) lid = Math.max(lid, level - beyondFloor);
+  });
+  shaftLightUniforms.uShaftLid.value = lid;
 }
 
 /** A point counts as inside the shaft up to this far beyond the bore and below the solid base's top (metres). */
@@ -78,6 +96,8 @@ const openingMouth = 0.5;
 
 export const shaftLightGlsl = /* glsl */ `
 uniform int uShaftRays;
+uniform float uShaftLid;
+uniform bool uAnyFloor;
 ${floatArray("shaftRay", rays)}
 const int SHAFT_FLOORS = ${floorLevels.length};
 ${floatArray("shaftFloorLevel", floorLevels)}
@@ -107,12 +127,13 @@ float openingSkyOpen(vec3 p, vec3 n) {
 // so a board's own faces and what stands on it are not shaded by it.
 vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) {
   vec2 pass = vec2(1.0);
+  if (!uAnyFloor) return pass;
   float way = rise >= 0.0 ? 1.0 : -1.0;
   for (int i = 0; i < SHAFT_FLOORS; i++) {
     float laid = uFloorLaid[i];
     if (laid <= 0.0) continue;
     float level = shaftFloorLevel[i];
-    float beyond = smoothstep(0.006, 0.014, way * (level - y));
+    float beyond = smoothstep(0.006, ${float(beyondFloor)}, way * (level - y));
     vec2 reached = smoothstep(vec2(-soft), vec2(soft), way * (vec2(toCut, toTop) - level));
     pass *= 1.0 - laid * beyond * reached;
   }
@@ -126,6 +147,8 @@ vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) 
 // reads the plane's offset only while the cut-away half is not wholly shown.
 float shaftSkyOpen(vec3 p, vec3 n) {
   if (!inShaft(p)) return openingSkyOpen(p, n);
+  // Under a floor that is laid whole nothing comes from the top, and once the tower is closed nothing from anywhere else.
+  if (uSectionClosed >= 1.0 && p.y < uShaftLid) return 0.0;
   float floorY = towerSolidTop - ${float(margin)};
   float top = max(uTowerSpan.y, towerSolidTop);
   vec3 across = abs(n.y) < 0.9 ? normalize(vec3(n.z, 0.0, -n.x)) : normalize(vec3(1.0, 0.0, 0.0) - n * n.x);

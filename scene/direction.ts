@@ -876,10 +876,10 @@ const handLampKeys: readonly Key[] = [
   [lampOut, 0],
 ];
 
-export type HandLamp = { intensity: number; reach: number };
+export type HandLamp = { intensity: number; reach: number; fill: number };
 
 export function createHandLamp(): HandLamp {
-  return { intensity: 0, reach: 0 };
+  return { intensity: 0, reach: 0, fill: 0 };
 }
 
 /** Fills `out` with the hand lamp's intensity and reach at this story position; both 0 outside the climb. */
@@ -887,6 +887,7 @@ export function handLampAt(position: number, out: HandLamp): HandLamp {
   const lit = sample(handLampKeys, position);
   out.intensity = handLamp.candela * lit;
   out.reach = lit > 0 ? handLamp.reach : 0;
+  out.fill = 1 - smoothstep(at("climb", 0.79), at("climb", 0.83), position);
   return out;
 }
 
@@ -1536,20 +1537,6 @@ export function flashLevel(seconds: number, ease: (progress: number) => number):
   if (!(seconds >= 0) || seconds >= climax.decay) return 0;
   return 1 - ease(seconds / climax.decay);
 }
-
-/**
- * The story positions from which the scene's parts can show: a first visit opens on what its place needs, and the rest is
- * compiled behind it in this order (scene/Readiness.tsx). The sea, the sky and the reef show from the start.
- */
-export const partNeeded = {
-  foundation: at("foundation", 0),
-  shaft: at("shaft", 0),
-  rooms: at("rooms", 0),
-  lantern: at("lantern", 0),
-  light: at("first-light", 0),
-  landfall: at("landfall", 0),
-  storm: at("holdfast", 0),
-} as const;
 
 /**
  * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows

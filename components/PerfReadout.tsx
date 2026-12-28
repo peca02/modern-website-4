@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { linkAlone, linkBehind, perf, perfSteps, type AloneResult, type BehindResult } from "@/lib/perf";
+import { perf, perfPlaces, perfSteps } from "@/lib/perf";
 import { store } from "@/lib/store";
+import { scrollAtStory } from "@/lib/story";
 
 type StepResult = {
   name: string;
   tier: string;
   marks: [string, number][];
   programs: { name: string; vertex: number; fragment: number; asked: number; ready: number | null; blocked: number }[];
+  draws: [string, number][];
   building: number;
   longTasks: [number, number][];
   scripts: [name: string, start: number, end: number, kilobytes: number, sent: number][];
@@ -26,7 +28,7 @@ const column = (text: string, width: number) => text.padStart(width);
 async function loaded(): Promise<boolean> {
   const { dataset } = document.documentElement;
   const drawn = () => ["frame 1 drawn", "frame 2 drawn"].every((frame) => perf.marks.some(([name]) => name === frame));
-  while (dataset.parts !== "ready" || !dataset.load?.includes("fonts") || !drawn() || perf.programs.some(({ ready }) => Number.isNaN(ready))) {
+  while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !drawn() || perf.programs.some(({ ready }) => Number.isNaN(ready))) {
     if (dataset.scene === "failed") return false;
     await nextFrame();
   }
@@ -57,6 +59,7 @@ function result(): StepResult {
       ready: Number.isFinite(ready) ? ready : null,
       blocked,
     })),
+    draws: perf.draws,
     building: perf.building,
     longTasks: perf.longTasks.filter(([, length]) => length >= 80),
     scripts: resources
@@ -85,61 +88,90 @@ function partsTable(steps: readonly StepResult[]): string[] {
   ];
 }
 
-function programsTable(steps: readonly StepResult[], alone: readonly AloneResult[]): string[] {
+function programsTable(steps: readonly StepResult[]): string[] {
   const starts = steps.map((step) => Math.min(...step.programs.map(({ asked }) => asked)));
   return [
-    `${"program (ready after ms)".padEnd(32)}${column("vs", 5)}${column("fs", 5)}${steps.map(({ name }) => column(name, 8)).join("")}${column("alone", 8)}${column("use", 6)}${column("stood", 7)}`,
+    `${"program (ready after ms)".padEnd(32)}${column("vs", 5)}${column("fs", 5)}${steps.map(({ name }) => column(name, 8)).join("")}${column("stood", 7)}`,
     ...(steps[0]?.programs ?? []).map((program, index) => {
       const ready = steps.map((step, i) => {
         const at = step.programs[index]?.ready;
         return column(digits(typeof at === "number" ? at - (starts[i] ?? 0) : null), 8);
       });
-      const single = alone[index];
       return (
-        `${`${index} ${program.name}`.slice(0, 31).padEnd(32)}${column(digits(program.vertex / 1024), 5)}${column(digits(program.fragment / 1024), 5)}${ready.join("")}` +
-        `${column(single?.failed ? "failed" : digits(single?.link), 8)}${column(digits(single?.use), 6)}${column(digits(program.blocked), 7)}`
+        `${`${index} ${program.name}`.slice(0, 31).padEnd(32)}${column(digits(program.vertex / 1024), 5)}${column(digits(program.fragment / 1024), 5)}${ready.join("")}${column(digits(program.blocked), 7)}`
       );
     }),
-    `${"alone, together".padEnd(42 + 8 * steps.length)}${column(digits(alone.reduce((sum, { link }) => sum + link, 0)), 8)}${column(digits(alone.reduce((sum, { use }) => sum + (use || 0), 0)), 6)}`,
   ];
 }
 
-/** The scripts downloaded anew, one after another, as a first visitor's browser would. */
-async function downloads(step: StepResult | undefined): Promise<string[]> {
-  const lines = ["scripts: start, end, KB unpacked, KB sent (first step), then a download of its own in ms"];
-  const base = [...document.scripts].map(({ src }) => src).find((src) => src.includes("/_next/static/chunks/"));
-  for (const [name, start, end, size, sent] of step?.scripts ?? []) {
-    let took = Number.NaN;
-    if (base) {
-      const from = performance.now();
-      const response = await fetch(new URL(name, base), { cache: "no-store" });
-      await response.arrayBuffer();
-      took = performance.now() - from;
+function drawsTable(steps: readonly StepResult[]): string[] {
+  const total = (step: StepResult) => step.draws.reduce((sum, [, ms]) => sum + ms, 0);
+  return [
+    `${"first draw of a part (ms)".padEnd(32)}${steps.map(({ name }) => column(name, 8)).join("")}`,
+    ...(steps[0]?.draws ?? []).map(([name], index) => `${`${index} ${name}`.slice(0, 31).padEnd(32)}${steps.map((step) => column(digits(step.draws[index]?.[1]), 8)).join("")}`),
+    `${"together".padEnd(32)}${steps.map((step) => column(digits(total(step)), 8)).join("")}`,
+  ];
+}
+
+/** Frame times over some seconds, calling `move` with the elapsed share before each frame. */
+async function measure(seconds: number, move?: (share: number) => void): Promise<string> {
+  const frames: number[] = [];
+  perf.gpuMs = [];
+  perf.timing = true;
+  const start = await nextFrame();
+  let last = start;
+  while (last - start < seconds * 1000) {
+    move?.((last - start) / (seconds * 1000));
+    const now = await nextFrame();
+    frames.push(now - last);
+    last = now;
+  }
+  perf.timing = false;
+  const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const sorted = frames.toSorted((a, b) => a - b);
+  return `${column(digits(1000 / mean(frames)), 6)}${column(digits(sorted[Math.floor(sorted.length * 0.95)], 1), 7)}${column(digits(sorted.at(-1)), 6)}${column(digits(mean(perf.gpuMs), 1), 7)}`;
+}
+
+/** At every place: standing still, then scrolling back and forth over half a screen. */
+async function framesTable(progress: (text: string) => void): Promise<string[]> {
+  const head = `${column("fps", 6)}${column("slow", 7)}${column("max", 6)}${column("GPU", 7)}`;
+  const lines = [`${"frames (ms)".padEnd(16)}${"standing still".padStart(head.length)}  |${"scrolling".padStart(head.length)}`, `${"".padEnd(16)}${head}  |${head}`];
+  for (const { name, story } of perfPlaces) {
+    progress(name);
+    const top = scrollAtStory(story);
+    window.scrollTo(0, top);
+    let still = 0;
+    while (still < 30) {
+      await nextFrame();
+      still = Math.abs(store.story.position - story) < 0.003 ? still + 1 : 0;
     }
-    lines.push(`${name.padEnd(32)}${column(digits(start), 7)}${column(digits(end), 7)}${column(digits(size), 7)}${column(digits(sent), 7)}${column(digits(took), 7)}`);
+    const standing = await measure(2);
+    const moving = await measure(3, (share) => window.scrollTo(0, top + (1 - Math.abs(2 * share - 1)) * 0.5 * window.innerHeight));
+    lines.push(`${name.padEnd(16)}${standing}  |${moving}`);
   }
   return lines;
 }
 
-async function report(steps: readonly StepResult[], alone: readonly AloneResult[], behind: BehindResult | null): Promise<string> {
+function report(steps: readonly StepResult[], frames: readonly string[]): string {
   const lines = [
     perf.gpu,
     `window ${window.innerWidth} x ${window.innerHeight}, device pixel ratio ${window.devicePixelRatio}, ${navigator.hardwareConcurrency} cores, ${navigator.deviceMemory ?? "?"} GB`,
-    `tier ${steps.map(({ tier }) => tier).join(" ")}, programs compile in parallel: ${perf.parallel ? "yes" : "no"}`,
+    `tier ${steps.map(({ tier }) => tier).join(" ")}, now ${store.tier}, programs compile in parallel: ${perf.parallel ? "yes" : "no"}`,
     navigator.userAgent,
     "",
     ...partsTable(steps),
     "",
-    ...programsTable(steps, alone),
+    ...frames,
     "",
-    behind
-      ? `all programs behind the running scene: ${digits(behind.seconds, 1)} s, ${behind.frames} frames, longest ${digits(behind.longest)} ms, over 50 ms: ${behind.over50}, asking for them ${digits(behind.asking)} ms`
-      : "all programs behind the running scene: not measured",
+    ...drawsTable(steps),
+    "",
+    ...programsTable(steps),
     "",
     "long tasks (start+length, ms)",
     ...steps.map((step) => `${step.name.padEnd(8)}${step.longTasks.map(([start, length]) => `${digits(start)}+${digits(length)}`).join(" ")}`),
     "",
-    ...(await downloads(steps[0])),
+    "scripts of the first part: start, end, KB unpacked, KB sent",
+    ...(steps[0]?.scripts ?? []).map(([name, start, end, size, sent]) => `${name.padEnd(32)}${[start, end, size, sent].map((value) => column(digits(value), 7)).join("")}`),
   ];
   return lines.join("\n");
 }
@@ -163,20 +195,11 @@ export function PerfReadout() {
       }
       const kept: StepResult[] = perf.step === 0 ? [] : JSON.parse(window.sessionStorage.getItem(storageKey) ?? "[]");
       const steps = [...kept, result()];
-      let alone: AloneResult[] = [];
-      let behind: BehindResult | null = null;
-      if (step.alone) {
-        perf.rest?.(true);
-        alone = await linkAlone((text) => setLine(`${title} ${text}`));
-        perf.rest?.(false);
+      if (step.frames) {
         await pause(1500);
-        setLine(`${title} The last part.`);
-        behind = await linkBehind();
+        const frames = await framesTable((place) => setLine(`${title} ${place}.`));
         await startAgainWhenHidden(setLine);
-        perf.rest?.(true);
-        const text = await report(steps, alone, behind);
-        perf.rest?.(false);
-        setResults(text);
+        setResults(report(steps, frames));
         return;
       }
       window.sessionStorage.setItem(storageKey, JSON.stringify(steps));

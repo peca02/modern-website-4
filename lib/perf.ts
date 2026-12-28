@@ -1,3 +1,4 @@
+import type { Material } from "three";
 import { loadPhases, subscribeLoad } from "@/lib/loadClock";
 
 /**
@@ -11,17 +12,28 @@ export type PerfStep = {
   name: string;
   /** cold: shaders nobody has compiled; warm: those of the cold step before it; site: as every visitor gets them. */
   shaders: "cold" | "warm" | "site";
-  /** Afterwards links every program again, one at a time, then all at once behind the running scene. */
-  alone: boolean;
+  /** Afterwards measures the frame rate at perfPlaces. */
+  frames: boolean;
 };
 
 export const perfSteps: readonly PerfStep[] = [
-  { name: "cold 1", shaders: "cold", alone: false },
-  { name: "warm 1", shaders: "warm", alone: false },
-  { name: "cold 2", shaders: "cold", alone: false },
-  { name: "warm 2", shaders: "warm", alone: false },
-  { name: "site", shaders: "site", alone: true },
+  { name: "cold 1", shaders: "cold", frames: false },
+  { name: "warm 1", shaders: "warm", frames: false },
+  { name: "cold 2", shaders: "cold", frames: false },
+  { name: "warm 2", shaders: "warm", frames: false },
+  { name: "site", shaders: "site", frames: true },
 ];
+
+/** Where the frame rate is measured (story positions): the light inside the shaft costs most in the first four. */
+export const perfPlaces = [
+  { name: "Courses", story: 2.62 },
+  { name: "The shaft", story: 3.4 },
+  { name: "Rooms", story: 4.45 },
+  { name: "The climb", story: 6.3 },
+  { name: "The climb, up", story: 6.68 },
+  { name: "First light", story: 8.2 },
+  { name: "The storm", story: 10.4 },
+] as const;
 
 type LinkedProgram = {
   name: string;
@@ -46,14 +58,21 @@ export const perf = {
   parallel: false,
   /** Milliseconds the page stood still inside WebGL calls that build programs. */
   building: 0,
-  /** Rests the scene's frame loop, or lets it run again. */
-  rest: null as ((rests: boolean) => void) | null,
+  /** The first draw of each of the scene's parts, in milliseconds (scene/programs.ts drawOnce). */
+  draws: [] as [name: string, ms: number][],
+  /** While set, scene/Post.tsx times the GPU's work, milliseconds a frame. */
+  timing: false,
+  gpuMs: [] as number[],
   longTasks: [] as [at: number, length: number][],
   hidden: false,
 };
 
 export function mark(name: string): void {
   if (perf.on) perf.marks.push([name, performance.now()]);
+}
+
+export function markDraw(material: Material | Material[], ms: number): void {
+  if (perf.on) perf.draws.push([Array.isArray(material) ? "several" : material.type, ms]);
 }
 
 function newSalt(): number {
@@ -70,12 +89,14 @@ function stepSalt(): number | null {
   return shaders === "warm" ? Number(window.sessionStorage.getItem(saltKey)) : null;
 }
 
-/** Nothing is drawn left of the canvas, so the comparison never holds, but no compiler can know that. */
+/** No comparison ever holds, but no compiler can know that, so neither the browser nor the driver knows the program. */
 function salted(source: string, salt: number | null): string {
   if (salt === null) return source;
-  const main = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
-  const fragment = !source.includes("gl_Position");
-  return `${fragment ? source.replace(main, (start) => `${start}\nif (gl_FragCoord.x < -${salt}.0) discard;\n`) : source}\n// ${salt}\n`;
+  const main = /void\s+main\s*\(\s*(?:void)?\s*\)/;
+  const body = source.includes("gl_Position")
+    ? `perfMain(); if (gl_Position.w < -${salt}.0) gl_Position.x += 1.0;`
+    : `if (gl_FragCoord.x < -${salt}.0) discard; perfMain();`;
+  return `${source.replace(main, "void perfMain()")}\nvoid main() { ${body} }\n`;
 }
 
 const nameOf = (source: string) => /#define SHADER_NAME (.*)/.exec(source)?.[1] ?? /#define SHADER_TYPE (.*)/.exec(source)?.[1] ?? "?";
@@ -162,116 +183,6 @@ export function markFinished(context: WebGL2RenderingContext, name: string): voi
     mark(name);
   };
   window.setTimeout(poll, 0);
-}
-
-export type AloneResult = { name: string; link: number; use: number; failed: boolean };
-
-const pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-function bareContext(): { context: WebGL2RenderingContext; status: GLenum } | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = 4;
-  canvas.height = 4;
-  const context = canvas.getContext("webgl2");
-  const parallel = context?.getExtension("KHR_parallel_shader_compile");
-  if (!context || !parallel) return null;
-  for (const name of context.getSupportedExtensions() ?? []) context.getExtension(name);
-  return { context, status: parallel.COMPLETION_STATUS_KHR };
-}
-
-function startLink(context: WebGL2RenderingContext, source: LinkedProgram, salt: number): WebGLProgram {
-  const program = context.createProgram();
-  for (const [type, text] of [
-    [context.VERTEX_SHADER, source.vertex],
-    [context.FRAGMENT_SHADER, source.fragment],
-  ] as const) {
-    const shader = context.createShader(type);
-    if (!shader) continue;
-    context.shaderSource(shader, salted(text, salt));
-    context.compileShader(shader);
-    context.attachShader(program, shader);
-  }
-  context.linkProgram(program);
-  return program;
-}
-
-/** Draws one point with the program and waits for it: what its first frame costs beyond the link. */
-function firstUse(context: WebGL2RenderingContext, program: WebGLProgram): number {
-  const start = performance.now();
-  context.useProgram(program);
-  const count: number = context.getProgramParameter(program, context.ACTIVE_UNIFORMS);
-  const samplers: readonly number[] = [
-    context.SAMPLER_2D,
-    context.SAMPLER_3D,
-    context.SAMPLER_CUBE,
-    context.SAMPLER_2D_SHADOW,
-    context.SAMPLER_2D_ARRAY,
-    context.INT_SAMPLER_2D,
-    context.UNSIGNED_INT_SAMPLER_2D,
-  ];
-  let unit = 0;
-  for (let i = 0; i < count; i += 1) {
-    const uniform = context.getActiveUniform(program, i);
-    if (uniform && samplers.includes(uniform.type)) context.uniform1i(context.getUniformLocation(program, uniform.name), unit++);
-  }
-  context.drawArrays(context.TRIANGLES, 0, 3);
-  context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
-  return performance.now() - start;
-}
-
-/** Every program of the scene linked anew by itself, the scene resting: its own cost, without the others beside it. */
-export async function linkAlone(progress: (text: string) => void): Promise<AloneResult[]> {
-  const bare = bareContext();
-  if (!bare) return [];
-  const { context, status } = bare;
-  const salt = newSalt();
-  const results: AloneResult[] = [];
-  for (const [index, source] of perf.programs.entries()) {
-    progress(`program ${index + 1} of ${perf.programs.length}`);
-    await pause(30);
-    const start = performance.now();
-    const program = startLink(context, source, salt);
-    while (context.getProgramParameter(program, status) !== true) await pause(1);
-    const link = performance.now() - start;
-    const failed = context.getProgramParameter(program, context.LINK_STATUS) !== true;
-    results.push({ name: source.name, link, use: failed ? Number.NaN : firstUse(context, program), failed });
-  }
-  context.getExtension("WEBGL_lose_context")?.loseContext();
-  return results;
-}
-
-export type BehindResult = { seconds: number; frames: number; longest: number; over50: number; asking: number };
-
-/** Every program linked at once behind the running scene: whether compiling later would be seen. */
-export async function linkBehind(): Promise<BehindResult | null> {
-  const bare = bareContext();
-  if (!bare) return null;
-  const { context, status } = bare;
-  const salt = newSalt();
-  const gaps: number[] = [];
-  let last = performance.now();
-  let watching = true;
-  const watch = (now: number) => {
-    gaps.push(now - last);
-    last = now;
-    if (watching) window.requestAnimationFrame(watch);
-  };
-  window.requestAnimationFrame(watch);
-  await pause(500);
-  gaps.length = 0;
-  const start = performance.now();
-  const programs = perf.programs.map((source) => startLink(context, source, salt));
-  const asking = performance.now() - start;
-  let waiting = programs;
-  while (waiting.length > 0) {
-    await pause(4);
-    waiting = waiting.filter((program) => context.getProgramParameter(program, status) !== true);
-  }
-  const seconds = (performance.now() - start) / 1000;
-  await pause(100);
-  watching = false;
-  context.getExtension("WEBGL_lose_context")?.loseContext();
-  return { seconds, frames: gaps.length, longest: Math.max(...gaps), over50: gaps.filter((gap) => gap > 50).length, asking };
 }
 
 if (perf.on) {

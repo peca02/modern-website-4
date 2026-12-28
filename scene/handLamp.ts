@@ -30,12 +30,15 @@ export const handLampUniforms = {
   uHandLamp: { value: new Vector4(0, 0, 0, 0) },
   /** Its colour times its intensity (candela), linear. */
   uHandLampColour: { value: new Vector3(0, 0, 0) },
+  /** The share of the light that the walls and the furniture round it give back: none among the clockwork and the lens. */
+  uHandLampFill: { value: 0 },
 } satisfies Record<string, IUniform>;
 
 /** The uniforms' declarations, for a patch at three's lights_pars_begin (fragment shader, top level). */
 export const handLampParsGlsl = /* glsl */ `
   uniform vec4 uHandLamp;
   uniform vec3 uHandLampColour;
+  uniform float uHandLampFill;
 `;
 
 /**
@@ -53,7 +56,7 @@ export const handLampFragmentGlsl = /* glsl */ `
     lampLight.color = uHandLampColour * (reach * reach / (lampDistance * lampDistance + ${float(softness * softness)}));
     lampLight.visible = reach > 0.0;
     // What the walls, the boards and the furniture round the lamp give back, from every side.
-    reflectedLight.indirectDiffuse += uHandLampColour * (0.35 * reach * reach / (lampDistance * lampDistance + 9.0)) * BRDF_Lambert(material.diffuseColor);
+    reflectedLight.indirectDiffuse += uHandLampColour * (0.35 * uHandLampFill * reach * reach / (lampDistance * lampDistance + 9.0)) * BRDF_Lambert(material.diffuseColor);
     if (lampLight.visible) {
       RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }
@@ -62,8 +65,9 @@ export const handLampFragmentGlsl = /* glsl */ `
 
 const scratch = { right: new Vector3(), up: new Vector3(), back: new Vector3() };
 
-/** Carries the lamp with the camera at this intensity (candela) and reach (metres); the Director calls it every frame. */
-export function updateHandLamp(camera: Camera, intensity: number, reach: number): void {
+/** Carries the lamp with the camera at this intensity (candela), reach (metres) and share given back by the room (`fill`); the Director calls it every frame. */
+export function updateHandLamp(camera: Camera, intensity: number, reach: number, fill: number): void {
+  handLampUniforms.uHandLampFill.value = fill;
   const { uHandLamp, uHandLampColour } = handLampUniforms;
   if (intensity <= 0 || reach <= 0) {
     uHandLamp.value.w = 0;

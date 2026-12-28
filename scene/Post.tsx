@@ -17,13 +17,15 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
+import { perf } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
 import { beamsGlsl, beamsLit, beamsUniforms } from "@/scene/lantern/beams";
+import { GpuTimer } from "@/scene/gpuTimer";
 import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
-import { screenPasses } from "@/scene/programs";
+import { chainPrograms } from "@/scene/programs";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
 // Before any program is built (scene/Readiness.tsx compiles after mount).
@@ -327,6 +329,7 @@ export function Post({ chain }: { chain: boolean }) {
   const height = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
   const built = useRef<Chain | null>(null);
+  const timer = useRef<GpuTimer | null>(null);
 
   useEffect(() => {
     if (!chain) return;
@@ -358,10 +361,14 @@ export function Post({ chain }: { chain: boolean }) {
     built.current = { composer, bloom, grain, vignette };
     // The blur's two materials are fields of its pass that its types leave out.
     const blur = Object.values(bloom.mipmapBlurPass).filter((value) => value instanceof Material);
-    for (const material of [light.fullscreenMaterial, bloom.prefilter, ...blur]) screenPasses.push({ material, surface: "target" });
-    screenPasses.push({ material: effects.fullscreenMaterial, surface: "screen" });
+    chainPrograms.passes = [
+      ...[light.fullscreenMaterial, bloom.prefilter, ...blur].map((material) => ({ material, surface: "target" as const })),
+      { material: effects.fullscreenMaterial, surface: "screen" },
+    ];
+    chainPrograms.buffer = composer.inputBuffer;
     return () => {
-      screenPasses.length = 0;
+      chainPrograms.passes = [];
+      chainPrograms.buffer = null;
       composer.dispose();
       built.current = null;
     };
@@ -387,7 +394,15 @@ export function Post({ chain }: { chain: boolean }) {
     const frame = Math.floor(store.clock.time * postEffects.grainRate) % 997;
     current.grain.seed.value.set((frame * 37) % 211, (frame * 53) % 199);
     current.vignette.amount.value = post.vignette ? postEffects.vignette : 0;
+    if (!perf.timing) {
+      composer.render(delta);
+      return;
+    }
+    timer.current ??= new GpuTimer(gl.getContext());
+    timer.current.begin();
     composer.render(delta);
+    timer.current.end();
+    timer.current.collect(perf.gpuMs);
   }, 1);
 
   return null;

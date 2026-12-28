@@ -110,7 +110,7 @@ export function Director() {
     }
     camera.updateMatrixWorld();
     const lamp = handLampAt(store.story.position, handLamp.current);
-    updateHandLamp(camera, lamp.intensity, lamp.reach);
+    updateHandLamp(camera, lamp.intensity, lamp.reach, lamp.fill);
 
     // The horizon straight ahead, and the direction along it behind the text column.
     const { sun: sunDir, forward, point, probe } = scratch.current;
@@ -173,7 +173,6 @@ export function Director() {
       shadow.release = Number.isNaN(setAt) ? -1 : Math.min(store.clock.time - setAt, crane.releaseSeconds);
       shadow.weight = weightAt(wound);
       shadow.lens = store.lens.angle;
-      shadow.parts = store.parts.shown;
       shadow.width = width;
       shadow.height = height;
       updateSunShadow(light, camera, shadow);
