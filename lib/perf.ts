@@ -4,7 +4,35 @@
  */
 const params = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
 
-export const perf = { fresh: params.get("perf") === "fresh" };
+/**
+ * `?perf=test` goes through the ways of loading one after another by itself, each as a first visit, and keeps one log of all:
+ * lines: as the site does it; none: no lines drawn; software: the lines drawn by the processor; rest: the heavy programs
+ * asked for first, and a rest in proportion to the compiling before the first draws; lines again, for the spread.
+ */
+export const modes = ["lines", "none", "software", "rest", "lines"] as const;
+const testing = params.get("perf") === "test";
+const visit = Math.min(Math.max(Number(params.get("visit") ?? 0) || 0, 0), modes.length - 1);
+
+export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit, mode: testing ? (modes[visit] ?? "lines") : "lines" };
+
+const logKey = "holdfast-perf";
+
+/** Keeps this visit's log and goes on to the next one; true when there is none left. */
+export function nextVisit(): boolean {
+  if (!perf.testing) return true;
+  const kept = perf.visit === 0 ? "" : (window.sessionStorage.getItem(logKey) ?? "");
+  const all = `${kept}== visit ${perf.visit + 1}: ${perf.mode}\n${lines.join("\n")}\n`;
+  window.sessionStorage.setItem(logKey, all);
+  if (perf.visit === modes.length - 1) return true;
+  const url = new URL(window.location.href);
+  url.searchParams.set("visit", String(perf.visit + 1));
+  window.location.replace(url);
+  return false;
+}
+
+export function wholeLog(): string {
+  return perf.testing ? (window.sessionStorage.getItem(logKey) ?? "") : lines.join("\n");
+}
 
 export const lines: string[] = [];
 

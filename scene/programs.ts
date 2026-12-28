@@ -17,6 +17,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
+import { log, perf } from "@/lib/perf";
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
@@ -88,9 +89,14 @@ function watchPrograms(gl: WebGLRenderer, report: Report): () => void {
   if (!parallel) return () => undefined;
   const pending = new Set((gl.info.programs ?? []).map(({ program }) => program).filter((program) => program instanceof WebGLProgram));
   const all = pending.size;
+  const readyAt: string[] = [];
   const look = () => {
     for (const program of pending) {
-      if (context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true) pending.delete(program);
+      if (context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true) {
+        pending.delete(program);
+        readyAt.push((performance.now() / 1000).toFixed(1));
+        if (pending.size === 0) log(`${all} programs ready at ${readyAt.join(" ")}`);
+      }
     }
     if (all > 0) report(1 - pending.size / all);
   };
@@ -117,7 +123,11 @@ export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: C
   triangle.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   triangle.setAttribute("uv", new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const compiling = chainPrograms.passes.map(({ material, surface }) => compile(new Mesh(triangle, material), null, surface));
-  compiling.push(compile(scene, scene, chainPrograms.buffer ? "target" : "screen"));
+  const surface = chainPrograms.buffer ? "target" : "screen";
+  if (perf.mode === "rest") {
+    for (const part of sceneParts(scene)) if (isHeavy(part)) compiling.push(...part.objects.map((object) => compile(object, scene, surface)));
+  }
+  compiling.push(compile(scene, scene, surface));
   if (shadows) compiling.push(compile(castersOf(sceneParts(scene)), scene, "target"));
   const stopWatching = watchPrograms(gl, report);
   await Promise.all(compiling);
@@ -153,6 +163,11 @@ function programOf(gl: WebGLRenderer, { material }: Part): unknown {
   return typeof properties === "object" && properties !== null && "currentProgram" in properties ? properties.currentProgram : material;
 }
 
+/** A program with the light inside the shaft, which takes the longest to make. */
+function isHeavy({ material }: Part): boolean {
+  return !Array.isArray(material) && "uniforms" in material && typeof material.uniforms === "object" && material.uniforms !== null && "uShaftRayGroups" in material.uniforms;
+}
+
 /** The corner of the surface the first draws go to, in pixels: they are never seen. */
 const corner = 16;
 
@@ -178,6 +193,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
     object.frustumCulled = false;
   });
   const viewport = buffer?.viewport.clone();
+  log(`${parts.filter(isHeavy).length} heavy parts of ${parts.length}`);
   const drawn = new Set<unknown>();
   try {
     for (const object of objects) object.layers.disableAll();
@@ -191,14 +207,18 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
           object.shadow.needsUpdate = true;
         });
       }
+      const started = performance.now();
       gl.setRenderTarget(buffer);
       gl.render(scene, camera);
+      const asked = performance.now() - started;
       gl.setRenderTarget(null);
       for (const object of part.objects) object.layers.disableAll();
       const program = programOf(gl, part);
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
+      const took = performance.now() - started;
+      if (took > 40) log(`first draw ${index} ${isHeavy(part) ? "heavy" : "light"}: ${Math.round(took)} ms, ${Math.round(asked)} of them asking`);
       report((index + 1) / parts.length);
     }
     await finished(gl);
