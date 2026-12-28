@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
-import { mark, perf, watchContext } from "@/lib/perf";
 import { lowerTier, runsChain, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Anchors } from "@/scene/Anchors";
 import { Director } from "@/scene/Director";
-import { Mark, PerfFrames } from "@/scene/PerfProbe";
 import { Post } from "@/scene/Post";
 import { Readiness } from "@/scene/Readiness";
 import { Bed } from "@/scene/reef/Bed";
@@ -43,10 +41,7 @@ import type { TierName } from "@/types/quality";
 
 function hasWebGL2(): boolean {
   try {
-    mark("scene mounts");
-    const found = document.createElement("canvas").getContext("webgl2") !== null;
-    mark("WebGL test");
-    return found;
+    return document.createElement("canvas").getContext("webgl2") !== null;
   } catch {
     return false;
   }
@@ -93,8 +88,6 @@ export function Scene() {
       shadows="percentage"
       frameloop="never"
       onCreated={({ gl }) => {
-        mark("scene attached");
-        watchContext(gl.getContext());
         markLoaded("context");
         // The section cuts through materials' own clipping planes (scene/section.ts).
         gl.localClippingEnabled = true;
@@ -114,67 +107,38 @@ export function Scene() {
         });
       }}
     >
-      <Mark name="renderer" />
       <PerformanceMonitor onDecline={lower} />
       <Director />
-      <Mark name="build Director" />
       <Anchors />
-      <Mark name="build Anchors" />
       <Sky />
-      <Mark name="build Sky" />
       <Sea />
-      <Mark name="build Sea" />
       <Works>
         <Reef />
-        <Mark name="build Reef" />
         <Bed />
-        <Mark name="build Bed" />
         <Cap />
-        <Mark name="build Cap" />
         <Courses />
-        <Mark name="build Courses" />
         <ShaftIron />
-        <Mark name="build ShaftIron" />
         <Floors />
-        <Mark name="build Floors" />
         <Furniture />
-        <Mark name="build Furniture" />
         <Lantern />
-        <Mark name="build Lantern" />
         <Lens />
-        <Mark name="build Lens" />
         <Lamp />
-        <Mark name="build Lamp" />
         <Weight />
-        <Mark name="build Weight" />
         <Crane />
-        <Mark name="build Crane" />
         <Dust />
-        <Mark name="build Dust" />
       </Works>
       <Beams chain={chain} />
-      <Mark name="build Beams" />
       <Flash chain={chain} />
-      <Mark name="build Flash" />
       <Ship />
-      <Mark name="build Ship" />
       <Spray />
-      <Mark name="build Spray" />
       <WallWater />
-      <Mark name="build WallWater" />
       <Spindrift />
-      <Mark name="build Spindrift" />
       <StormSpray />
-      <Mark name="build StormSpray" />
       <Rain />
-      <Mark name="build Rain" />
       <Silhouettes />
-      <Mark name="build Silhouettes" />
       <SeaLights />
-      <Mark name="build SeaLights" />
       <Post chain={chain} />
       <Readiness />
-      {perf.on && <PerfFrames />}
     </Canvas>
   );
 }

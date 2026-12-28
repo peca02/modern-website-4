@@ -11,7 +11,6 @@ import { LandfallControl } from "@/components/LandfallControl";
 import { LightLabel } from "@/components/LightLabel";
 import { Line } from "@/components/Line";
 import { Moment } from "@/components/Moment";
-import { PerfLayer } from "@/components/PerfLayer";
 import { Readings } from "@/components/Readings";
 import { Room } from "@/components/Room";
 import { SceneLayer } from "@/components/SceneLayer";
@@ -114,7 +113,6 @@ export default function Home() {
         </main>
       </ScrollStage>
       <TextMotion />
-      <PerfLayer />
     </>
   );
 }

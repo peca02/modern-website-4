@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
-import { mark, markDraw } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce } from "@/scene/programs";
@@ -24,11 +23,9 @@ export function Readiness() {
     let cancelled = false;
     const prepare = async () => {
       const { shadowMapSize } = tiers[store.tier];
-      mark("compile starts");
       await compilePrograms(gl, scene, camera, shadowMapSize > 0);
       if (cancelled) return;
-      mark("all compiled");
-      await drawOnce(gl, scene, camera, shadowMapSize, markDraw);
+      await drawOnce(gl, scene, camera, shadowMapSize);
       if (cancelled) return;
       markLoaded("shaders");
       framesSinceReady.current = 0;

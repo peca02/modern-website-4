@@ -3,7 +3,6 @@
 import { useRef, type ReactNode } from "react";
 import { chapterIds, chapterIndexAt, motionQuery, nightMix, screensBetween, tide, timeOfDay } from "@/lib/beats";
 import { gsap, ScrollSmoother, ScrollTrigger, useGSAP } from "@/lib/gsap";
-import { mark } from "@/lib/perf";
 import { applyPageTone } from "@/lib/pageTone";
 import { openPage, takeScrollRestoration } from "@/lib/place";
 import { store } from "@/lib/store";
@@ -121,7 +120,6 @@ export function ScrollStage({ children, footer }: Readonly<{ children: ReactNode
         void Promise.all([document.fonts.ready, firstFrame]).then(() => {
           ScrollTrigger.refresh();
           openPage();
-          mark("page opened");
         });
 
         return () => {

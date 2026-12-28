@@ -17,13 +17,11 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
-import { perf } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
 import { beamsGlsl, beamsLit, beamsUniforms } from "@/scene/lantern/beams";
-import { GpuTimer } from "@/scene/gpuTimer";
 import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
 import { chainPrograms } from "@/scene/programs";
 import { toneMapping } from "@/scene/sky/toneMapping";
@@ -329,7 +327,6 @@ export function Post({ chain }: { chain: boolean }) {
   const height = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
   const built = useRef<Chain | null>(null);
-  const timer = useRef<GpuTimer | null>(null);
 
   useEffect(() => {
     if (!chain) return;
@@ -394,15 +391,7 @@ export function Post({ chain }: { chain: boolean }) {
     const frame = Math.floor(store.clock.time * postEffects.grainRate) % 997;
     current.grain.seed.value.set((frame * 37) % 211, (frame * 53) % 199);
     current.vignette.amount.value = post.vignette ? postEffects.vignette : 0;
-    if (!perf.timing) {
-      composer.render(delta);
-      return;
-    }
-    timer.current ??= new GpuTimer(gl.getContext());
-    timer.current.begin();
     composer.render(delta);
-    timer.current.end();
-    timer.current.collect(perf.gpuMs);
   }, 1);
 
   return null;

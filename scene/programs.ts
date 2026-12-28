@@ -133,7 +133,7 @@ const corner = 16;
  * shadow map they will draw to: one part at a time, each program's first draw waited for, so the browser's graphics thread is
  * free between them.
  */
-export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number, drew: (material: Material | Material[], ms: number) => void): Promise<void> {
+export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number): Promise<void> {
   const parts = sceneParts(scene);
   const { buffer } = chainPrograms;
   const objects = parts.flatMap((part) => part.objects);
@@ -155,7 +155,6 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
     for (const object of objects) object.layers.disableAll();
     buffer?.viewport.set(0, 0, corner, corner);
     for (const part of parts) {
-      const start = performance.now();
       for (const object of part.objects) object.layers.enable(0);
       if (shadowMapSize > 0) {
         scene.traverse((object) => {
@@ -172,7 +171,6 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
-      drew(part.material, performance.now() - start);
     }
     await finished(gl);
   } finally {
