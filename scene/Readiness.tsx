@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import type { Object3D } from "three";
 import { markLoaded, markPartsReady, markSceneFailed } from "@/lib/loadClock";
 import { log, perf } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
@@ -13,7 +14,7 @@ import { compileParts, finished, firstDraws, hideParts, sceneParts, showParts, t
  * The driver goes on with its programs after the browser calls them ready, and a first draw waits for it: so behind the
  * running scene a stage rests, as a share of the time its programs took, at most this many milliseconds, before it draws.
  */
-const driverRest = { share: 0.5, most: 3000 } as const;
+const driverRest = { share: 0.25, most: 1500 } as const;
 
 /** A first draw takes up to a tenth of a second, so it waits until the page has not scrolled for this many frames. */
 const restsAfter = 12;
@@ -28,7 +29,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(r
 
 /**
  * Makes the scene's programs ready stage by stage (scene/programs.ts): first those of the first stage and of all that the
- * page's place in the story needs, with the HDR chain's own passes; then the frame loop starts and the first frame drawn is reported, so the preloader and the
+ * page's place in the story needs, with the heavy programs of every stage and the HDR chain's own passes; then the frame loop starts and the first frame drawn is reported, so the preloader and the
  * scripts know the scene is ready. The other stages follow behind the running scene in the story's order (scene/direction.ts
  * partNeeded), one at a time: all its programs compiled, then each drawn once out of sight, one a frame and while the page
  * rests, then its parts shown, and only then the next stage (scene/direction.ts partStages) is asked for, so no program ever draws for the first time while
@@ -49,6 +50,7 @@ export function Readiness() {
     let cancelled = false;
     const rig: Rig = { gl, scene, camera, shadowMapSize: tiers[store.tier].shadowMapSize };
     let missing = sceneParts(scene);
+    const drawnBefore = new Set<Object3D>();
     hideParts(missing);
 
     /** The next stage, with everything the page's place needs; all of it with a frozen clock (?clock=), whose first frame is kept. */
@@ -71,14 +73,15 @@ export function Readiness() {
 
     const makeReady = async (open: boolean) => {
       const parts = nextStage();
+      const ahead = open ? [] : missing.filter(({ heavy }) => heavy);
       const asked = performance.now();
-      log(`stage ${parts[0]?.needed ?? 0} asked (${parts.length} parts)`);
-      await compileParts(rig, parts, !open);
+      log(`stage ${parts[0]?.needed ?? 0} asked (${parts.length} parts, ${ahead.length} ahead)`);
+      await compileParts(rig, parts, ahead, !open);
       const took = performance.now() - asked;
       log("  compiled");
       waited.current = 0;
       if (open) await pause(Math.min(took * driverRest.share, driverRest.most));
-      for (const run of firstDraws(rig, parts)) {
+      for (const run of firstDraws(rig, parts, ahead, drawnBefore)) {
         if (cancelled) return;
         if (open) await inFrame(run);
         else run();

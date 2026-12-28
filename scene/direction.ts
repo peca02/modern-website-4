@@ -1553,11 +1553,11 @@ export const partNeeded = {
 } as const;
 
 /**
- * What is made ready together: all that is needed up to each of these. The page opens on the first stage, about the site's
- * first 15 screen heights, and the others are made ready while the visitor goes through it, so only one who runs ahead
- * meets a covered canvas.
+ * What is made ready together: all that is needed up to each of these. The page opens on the first stage and on the heavy
+ * programs of all (scene/programs.ts), so little is left to do for the next, the site's first 15 screen heights, and the
+ * others are made ready while the visitor goes through them: only one who runs ahead meets a covered canvas.
  */
-export const partStages: readonly number[] = [partNeeded.rooms, partNeeded.light, Infinity];
+export const partStages: readonly number[] = [partNeeded.foundation, partNeeded.rooms, partNeeded.light, Infinity];
 
 /**
  * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows

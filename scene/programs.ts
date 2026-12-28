@@ -23,13 +23,16 @@ import {
  * The scene's programs, stage by stage (scene/Readiness.tsx): Direct3D's compiler and the driver take seconds for all of
  * them, so the page opens on those its place needs and the others follow behind the running scene, each stage compiled first
  * and then drawn once out of sight. Seen on the owner's computer: a program that first draws while the driver still has
- * others in the making holds up the browser's one graphics thread, for seconds in which everything on the page stands still.
+ * others in the making holds up the browser's one graphics thread, for seconds in which everything on the page stands still;
+ * and so does now and then the first draw of a heavy program, whenever it comes, so those draw before the page opens.
  */
 
 /** Everything that draws with one material. */
 export type Part = {
   /** The story position from which the part can show (scene/direction.ts partNeeded); -Infinity for what always does. */
   needed: number;
+  /** Its program follows the light inside the shaft (scene/tower/shaftLight.ts), many times the work of the others. */
+  heavy: boolean;
   material: Material | Material[];
   objects: (Mesh | Points)[];
 };
@@ -55,6 +58,12 @@ function neededFrom(object: Object3D): number {
   return -Infinity;
 }
 
+function isHeavy(material: Material | Material[]): boolean {
+  if (!("uniforms" in material)) return false;
+  const { uniforms } = material;
+  return typeof uniforms === "object" && uniforms !== null && "uShaftRayGroups" in uniforms;
+}
+
 /** Everything the scene draws, one part a material, in the order the story needs them. */
 export function sceneParts(scene: Scene): Part[] {
   const parts = new Map<Material | Material[], Part>();
@@ -66,7 +75,7 @@ export function sceneParts(scene: Scene): Part[] {
     if (part) {
       part.objects.push(object);
       part.needed = Math.min(part.needed, needed);
-    } else parts.set(material, { needed, material, objects: [object] });
+    } else parts.set(material, { needed, heavy: isHeavy(material), material, objects: [object] });
   });
   return [...parts.values()].sort((a, b) => a.needed - b.needed);
 }
@@ -133,9 +142,10 @@ const buildingShare = { opening: 30, open: 4 } as const;
 /**
  * Compiles the parts' programs, and while the page is `opening` the chain's, without blocking the main thread where the
  * browser compiles in parallel, for the surface they will draw to: compileAsync creates the programs at once, so the target
- * only needs to be set while it is called. Done once every one of them is ready.
+ * only needs to be set while it is called. Done once every one of them is ready. Of the parts `ahead` of their stage only what
+ * draws in the frame is compiled, not what draws into the shadow map.
  */
-export async function compileParts({ gl, scene, camera, shadowMapSize }: Rig, parts: readonly Part[], opening: boolean): Promise<void> {
+export async function compileParts({ gl, scene, camera, shadowMapSize }: Rig, parts: readonly Part[], ahead: readonly Part[], opening: boolean): Promise<void> {
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
   const compile = (objects: Object3D, lights: Scene | null, surface: Surface) => {
     const previous = gl.getRenderTarget();
@@ -155,13 +165,13 @@ export async function compileParts({ gl, scene, camera, shadowMapSize }: Rig, pa
   const surface = chainPrograms.buffer ? "target" : "screen";
   const share = opening ? buildingShare.opening : buildingShare.open;
   let started = performance.now();
-  for (const part of parts) {
+  for (const part of [...parts, ...ahead]) {
     if (performance.now() - started > share) {
       await nextFrame();
       started = performance.now();
     }
     compiling.push(...part.objects.map((object) => compile(object, scene, surface)));
-    if (shadowMapSize > 0) compiling.push(compile(castersOf([part]), scene, "target"));
+    if (shadowMapSize > 0 && !ahead.includes(part)) compiling.push(compile(castersOf([part]), scene, "target"));
   }
   await Promise.all(compiling);
   target.dispose();
@@ -252,9 +262,10 @@ function drawAlone({ gl, scene, camera, shadowMapSize }: Rig, objects: ReadonlyS
 
 /**
  * The first draws of parts whose programs are ready, one a program, what draws in the frame before what draws into the
- * shadow map: to be made one by one, each waited for (finished), so the browser's graphics thread is free between them.
+ * shadow map: to be made one by one, each waited for (finished), so the browser's graphics thread is free between them. The
+ * parts `ahead` of their stage draw only in the frame, and not again with their stage (`drawn`).
  */
-export function firstDraws(rig: Rig, parts: readonly Part[]): (() => void)[] {
+export function firstDraws(rig: Rig, parts: readonly Part[], ahead: readonly Part[], drawn: Set<Object3D>): (() => void)[] {
   const drawing = new Map<unknown, Set<Object3D>>();
   const casting = new Map<unknown, Set<Object3D>>();
   const add = (to: Map<unknown, Set<Object3D>>, material: Material | Material[], object: Object3D) => {
@@ -263,9 +274,15 @@ export function firstDraws(rig: Rig, parts: readonly Part[]): (() => void)[] {
     if (objects) objects.add(object);
     else to.set(program, new Set([object]));
   };
-  for (const { material, objects } of parts) {
+  for (const { material, objects } of [...parts, ...ahead]) {
     for (const object of objects) {
+      if (drawn.has(object)) continue;
+      drawn.add(object);
       add(drawing, material, object);
+    }
+  }
+  for (const { objects } of parts) {
+    for (const object of objects) {
       if (rig.shadowMapSize > 0 && object.castShadow && object.customDepthMaterial) add(casting, object.customDepthMaterial, object);
     }
   }
