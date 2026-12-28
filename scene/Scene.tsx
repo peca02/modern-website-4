@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
-import { watchContext } from "@/lib/perf";
 import { lowerTier, runsChain, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Anchors } from "@/scene/Anchors";
-import { partNeeded } from "@/scene/direction";
 import { Director } from "@/scene/Director";
 import { Post } from "@/scene/Post";
 import { Readiness } from "@/scene/Readiness";
@@ -49,15 +47,10 @@ function hasWebGL2(): boolean {
   }
 }
 
-/** What stands in it can show only from this story position on (scene/direction.ts partNeeded), so its programs may come later. */
-function Needed({ from, children }: Readonly<{ from: number; children: ReactNode }>) {
-  return <group userData={{ needed: from }}>{children}</group>;
-}
-
 /**
- * The one canvas: opaque, full viewport, behind the DOM, mounted whole from the start. It draws nothing until Readiness has
- * made ready what its place in the story needs, then runs every frame, through the HDR chain where the starting tier runs it
- * (scene/Post.tsx), while the rest is made ready behind it.
+ * The one canvas: opaque, full viewport, behind the DOM, mounted whole from the start. It draws nothing
+ * until Readiness has compiled every shader, then runs every frame, through the HDR chain where the starting tier
+ * runs it (scene/Post.tsx).
  */
 export function Scene() {
   const [supported] = useState(hasWebGL2);
@@ -71,8 +64,7 @@ export function Scene() {
   if (!supported) return null;
 
   const lower = () => {
-    // While the rest of the scene is being made ready behind it, a slow frame says nothing about the tier.
-    if (store.tierForced || store.parts.until < Infinity) return;
+    if (store.tierForced) return;
     const next = lowerTier(store.tier);
     if (!next) return;
     store.tier = next;
@@ -96,7 +88,6 @@ export function Scene() {
       shadows="percentage"
       frameloop="never"
       onCreated={({ gl }) => {
-        watchContext(gl.getContext());
         markLoaded("context");
         // The section cuts through materials' own clipping planes (scene/section.ts).
         gl.localClippingEnabled = true;
@@ -123,47 +114,29 @@ export function Scene() {
       <Sea />
       <Works>
         <Reef />
-        <Needed from={partNeeded.foundation}>
-          <Bed />
-          <Cap />
-          <Courses />
-        </Needed>
-        <Needed from={partNeeded.shaft}>
-          <ShaftIron />
-        </Needed>
-        <Needed from={partNeeded.rooms}>
-          <Floors />
-          <Furniture />
-        </Needed>
-        <Needed from={partNeeded.lantern}>
-          <Lantern />
-          <Lens />
-          <Lamp />
-          <Weight />
-        </Needed>
-        <Needed from={partNeeded.foundation}>
-          <Crane />
-          <Dust />
-        </Needed>
+        <Bed />
+        <Cap />
+        <Courses />
+        <ShaftIron />
+        <Floors />
+        <Furniture />
+        <Lantern />
+        <Lens />
+        <Lamp />
+        <Weight />
+        <Crane />
+        <Dust />
       </Works>
-      <Needed from={partNeeded.light}>
-        <Beams chain={chain} />
-        <Flash chain={chain} />
-      </Needed>
-      <Needed from={partNeeded.landfall}>
-        <Ship />
-        <Spray />
-      </Needed>
-      <Needed from={partNeeded.storm}>
-        <WallWater />
-        <Spindrift />
-        <StormSpray />
-        <Rain />
-      </Needed>
-      <Needed from={partNeeded.landfall}>
-        <Silhouettes />
-        <SeaLights />
-      </Needed>
+      <Beams chain={chain} />
+      <Flash chain={chain} />
+      <Ship />
+      <Spray />
+      <WallWater />
+      <Spindrift />
+      <StormSpray />
+      <Rain />
+      <Silhouettes />
+      <SeaLights />
       <Post chain={chain} />
       <Readiness />
     </Canvas>

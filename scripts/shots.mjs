@@ -6,7 +6,7 @@
 // Starts `next start` on the port (run `npm run build` first) and stops it at the end; a server that
 // already answers there is used only with --reuse, since it may serve an old build. For each width it
 // loads the page once (with ?tier= and ?clock=), waits for the fonts and the scroll driver
-// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-parts="ready"; it stops
+// (data-load~="fonts", data-story-bounds) and, unless --no-scene, for the scene (data-scene="ready"; it stops
 // when the scene fails, e.g. on a shader error, and prints the page's console errors);
 // then for each story position it scrolls to it, waits until <html data-story> settles at the target
 // (ScrollSmoother lags about 1.2 s) and two more frames, and shoots the viewport.
@@ -16,7 +16,7 @@
 // chapter's text column, compared with the page colour; where the horizon lies behind the text block their
 // median must be within 2/255 (the line says when the text is not over the horizon). Per width it also reports
 // how many WebGL programs were linked after the scene was ready: none may be, since every shader, the shadow
-// casters' too, has compiled by then (scene/Readiness.tsx), so scrolling never waits for one.
+// casters' too, compiles before the first frame (scene/Readiness.tsx), so scrolling never waits for one.
 // Files go to shots/<name>-<width>-<position>.png.
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -80,7 +80,7 @@ try {
     await page.goto(`http://localhost:${args.port}/?${query}`, { waitUntil: "load" });
     await page.waitForSelector('html[data-load~="fonts"][data-story-bounds]', { timeout: 60_000 });
     if (args.scene) {
-      await page.waitForSelector('html[data-parts="ready"], html[data-scene="failed"]', { timeout: 300_000 });
+      await page.waitForSelector('html[data-scene="ready"], html[data-scene="failed"]', { timeout: 300_000 });
       if ((await page.getAttribute("html", "data-scene")) === "failed") throw new Error("the scene failed (see the console errors above)");
     }
     const linkedBefore = await page.evaluate(() => window.__programLinks);

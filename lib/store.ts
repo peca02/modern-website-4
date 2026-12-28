@@ -1,4 +1,4 @@
-import { chapterIds, tide as tideAt, timeOfDay as timeOfDayAt, type ScrimTone } from "@/lib/beats";
+import { chapterIds, tide as tideAt, timeOfDay as timeOfDayAt } from "@/lib/beats";
 import { shipCourse, type ShipAttitude } from "@/lib/lighthouse/ship";
 import { rgbOf, type Rgb } from "@/lib/palette";
 import type { TierName } from "@/types/quality";
@@ -131,12 +131,6 @@ export type Store = {
    * (lib/pageTone.ts), which goes over to the new place's under it.
    */
   jump: { count: number; drawn: number; fog: number; tone: number };
-  /**
-   * The scene's parts still being made ready behind the running scene (scene/Readiness.tsx): `until`, the story position up
-   * to which nothing is missing, Infinity once nothing is. Beyond it the canvas is covered (components/SceneLayer.tsx) in the
-   * tone of the text's scrim, `cover`, null while it is not.
-   */
-  parts: { until: number; cover: ScrimTone | null };
   motion: MotionVariant;
   clock: {
     /** Scene time in seconds; frozen when ?clock= is set. */
@@ -165,7 +159,6 @@ export const store: Store = {
   storm: { shift: 0, set: false },
   sound: { enabled: false },
   jump: { count: 0, drawn: 0, fog: 0, tone: 0 },
-  parts: { until: Infinity, cover: null },
   motion: "full",
   clock: { time: 0, frozen: false },
 };
