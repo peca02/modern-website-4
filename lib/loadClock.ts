@@ -121,11 +121,6 @@ export function markShaders(share: number): void {
   arrived();
 }
 
-/** Temporary (lib/perf.ts): the driver is given time, so nothing arriving is no stall. */
-export function keepWaiting(): void {
-  quiet = 0;
-}
-
 /** No WebGL, a failed shader or a lost context: the fallback takes over and the preloader lets go. */
 export function markSceneFailed(): void {
   scene = "failed";

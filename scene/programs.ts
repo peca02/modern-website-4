@@ -17,8 +17,6 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
-import { keepWaiting } from "@/lib/loadClock";
-import { log } from "@/lib/perf";
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
@@ -90,22 +88,14 @@ function watchPrograms(gl: WebGLRenderer, report: Report): () => void {
   if (!parallel) return () => undefined;
   const pending = new Set((gl.info.programs ?? []).map(({ program }) => program).filter((program) => program instanceof WebGLProgram));
   const all = pending.size;
-  const readyAt: string[] = [];
   const look = () => {
     for (const program of pending) {
-      if (context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true) {
-        pending.delete(program);
-        readyAt.push((performance.now() / 1000).toFixed(1));
-        if (pending.size === 0) log(`${all} programs ready at ${readyAt.join(" ")}`);
-      }
+      if (context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true) pending.delete(program);
     }
     if (all > 0) report(1 - pending.size / all);
   };
   const timer = window.setInterval(look, lookMs);
-  return () => {
-    window.clearInterval(timer);
-    look();
-  };
+  return () => window.clearInterval(timer);
 }
 
 /**
@@ -127,61 +117,12 @@ export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: C
   triangle.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   triangle.setAttribute("uv", new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const compiling = chainPrograms.passes.map(({ material, surface }) => compile(new Mesh(triangle, material), null, surface));
-  const surface = chainPrograms.buffer ? "target" : "screen";
-  compiling.push(compile(scene, scene, surface));
+  compiling.push(compile(scene, scene, chainPrograms.buffer ? "target" : "screen"));
   if (shadows) compiling.push(compile(castersOf(sceneParts(scene)), scene, "target"));
   const stopWatching = watchPrograms(gl, report);
   await Promise.all(compiling);
   stopWatching();
   target.dispose();
-}
-
-/** Temporary (lib/perf.ts): makes and draws every program alone, one after another, and logs what each costs. */
-export async function priceOf(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number): Promise<void> {
-  const parts = sceneParts(scene);
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
-  const surface = chainPrograms.buffer ? target : null;
-  const objects = parts.flatMap((part) => part.objects);
-  const masks = objects.map((object) => object.layers.mask);
-  const shown = objects.map((object) => [object.visible, object.frustumCulled] as const);
-  const make = async (what: readonly Object3D[], onto: WebGLRenderTarget | null, lights: Scene | null): Promise<string | null> => {
-    const known = new Set(gl.info.programs ?? []);
-    const from = performance.now();
-    gl.setRenderTarget(onto);
-    const ready = what.map((object) => gl.compileAsync(object, camera, lights));
-    gl.setRenderTarget(null);
-    await Promise.all(ready);
-    const made = (gl.info.programs ?? []).filter((program) => !known.has(program));
-    return made.length > 0 ? `${made.map(({ id }) => id).join(",")} ready ${Math.round(performance.now() - from)}` : null;
-  };
-  for (const object of objects) {
-    object.layers.disableAll();
-    object.visible = true;
-    object.frustumCulled = false;
-  }
-  for (const [index, part] of parts.entries()) {
-    keepWaiting();
-    const frame = await make(part.objects, surface, scene);
-    const casters = shadowMapSize > 0 ? castersOf([part]).children : [];
-    const depth = casters.length > 0 ? await make(casters, target, scene) : null;
-    if (!frame && !depth) continue;
-    for (const object of part.objects) object.layers.enable(0);
-    const from = performance.now();
-    gl.setRenderTarget(chainPrograms.buffer);
-    gl.render(scene, camera);
-    gl.setRenderTarget(null);
-    await finished(gl);
-    for (const object of part.objects) object.layers.disableAll();
-    log(`part ${index}: ${[frame, depth].filter((entry) => entry !== null).join("; depth ")}; draw ${Math.round(performance.now() - from)}`);
-  }
-  objects.forEach((object, i) => {
-    object.layers.mask = masks[i] ?? 1;
-    const [visible, culled] = shown[i] ?? [true, true];
-    object.visible = visible;
-    object.frustumCulled = culled;
-  });
-  target.dispose();
-  log("priced");
 }
 
 /** Waits until the graphics card has done everything asked of it so far, without holding the main thread up. */
@@ -212,11 +153,6 @@ function programOf(gl: WebGLRenderer, { material }: Part): unknown {
   return typeof properties === "object" && properties !== null && "currentProgram" in properties ? properties.currentProgram : material;
 }
 
-/** A program with the light inside the shaft, which takes the longest to make. */
-function isHeavy({ material }: Part): boolean {
-  return !Array.isArray(material) && "uniforms" in material && typeof material.uniforms === "object" && material.uniforms !== null && "uShaftRayGroups" in material.uniforms;
-}
-
 /** The corner of the surface the first draws go to, in pixels: they are never seen. */
 const corner = 16;
 
@@ -242,7 +178,6 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
     object.frustumCulled = false;
   });
   const viewport = buffer?.viewport.clone();
-  log(`${parts.filter(isHeavy).length} heavy parts of ${parts.length}`);
   const drawn = new Set<unknown>();
   try {
     for (const object of objects) object.layers.disableAll();
@@ -256,18 +191,14 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
           object.shadow.needsUpdate = true;
         });
       }
-      const started = performance.now();
       gl.setRenderTarget(buffer);
       gl.render(scene, camera);
-      const asked = performance.now() - started;
       gl.setRenderTarget(null);
       for (const object of part.objects) object.layers.disableAll();
       const program = programOf(gl, part);
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
-      const took = performance.now() - started;
-      if (took > 40) log(`first draw ${index} ${isHeavy(part) ? "heavy" : "light"}: ${Math.round(took)} ms, ${Math.round(asked)} of them asking`);
       report((index + 1) / parts.length);
     }
     await finished(gl);

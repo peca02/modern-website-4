@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
-import { watchContext } from "@/lib/perf";
 import { lowerTier, runsChain, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Anchors } from "@/scene/Anchors";
@@ -90,7 +89,6 @@ export function Scene() {
       frameloop="never"
       onCreated={({ gl }) => {
         markLoaded("context");
-        watchContext(gl.getContext());
         // The section cuts through materials' own clipping planes (scene/section.ts).
         gl.localClippingEnabled = true;
         // A shader that fails to compile would leave its part undrawn while the scene still reports ready.
