@@ -20,8 +20,8 @@ import {
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
- * of sight. A graphics driver finishes a program only when it first draws, on the browser's one graphics thread: up to
- * seconds in which everything on the page stands still. Drawn first in the middle of the story, that is a stall.
+ * of sight. Seen on the owner's computer: a program that first draws while the driver still has others in the making holds
+ * up the browser's one graphics thread, for seconds in which everything on the page stands still.
  */
 
 /** A program's key includes whether it draws into a render target, where three turns tone mapping off and keeps the output linear. */
