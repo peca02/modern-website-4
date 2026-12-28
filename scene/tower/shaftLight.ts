@@ -23,7 +23,17 @@ const rays = Array.from({ length: rayCount }, (_, i) => {
   const across = Math.sqrt((i + 0.5) / rayCount);
   const angle = i * goldenAngle;
   return [across * Math.cos(angle), across * Math.sin(angle), Math.sqrt(1 - across * across)];
-}).flat();
+});
+
+/**
+ * One coordinate of the rays, four to a vec4. The shaders follow four rays at once, in a loop no compiler can unroll: ray by
+ * ray, unrolled, Direct3D's compiler took seven to ten seconds for each of the seven programs that hold them; ray by ray in
+ * such a loop the graphics card took longer to draw.
+ */
+function rayGroups(name: string, coordinate: 0 | 1 | 2): string {
+  const groups = Array.from({ length: rayCount / 4 }, (_, group) => rays.slice(4 * group, 4 * group + 4).map((ray) => float(ray[coordinate] ?? 0)));
+  return `const vec4 ${name}[${groups.length}] = vec4[${groups.length}](${groups.map((group) => `vec4(${group.join(", ")})`).join(", ")});`;
+}
 
 /**
  * What the stone around gives back: the granite's albedo, linear (its base colour at the mean shade of
@@ -60,11 +70,8 @@ const softest = 0.6;
 
 export const shaftLightUniforms = {
   uFloorLaid: { value: floorLevels.map(() => 0) },
-  /**
-   * The number of rays, given as a uniform so that no compiler unrolls the loops over them: unrolled, each of the seven
-   * programs that hold one took Direct3D's compiler seven to ten seconds.
-   */
-  uShaftRays: { value: rayCount },
+  /** Given as a uniform, so no compiler unrolls the loop over them. */
+  uShaftRayGroups: { value: rayCount / 4 },
   /**
    * Where the rays' answer is known without them: below the highest floor laid whole under the deck no light comes from the
    * top (a height, metres), and while no floor is laid none stops it. They were half the climb's work for nothing.
@@ -95,10 +102,12 @@ const margin = 0.05;
 const openingMouth = 0.5;
 
 export const shaftLightGlsl = /* glsl */ `
-uniform int uShaftRays;
 uniform float uShaftLid;
 uniform bool uAnyFloor;
-${floatArray("shaftRay", rays)}
+uniform int uShaftRayGroups;
+${rayGroups("shaftRayAcross", 0)}
+${rayGroups("shaftRayOther", 1)}
+${rayGroups("shaftRayAlong", 2)}
 const int SHAFT_FLOORS = ${floorLevels.length};
 ${floatArray("shaftFloorLevel", floorLevels)}
 uniform float uFloorLaid[SHAFT_FLOORS];
@@ -122,20 +131,18 @@ float openingSkyOpen(vec3 p, vec3 n) {
   return mix(1.0, share, uSectionClosed);
 }
 
-// The share of light that passes the laid floors on the way from p up or down to the heights toCut and toTop,
-// for a ray leaving through the cut and over the top. A floor counts once it lies more than a centimetre beyond p,
-// so a board's own faces and what stands on it are not shaded by it.
-vec2 shaftFloorsPass(float y, float toCut, float toTop, float rise, float soft) {
-  vec2 pass = vec2(1.0);
+// For the four rays of a group, the share of light that passes the laid floors on the way from p up or down to the height
+// each reaches. A floor counts once it lies more than a centimetre beyond p, so a board's own faces and what stands on it
+// are not shaded by it.
+vec4 shaftFloorsPass(float y, vec4 reaches, vec4 rise, vec4 soft) {
+  vec4 pass = vec4(1.0);
   if (!uAnyFloor) return pass;
-  float way = rise >= 0.0 ? 1.0 : -1.0;
+  vec4 way = mix(vec4(-1.0), vec4(1.0), greaterThanEqual(rise, vec4(0.0)));
   for (int i = 0; i < SHAFT_FLOORS; i++) {
-    float laid = uFloorLaid[i];
-    if (laid <= 0.0) continue;
     float level = shaftFloorLevel[i];
-    float beyond = smoothstep(0.006, ${float(beyondFloor)}, way * (level - y));
-    vec2 reached = smoothstep(vec2(-soft), vec2(soft), way * (vec2(toCut, toTop) - level));
-    pass *= 1.0 - laid * beyond * reached;
+    vec4 beyond = smoothstep(vec4(0.006), vec4(${float(beyondFloor)}), way * (level - y));
+    vec4 reached = smoothstep(-soft, soft, way * (reaches - level));
+    pass *= 1.0 - uFloorLaid[i] * beyond * reached;
   }
   return pass;
 }
@@ -156,33 +163,40 @@ float shaftSkyOpen(vec3 p, vec3 n) {
   float side = max(uSection.z - dot(uSection.xy, p.xz), 0.0);
   float inside = dot(p.xz, p.xz) - towerBore * towerBore;
   float open = 0.0;
-  for (int i = 0; i < uShaftRays; i++) {
-    vec3 d = across * shaftRay[3 * i] + other * shaftRay[3 * i + 1] + n * shaftRay[3 * i + 2];
-    float level = max(length(d.xz), 1e-4);
-    vec2 heading = d.xz / level;
-    float rise = d.y / level;
-    float along = dot(p.xz, heading);
-    float toWall = -along + sqrt(max(along * along - inside, 0.0));
-    float wallY = p.y + toWall * rise;
-    float cut = 0.0;
+  for (int i = 0; i < uShaftRayGroups; i++) {
+    vec4 dx = across.x * shaftRayAcross[i] + other.x * shaftRayOther[i] + n.x * shaftRayAlong[i];
+    vec4 dy = across.y * shaftRayAcross[i] + other.y * shaftRayOther[i] + n.y * shaftRayAlong[i];
+    vec4 dz = across.z * shaftRayAcross[i] + other.z * shaftRayOther[i] + n.z * shaftRayAlong[i];
+    vec4 perLevel = 1.0 / max(sqrt(dx * dx + dz * dz), vec4(1e-4));
+    dx *= perLevel;
+    dz *= perLevel;
+    vec4 rise = dy * perLevel;
+    vec4 along = p.x * dx + p.z * dz;
+    vec4 toWall = sqrt(max(along * along - inside, vec4(0.0))) - along;
+    vec4 wallY = p.y + toWall * rise;
+    vec4 overTop = max(wallY, vec4(top));
+    vec4 cut = vec4(0.0);
     if (uSectionClosed < 1.0) {
-      float facing = dot(uSection.xy, heading);
-      float toCut = facing > 1e-4 ? side / facing : 1e4;
-      float soft = 0.05 + 0.1 * min(toWall, toCut);
-      float cutY = p.y + toCut * rise;
-      vec2 floors = shaftFloorsPass(p.y, cutY, max(wallY, top), rise, soft);
-      float outCut = smoothstep(-soft, soft, cutY - floorY) * floors.x;
-      float outTop = smoothstep(-soft, soft, wallY - top) * floors.y;
-      cut = mix(outTop, outCut, smoothstep(-soft, soft, toWall - toCut));
+      vec4 facing = uSection.x * dx + uSection.y * dz;
+      vec4 toCut = mix(vec4(1e4), side / max(facing, vec4(1e-4)), greaterThan(facing, vec4(1e-4)));
+      vec4 soft = 0.05 + 0.1 * min(toWall, toCut);
+      vec4 cutY = p.y + toCut * rise;
+      vec4 byCut = smoothstep(-soft, soft, toWall - toCut);
+      // How much of each ray leaves through the cut and over the top; where all four meet stone there are no floors to pass.
+      vec4 outCut = byCut * smoothstep(-soft, soft, cutY - floorY);
+      vec4 outTop = (1.0 - byCut) * smoothstep(-soft, soft, wallY - top);
+      if (dot(outCut, vec4(1.0)) > 0.0) cut += outCut * shaftFloorsPass(p.y, cutY, rise, soft);
+      if (dot(outTop, vec4(1.0)) > 0.0) cut += outTop * shaftFloorsPass(p.y, overTop, rise, soft);
     }
-    float whole = 0.0;
+    vec4 whole = vec4(0.0);
     if (uSectionClosed > 0.0) {
-      float soft = 0.05 + 0.1 * toWall;
-      whole = smoothstep(-soft, soft, wallY - top) * shaftFloorsPass(p.y, wallY, max(wallY, top), rise, soft).y;
+      vec4 soft = 0.05 + 0.1 * toWall;
+      whole = smoothstep(-soft, soft, wallY - top);
+      if (dot(whole, vec4(1.0)) > 0.0) whole *= shaftFloorsPass(p.y, overTop, rise, soft);
     }
-    open += mix(cut, whole, uSectionClosed);
+    open += dot(mix(cut, whole, uSectionClosed), vec4(1.0));
   }
-  return open / float(uShaftRays);
+  return open / ${float(rayCount)};
 }
 
 // The irradiance the stone of the bore gives back to a point that sees it over the share 1 - open of its hemisphere:

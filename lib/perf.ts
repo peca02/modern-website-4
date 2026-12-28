@@ -51,6 +51,8 @@ const params = typeof window === "undefined" ? new URLSearchParams() : new URLSe
 
 export const perf = {
   on: params.get("perf") === "run",
+  /** `?perf=fresh`: the site as it is, measuring nothing, with shaders neither the browser nor the driver knows. */
+  fresh: params.get("perf") === "fresh",
   step: Number.parseInt(params.get("step") ?? "0", 10) || 0,
   marks: [] as [name: string, at: number][],
   programs: [] as LinkedProgram[],
@@ -80,6 +82,7 @@ function newSalt(): number {
 }
 
 function stepSalt(): number | null {
+  if (perf.fresh) return newSalt();
   const shaders = perfSteps[perf.step]?.shaders;
   if (shaders === "cold") {
     const salt = newSalt();
@@ -103,6 +106,11 @@ const nameOf = (source: string) => /#define SHADER_NAME (.*)/.exec(source)?.[1] 
 
 /** Watches the programs the context builds, from its creation on (scene/Scene.tsx). */
 export function watchContext(context: WebGLRenderingContext | WebGL2RenderingContext): void {
+  if (perf.fresh) {
+    const salt = stepSalt();
+    const shaderSource = context.shaderSource.bind(context);
+    context.shaderSource = (shader, source) => shaderSource(shader, salted(source, salt));
+  }
   if (!perf.on) return;
   const parallel = context.getExtension("KHR_parallel_shader_compile");
   const names = context.getExtension("WEBGL_debug_renderer_info");

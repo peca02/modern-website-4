@@ -50,20 +50,22 @@ bool facesInLantern(vec3 p, vec3 n) {
   return inLantern(p) && (dot(p.xz, n.xz) <= 0.0 || dot(p.xz, p.xz) < ${float(baseMiddle * baseMiddle)});
 }
 
-// The share of the light along d from p (inside the lantern) that leaves through the glazing: the base plates hold back
-// what would pass below the sill, the dome what would pass above the head, the deck and the gallery everything lower.
-float lanternPass(vec3 p, vec3 d) {
-  float level = length(d.xz);
-  if (level < 1e-4) return d.y > 0.0 ? 1.0 - uLanternShut[1] : 0.0;
-  vec2 heading = d.xz / level;
-  float along = dot(p.xz, heading);
-  float toGlass = -along + sqrt(max(along * along - dot(p.xz, p.xz) + ${float(lantern.glazing * lantern.glazing)}, 0.0));
-  float y = p.y + toGlass * d.y / level;
-  float soft = 0.03 + 0.05 * toGlass;
-  float overHead = smoothstep(-soft, soft, y - ${float(lantern.head)});
-  float underSill = 1.0 - smoothstep(-soft, soft, y - ${float(lantern.sill)});
-  float underFloor = 1.0 - smoothstep(-soft, soft, y - ${float(deck.top)});
+// The share of the light along four rays from p (inside the lantern) that leaves through the glazing: the base plates hold
+// back what would pass below the sill, the dome what would pass above the head, the deck and the gallery everything lower.
+vec4 lanternPass(vec3 p, vec4 dx, vec4 dy, vec4 dz) {
+  vec4 perLevel = 1.0 / max(sqrt(dx * dx + dz * dz), vec4(1e-4));
+  vec4 along = (p.x * dx + p.z * dz) * perLevel;
+  vec4 toGlass = sqrt(max(along * along - dot(p.xz, p.xz) + ${float(lantern.glazing * lantern.glazing)}, vec4(0.0))) - along;
+  vec4 y = p.y + toGlass * dy * perLevel;
+  vec4 soft = 0.03 + 0.05 * toGlass;
+  vec4 overHead = smoothstep(-soft, soft, y - ${float(lantern.head)});
+  vec4 underSill = 1.0 - smoothstep(-soft, soft, y - ${float(lantern.sill)});
+  vec4 underFloor = 1.0 - smoothstep(-soft, soft, y - ${float(deck.top)});
   return (1.0 - overHead * uLanternShut[1]) * (1.0 - underSill * uLanternShut[0]) * (1.0 - underFloor);
+}
+
+float lanternPass(vec3 p, vec3 d) {
+  return lanternPass(p, vec4(d.x), vec4(d.y), vec4(d.z)).x;
 }
 `;
 
@@ -74,10 +76,13 @@ float lanternSkyOpen(vec3 p, vec3 n) {
   vec3 across = abs(n.y) < 0.9 ? normalize(vec3(n.z, 0.0, -n.x)) : normalize(vec3(1.0, 0.0, 0.0) - n * n.x);
   vec3 other = cross(n, across);
   float open = 0.0;
-  for (int i = 0; i < uShaftRays; i++) {
-    open += lanternPass(p, across * shaftRay[3 * i] + other * shaftRay[3 * i + 1] + n * shaftRay[3 * i + 2]);
+  for (int i = 0; i < uShaftRayGroups; i++) {
+    vec4 dx = across.x * shaftRayAcross[i] + other.x * shaftRayOther[i] + n.x * shaftRayAlong[i];
+    vec4 dy = across.y * shaftRayAcross[i] + other.y * shaftRayOther[i] + n.y * shaftRayAlong[i];
+    vec4 dz = across.z * shaftRayAcross[i] + other.z * shaftRayOther[i] + n.z * shaftRayAlong[i];
+    open += dot(lanternPass(p, dx, dy, dz), vec4(1.0));
   }
-  return open / float(uShaftRays);
+  return open / float(4 * uShaftRayGroups);
 }
 
 // What the sky's share reaches a point of the top with, facing n: inside the lantern through its glazing, below the deck
