@@ -1539,8 +1539,8 @@ export function flashLevel(seconds: number, ease: (progress: number) => number):
 }
 
 /**
- * The story positions from which the scene's parts can show: the page opens on what its place needs, and the rest is made
- * ready behind it in this order (scene/Readiness.tsx). The sea, the sky and the reef show from the start.
+ * The story positions from which the scene's parts can show, in the order they are made ready (partStages,
+ * scene/Readiness.tsx). The sea, the sky and the reef show from the start.
  */
 export const partNeeded = {
   foundation: at("foundation", 0),
@@ -1553,10 +1553,11 @@ export const partNeeded = {
 } as const;
 
 /**
- * What is made ready together: all that is needed up to each of these, the opening's first. The programs with the light
- * inside the shaft take seconds each but side by side, so a chapter's few are not waited for alone.
+ * What is made ready together: all that is needed up to each of these. The page opens on the first stage, about the site's
+ * first 15 screen heights, and the others are made ready while the visitor goes through it, so only one who runs ahead
+ * meets a covered canvas.
  */
-export const partStages: readonly number[] = [-Infinity, partNeeded.shaft, partNeeded.light, Infinity];
+export const partStages: readonly number[] = [partNeeded.rooms, partNeeded.light, Infinity];
 
 /**
  * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows

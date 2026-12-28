@@ -19,7 +19,7 @@ const driverRest = { share: 0.5, most: 3000 } as const;
 const restsAfter = 12;
 
 /** A visitor who never stops scrolling gets a stage's first draws after this many frames. */
-const waitsAtMost = 150;
+const waitsAtMost = 60;
 
 /** Nearer than this to the first missing part, in story units, there is no more time to wait. */
 const near = 0.4;
@@ -27,8 +27,8 @@ const near = 0.4;
 const pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /**
- * Makes the scene's programs ready stage by stage (scene/programs.ts): first those the page's place in the story needs, with
- * the HDR chain's own passes; then the frame loop starts and the first frame drawn is reported, so the preloader and the
+ * Makes the scene's programs ready stage by stage (scene/programs.ts): first those of the first stage and of all that the
+ * page's place in the story needs, with the HDR chain's own passes; then the frame loop starts and the first frame drawn is reported, so the preloader and the
  * scripts know the scene is ready. The other stages follow behind the running scene in the story's order (scene/direction.ts
  * partNeeded), one at a time: all its programs compiled, then each drawn once out of sight, one a frame and while the page
  * rests, then its parts shown, and only then the next stage (scene/direction.ts partStages) is asked for, so no program ever draws for the first time while
