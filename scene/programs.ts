@@ -17,6 +17,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
+import { keepWaiting } from "@/lib/loadClock";
 import { log } from "@/lib/perf";
 
 /**
@@ -133,6 +134,54 @@ export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: C
   await Promise.all(compiling);
   stopWatching();
   target.dispose();
+}
+
+/** Temporary (lib/perf.ts): makes and draws every program alone, one after another, and logs what each costs. */
+export async function priceOf(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number): Promise<void> {
+  const parts = sceneParts(scene);
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+  const surface = chainPrograms.buffer ? target : null;
+  const objects = parts.flatMap((part) => part.objects);
+  const masks = objects.map((object) => object.layers.mask);
+  const shown = objects.map((object) => [object.visible, object.frustumCulled] as const);
+  const make = async (what: readonly Object3D[], onto: WebGLRenderTarget | null, lights: Scene | null): Promise<string | null> => {
+    const known = new Set(gl.info.programs ?? []);
+    const from = performance.now();
+    gl.setRenderTarget(onto);
+    const ready = what.map((object) => gl.compileAsync(object, camera, lights));
+    gl.setRenderTarget(null);
+    await Promise.all(ready);
+    const made = (gl.info.programs ?? []).filter((program) => !known.has(program));
+    return made.length > 0 ? `${made.map(({ id }) => id).join(",")} ready ${Math.round(performance.now() - from)}` : null;
+  };
+  for (const object of objects) {
+    object.layers.disableAll();
+    object.visible = true;
+    object.frustumCulled = false;
+  }
+  for (const [index, part] of parts.entries()) {
+    keepWaiting();
+    const frame = await make(part.objects, surface, scene);
+    const casters = shadowMapSize > 0 ? castersOf([part]).children : [];
+    const depth = casters.length > 0 ? await make(casters, target, scene) : null;
+    if (!frame && !depth) continue;
+    for (const object of part.objects) object.layers.enable(0);
+    const from = performance.now();
+    gl.setRenderTarget(chainPrograms.buffer);
+    gl.render(scene, camera);
+    gl.setRenderTarget(null);
+    await finished(gl);
+    for (const object of part.objects) object.layers.disableAll();
+    log(`part ${index}: ${[frame, depth].filter((entry) => entry !== null).join("; depth ")}; draw ${Math.round(performance.now() - from)}`);
+  }
+  objects.forEach((object, i) => {
+    object.layers.mask = masks[i] ?? 1;
+    const [visible, culled] = shown[i] ?? [true, true];
+    object.visible = visible;
+    object.frustumCulled = culled;
+  });
+  target.dispose();
+  log("priced");
 }
 
 /** Waits until the graphics card has done everything asked of it so far, without holding the main thread up. */

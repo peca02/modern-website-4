@@ -5,16 +5,17 @@
 const params = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
 
 /**
- * `?perf=test` goes through the ways of loading one after another by itself, each as a first visit, and keeps one log of all:
+ * `?perf=test` loads the site several times by itself, each time as a first visit, and keeps one log of all. cost: every
+ * program is made alone, waited for and drawn at once, so its whole price shows, the driver's part included. Before:
  * lines: as the site does it; rest: the first draws wait until restUntil seconds after the programs were asked for, about
  * what this computer takes for all of them when none is reported ready before it is.
  */
-export const modes = ["rest", "rest", "rest", "rest", "rest"] as const;
+export const modes = ["cost", "cost", "cost"] as const;
 export const restUntil = 22;
 const testing = params.get("perf") === "test";
 const visit = Math.min(Math.max(Number(params.get("visit") ?? 0) || 0, 0), modes.length - 1);
 
-export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit, mode: testing ? "rest" : "lines" };
+export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit, mode: testing ? "cost" : "lines" };
 
 const logKey = "holdfast-perf";
 
