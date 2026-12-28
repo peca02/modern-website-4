@@ -1,5 +1,6 @@
 import { BufferGeometry, CylinderGeometry, Matrix4, TorusGeometry } from "three";
 import { jib, mast, plinth } from "@/scene/tower/crane";
+import { standing } from "@/scene/partDepth";
 import { Builder } from "@/scene/tower/geometryBuilder";
 
 /**
@@ -238,15 +239,15 @@ export type CraneParts = {
 
 export function createCraneParts(): CraneParts {
   return {
-    plinth: createPlinth(),
-    mast: createMast(),
-    climbingFrame: createClimbingFrame(),
-    slewing: createSlewing(),
-    counterweight: createCounterweight(),
-    cabGlass: createCabGlass(),
-    trolley: createTrolley(),
-    ropes: createRopes(),
-    hookBlock: createHookBlock(),
-    slingLeg: createSlingLeg(),
+    plinth: standing(createPlinth()),
+    mast: standing(createMast()),
+    climbingFrame: standing(createClimbingFrame()),
+    slewing: standing(createSlewing()),
+    counterweight: standing(createCounterweight()),
+    cabGlass: standing(createCabGlass()),
+    trolley: standing(createTrolley()),
+    ropes: standing(createRopes()),
+    hookBlock: standing(createHookBlock()),
+    slingLeg: standing(createSlingLeg()),
   };
 }

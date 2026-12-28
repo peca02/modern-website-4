@@ -81,6 +81,7 @@ function geometryOf(family: Family, withShare: boolean): BufferGeometry {
   geometry.setAttribute("position", new Float32BufferAttribute(family.positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(family.normals, 3));
   geometry.setAttribute("aPart", new Float32BufferAttribute(family.parts, 4));
+  geometry.setAttribute("aSpan", geometry.getAttribute("aPart"));
   if (withShare) {
     geometry.setAttribute("aShareAngles", new Float32BufferAttribute(family.angles, 4));
     geometry.setAttribute("aShareSpan", new Float32BufferAttribute(family.spans, 4));

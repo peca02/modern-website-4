@@ -3,22 +3,16 @@
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import {
-  AlwaysStencilFunc,
   BackSide,
   BufferGeometry,
-  DecrementWrapStencilOp,
   Float32BufferAttribute,
-  FrontSide,
-  IncrementWrapStencilOp,
   InstancedBufferAttribute,
-  MeshBasicMaterial,
   MeshDepthMaterial,
   MeshStandardMaterial,
   NotEqualStencilFunc,
   ReplaceStencilOp,
   Vector3,
   type IUniform,
-  type Side,
 } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { arrivalSet, arrivalStart, closingProgress, closingShown } from "@/lib/build";
@@ -56,6 +50,7 @@ import { handLampUniforms } from "@/scene/handLamp";
 import { lampUniforms } from "@/scene/lantern/lampLight";
 import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { countBack, countFront, insideOut, type StencilCount } from "@/scene/stencilCount";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
 import { createCentreStone, createRingStone } from "@/scene/tower/stoneGeometry";
@@ -138,13 +133,14 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
   return geometry;
 }
 
-type Group = { key: string; geometry: BufferGeometry; count: number };
+type Group = { key: string; geometry: BufferGeometry; insideOut: BufferGeometry; count: number };
 
 /** One template per kind of stone, tenon direction and plain ends; a template no stone uses is not built. */
 function createGroups(): Group[] {
   const groups: Group[] = [];
   const centres = stones.filter((stone) => stone.kind === "centre");
-  groups.push({ key: "centre", geometry: withStones(createCentreStone(), centres), count: centres.length });
+  const add = (key: string, geometry: BufferGeometry, count: number) => groups.push({ key, geometry, insideOut: insideOut(geometry), count });
+  add("centre", withStones(createCentreStone(), centres), centres.length);
   const allEnds: TemplateEnds[] = [
     { mortise: false, tenon: false },
     { mortise: true, tenon: false },
@@ -162,7 +158,7 @@ function createGroups(): Group[] {
         if (group.length === 0) continue;
         const geometry = createRingStone(kind === "facing", tenon < 0, ends);
         const key = `${kind}${tenon < 0 ? " mirrored" : ""}${ends.mortise ? " plain mortise" : ""}${ends.tenon ? " plain tenon" : ""}`;
-        groups.push({ key, geometry: withStones(geometry, group), count: group.length });
+        add(key, withStones(geometry, group), group.length);
       }
     }
   }
@@ -389,7 +385,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
  * material and draws its back faces.
  */
 class StoneDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
-  constructor() {
+  constructor(stencil: StencilCount | null = null) {
     super({
       baseMaterial: MeshDepthMaterial,
       vertexShader,
@@ -405,46 +401,21 @@ class StoneDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> 
       clippingPlanes: sectionPlanes,
       clipShadows: true,
       side: BackSide,
+      ...stencil,
     });
   }
 }
 
-/** Counts a stone's faces into the stencil buffer where the section has cut it: back faces up, front faces down. */
-class StoneStencilMaterial extends CustomShaderMaterial<typeof MeshBasicMaterial> {
-  constructor(side: Side) {
-    super({
-      baseMaterial: MeshBasicMaterial,
-      vertexShader,
-      fragmentShader: /* glsl */ `
-        ${showGlsl}
-        varying vec4 vStoneLook;
-        void main() {
-          if (stoneHidden(vStoneLook.w)) discard;
-        }
-      `,
-      uniforms: { ...stoneUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      side,
-      colorWrite: false,
-      depthWrite: false,
-      depthTest: false,
-      stencilWrite: true,
-      stencilFunc: AlwaysStencilFunc,
-      stencilZPass: side === BackSide ? IncrementWrapStencilOp : DecrementWrapStencilOp,
-    });
+/** Count a stone's faces into the stencil buffer where the section has cut it (scene/stencilCount.ts). */
+class StoneBackStencilMaterial extends StoneDepthMaterial {
+  constructor() {
+    super(countBack);
   }
 }
 
-class StoneBackStencilMaterial extends StoneStencilMaterial {
+class StoneFrontStencilMaterial extends StoneDepthMaterial {
   constructor() {
-    super(BackSide);
-  }
-}
-
-class StoneFrontStencilMaterial extends StoneStencilMaterial {
-  constructor() {
-    super(FrontSide);
+    super(countFront);
   }
 }
 
@@ -677,7 +648,7 @@ export function Courses() {
           <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} renderOrder={1}>
             <stoneBackStencilMaterial />
           </instancedMesh>
-          <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} renderOrder={1}>
+          <instancedMesh args={[group.insideOut, undefined, group.count]} frustumCulled={false} renderOrder={1}>
             <stoneFrontStencilMaterial />
           </instancedMesh>
         </group>

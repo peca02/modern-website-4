@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { MeshDepthMaterial, MeshStandardMaterial, type IUniform } from "three";
+import { MeshStandardMaterial, type IUniform } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
+import { PartDepthMaterial } from "@/scene/partDepth";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -106,24 +107,10 @@ class FurnitureMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
   }
 }
 
-/** The furniture in the sun's shadow map: moved by the same vertex shader and fading in by the same screen-door. */
-class FurnitureDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+/** The furniture in the sun's shadow map. */
+class FurnitureDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({
-      baseMaterial: MeshDepthMaterial,
-      vertexShader,
-      fragmentShader: /* glsl */ `
-        ${screenDoorGlsl}
-        varying vec4 vItemLook;
-        void main() {
-          if (screenDoorHidden(vItemLook.x)) discard;
-        }
-      `,
-      uniforms: { ...furnitureUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      clipShadows: true,
-    });
+    super({ uStory: furnitureUniforms.uStory, cut: true });
   }
 }
 

@@ -7,6 +7,7 @@ import { rainLine } from "@/scene/direction";
 import { createLantern } from "@/scene/lantern/lanternGeometry";
 import { updateLanternLight } from "@/scene/lantern/lanternLight";
 import { glassRenderOrder, topUniforms } from "@/scene/lantern/topMaterials";
+import { insideOut } from "@/scene/stencilCount";
 
 /**
  * The top of the tower (scene/lantern/lanternGeometry.ts) in Lantern and lens, but for the lens (scene/lantern/Lens.tsx):
@@ -18,6 +19,7 @@ import { glassRenderOrder, topUniforms } from "@/scene/lantern/topMaterials";
  */
 export function Lantern() {
   const [geometry] = useState(createLantern);
+  const [graniteInsideOut] = useState(() => insideOut(geometry.granite));
 
   useFrame(() => {
     const position = store.story.position;
@@ -35,19 +37,20 @@ export function Lantern() {
       <mesh geometry={geometry.granite} frustumCulled={false} renderOrder={1}>
         <topGraniteBackStencilMaterial />
       </mesh>
-      <mesh geometry={geometry.granite} frustumCulled={false} renderOrder={1}>
+      <mesh geometry={graniteInsideOut} frustumCulled={false} renderOrder={1}>
         <topGraniteFrontStencilMaterial />
       </mesh>
       <mesh geometry={geometry.metal} frustumCulled={false} castShadow receiveShadow>
         <topMetalMaterial />
         <topMetalDepthMaterial attach="customDepthMaterial" />
       </mesh>
-      <mesh geometry={geometry.chimney} frustumCulled={false} renderOrder={glassRenderOrder.chimney}>
+      {/* Instanced like the lens's rings, one of each, so all the glass is one program. */}
+      <instancedMesh args={[geometry.chimney, undefined, 1]} frustumCulled={false} renderOrder={glassRenderOrder.chimney}>
         <topGlassMaterial />
-      </mesh>
-      <mesh geometry={geometry.glazing} frustumCulled={false} renderOrder={glassRenderOrder.glazing}>
+      </instancedMesh>
+      <instancedMesh args={[geometry.glazing, undefined, 1]} frustumCulled={false} renderOrder={glassRenderOrder.glazing}>
         <topGlassMaterial />
-      </mesh>
+      </instancedMesh>
     </>
   );
 }

@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform } from "three";
+import { DoubleSide, MeshStandardMaterial, type IUniform } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
+import { PartDepthMaterial } from "@/scene/partDepth";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -104,25 +105,10 @@ class ShaftIronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial
   }
 }
 
-/** The iron in the sun's shadow map: moved by the same vertex shader and fading in by the same screen-door. */
-class ShaftIronDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+/** The iron in the sun's shadow map. */
+class ShaftIronDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({
-      baseMaterial: MeshDepthMaterial,
-      vertexShader,
-      fragmentShader: /* glsl */ `
-        ${screenDoorGlsl}
-        varying vec2 vIronLook;
-        void main() {
-          if (screenDoorHidden(vIronLook.x)) discard;
-        }
-      `,
-      uniforms: { ...ironUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      clipShadows: true,
-      side: DoubleSide,
-    });
+    super({ uStory: ironUniforms.uStory, cut: true, thin: true });
   }
 }
 

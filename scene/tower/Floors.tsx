@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform } from "three";
+import { DoubleSide, MeshStandardMaterial, type IUniform } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
@@ -10,6 +10,7 @@ import { boardLayout } from "@/lib/lighthouse/rooms";
 import { sectionAlong } from "@/lib/lighthouse/tower";
 import { store } from "@/lib/store";
 import { ironArrival } from "@/scene/direction";
+import { PartDepthMaterial } from "@/scene/partDepth";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -113,25 +114,10 @@ class FloorMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
   }
 }
 
-/** The boards in the sun's shadow map: moved by the same vertex shader and fading in by the same screen-door. */
-class FloorDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+/** The boards in the sun's shadow map. */
+class FloorDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({
-      baseMaterial: MeshDepthMaterial,
-      vertexShader,
-      fragmentShader: /* glsl */ `
-        ${screenDoorGlsl}
-        varying vec3 vBoardLook;
-        void main() {
-          if (screenDoorHidden(vBoardLook.x)) discard;
-        }
-      `,
-      uniforms: { ...floorUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      clipShadows: true,
-      side: DoubleSide,
-    });
+    super({ uStory: floorUniforms.uStory, cut: true, thin: true });
   }
 }
 
