@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
-import { BufferGeometry, Float32BufferAttribute, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type Mesh } from "three";
+import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, type IUniform, type Mesh } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { lanternArrival } from "@/lib/build";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
@@ -12,6 +12,7 @@ import { clockworkWound } from "@/scene/clockwork";
 import { handLampUniforms } from "@/scene/handLamp";
 import { lampUniforms } from "@/scene/lantern/lampLight";
 import { lanternLightGlsl, lanternLightUniforms } from "@/scene/lantern/lanternLight";
+import { PartDepthMaterial, standing, uncut } from "@/scene/partDepth";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { skyPatchMap } from "@/scene/sky/skyLight";
@@ -62,7 +63,7 @@ function createWeight(): BufferGeometry {
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("aHang", new Float32BufferAttribute(hang, 1));
   geometry.computeBoundingSphere();
-  return geometry;
+  return standing(geometry);
 }
 
 const vertexShader = /* glsl */ `
@@ -109,14 +110,16 @@ class WeightMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       color: ironColour,
       roughness: ironRoughness,
       metalness: 0,
+      clippingPlanes: uncut,
+      clipShadows: true,
       dithering: true,
     });
   }
 }
 
-class WeightDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+class WeightDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({ baseMaterial: MeshDepthMaterial, vertexShader, uniforms: weightUniforms });
+    super({ uHangLift: weightUniforms.uWeightLift, cut: false });
   }
 }
 

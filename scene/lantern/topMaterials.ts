@@ -1,19 +1,5 @@
 import { extend, type ThreeElement } from "@react-three/fiber";
-import {
-  AlwaysStencilFunc,
-  BackSide,
-  DecrementWrapStencilOp,
-  FrontSide,
-  IncrementWrapStencilOp,
-  MeshBasicMaterial,
-  MeshDepthMaterial,
-  MeshStandardMaterial,
-  NormalBlending,
-  ShaderMaterial,
-  Vector3,
-  type IUniform,
-  type Side,
-} from "three";
+import { MeshStandardMaterial, NormalBlending, ShaderMaterial, Vector3, type IUniform } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import { float } from "@/lib/lighthouse/glsl";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
@@ -27,6 +13,7 @@ import { glassGlsl, glassUniforms } from "@/scene/lantern/glass";
 import { flameGlsl, lampUniforms } from "@/scene/lantern/lampLight";
 import { lanternLightGlsl, lanternLightUniforms, lanternPassGlsl } from "@/scene/lantern/lanternLight";
 import { metalGlsl } from "@/scene/lantern/metal";
+import { PartDepthMaterial, uncut } from "@/scene/partDepth";
 import { graniteGlsl, rainUniforms, wetGlintGlsl } from "@/scene/reef/rock";
 import { sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -35,6 +22,7 @@ import { skyPatchMap } from "@/scene/sky/skyLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
 import { ironGlsl } from "@/scene/tower/iron";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
+import { countBack, countFront } from "@/scene/stencilCount";
 import { shaftLightGlsl, shaftLightUniforms } from "@/scene/tower/shaftLight";
 
 /**
@@ -101,15 +89,6 @@ const graniteVertex = /* glsl */ `
     csm_Position = topArrive(position);
     vShareAngles = aShareAngles;
     vShareSpan = aShareSpan;
-  }
-`;
-
-/** Only the screen-door: for the stencil count and the shadow map. */
-const hiddenFragment = /* glsl */ `
-  ${screenDoorGlsl}
-  varying vec4 vTopLook;
-  void main() {
-    if (screenDoorHidden(vTopLook.x)) discard;
   }
 `;
 
@@ -230,51 +209,23 @@ class TopGraniteMaterial extends CustomShaderMaterial<typeof MeshStandardMateria
   }
 }
 
-/** The granite in the sun's shadow map: three copies the section's planes and the side from its material. */
-class TopGraniteDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+/** The granite in the sun's shadow map. */
+class TopGraniteDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({
-      baseMaterial: MeshDepthMaterial,
-      vertexShader: plainVertex,
-      fragmentShader: hiddenFragment,
-      uniforms: { ...topUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      clipShadows: true,
-    });
+    super({ uStory: topUniforms.uStory, cut: true });
   }
 }
 
-/** Counts the granite's faces into the stencil buffer where the section cuts it, with the stones' (scene/tower/Courses.tsx). */
-class TopGraniteStencilMaterial extends CustomShaderMaterial<typeof MeshBasicMaterial> {
-  constructor(side: Side) {
-    super({
-      baseMaterial: MeshBasicMaterial,
-      vertexShader: plainVertex,
-      fragmentShader: hiddenFragment,
-      uniforms: { ...topUniforms, ...sectionUniforms },
-      patchMap: sectionPatchMap(),
-      clippingPlanes: sectionPlanes,
-      side,
-      colorWrite: false,
-      depthWrite: false,
-      depthTest: false,
-      stencilWrite: true,
-      stencilFunc: AlwaysStencilFunc,
-      stencilZPass: side === BackSide ? IncrementWrapStencilOp : DecrementWrapStencilOp,
-    });
+/** Counts the granite's faces into the stencil buffer where the section cuts it, with the stones' (scene/stencilCount.ts). */
+class TopGraniteBackStencilMaterial extends PartDepthMaterial {
+  constructor() {
+    super({ uStory: topUniforms.uStory, cut: true }, countBack);
   }
 }
 
-class TopGraniteBackStencilMaterial extends TopGraniteStencilMaterial {
+class TopGraniteFrontStencilMaterial extends PartDepthMaterial {
   constructor() {
-    super(BackSide);
-  }
-}
-
-class TopGraniteFrontStencilMaterial extends TopGraniteStencilMaterial {
-  constructor() {
-    super(FrontSide);
+    super({ uStory: topUniforms.uStory, cut: true }, countFront);
   }
 }
 
@@ -289,14 +240,16 @@ class TopMetalMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial>
       patchMap: skyPatchMap("vTopWorld", "topSunlitShare", "topOpen", "topFill"),
       roughness: 0.4,
       metalness: 1,
+      clippingPlanes: uncut,
+      clipShadows: true,
       dithering: true,
     });
   }
 }
 
-class TopMetalDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+class TopMetalDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({ baseMaterial: MeshDepthMaterial, vertexShader: plainVertex, fragmentShader: hiddenFragment, uniforms: topUniforms });
+    super({ uStory: topUniforms.uStory, cut: false });
   }
 }
 

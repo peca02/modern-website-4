@@ -56,9 +56,9 @@ export function Lens() {
         <topMetalMaterial />
         <topMetalDepthMaterial attach="customDepthMaterial" />
       </mesh>
-      <mesh geometry={trigger} frustumCulled={false} renderOrder={glassRenderOrder.copy} onBeforeRender={copyBehindGlass}>
-        <meshBasicMaterial transparent colorWrite={false} depthWrite={false} depthTest={false} />
-      </mesh>
+      <instancedMesh args={[trigger, undefined, 1]} frustumCulled={false} renderOrder={glassRenderOrder.copy} onBeforeRender={copyBehindGlass}>
+        <topGlassMaterial />
+      </instancedMesh>
       <instancedMesh ref={back} args={[glass.back, undefined, sectionsOf("back").length]} frustumCulled={false} renderOrder={glassRenderOrder.back}>
         <topGlassMaterial depthWrite />
       </instancedMesh>

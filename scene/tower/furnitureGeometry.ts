@@ -89,6 +89,7 @@ export function createFurniture(): BufferGeometry {
   geometry.setAttribute("position", new Float32BufferAttribute(out.positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(out.normals, 3));
   geometry.setAttribute("aItem", new Float32BufferAttribute(out.items, 4));
+  geometry.setAttribute("aSpan", geometry.getAttribute("aItem"));
   geometry.setAttribute("aGrain", new Float32BufferAttribute(out.grains, 2));
   geometry.computeBoundingSphere();
   return geometry;

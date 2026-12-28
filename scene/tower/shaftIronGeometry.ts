@@ -167,6 +167,7 @@ function merge(parts: readonly { geometry: BufferGeometry; arrival: readonly [nu
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("aIron", new Float32BufferAttribute(arrivals, 2));
+  geometry.setAttribute("aSpan", geometry.getAttribute("aIron"));
   geometry.computeBoundingSphere();
   return geometry;
 }

@@ -69,6 +69,7 @@ export function createFloors(): BufferGeometry {
   geometry.setAttribute("position", new Float32BufferAttribute(out.positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(out.normals, 3));
   geometry.setAttribute("aBoard", new Float32BufferAttribute(out.boards, 3));
+  geometry.setAttribute("aSpan", geometry.getAttribute("aBoard"));
   geometry.computeBoundingSphere();
   return geometry;
 }

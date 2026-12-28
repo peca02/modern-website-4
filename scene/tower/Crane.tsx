@@ -3,9 +3,7 @@
 import { useRef, useState } from "react";
 import { extend, useFrame, type ThreeElement } from "@react-three/fiber";
 import {
-  BackSide,
   Color,
-  MeshDepthMaterial,
   MeshStandardMaterial,
   Plane,
   Quaternion,
@@ -19,6 +17,7 @@ import { closingProgress, closingShown } from "@/lib/build";
 import { noiseGlsl } from "@/lib/lighthouse/noise";
 import { rgbOf } from "@/lib/palette";
 import { store } from "@/lib/store";
+import { PartDepthMaterial, uncut } from "@/scene/partDepth";
 import { sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
@@ -90,25 +89,18 @@ class IronMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       color: colour,
       roughness,
       metalness: 0,
+      // As many planes as the mast has, so the whole crane is one program.
+      clippingPlanes: uncut,
+      clipShadows: true,
       dithering: true,
     });
   }
 }
 
 /** The crane in the sun's shadow map, fading in by the same screen-door. three copies the mast's cut onto it. */
-class IronDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
+class IronDepthMaterial extends PartDepthMaterial {
   constructor() {
-    super({
-      baseMaterial: MeshDepthMaterial,
-      fragmentShader: /* glsl */ `
-        ${craneDoorGlsl}
-        void main() {
-          if (craneHidden()) discard;
-        }
-      `,
-      uniforms: craneUniforms,
-      side: BackSide,
-    });
+    super({ uPartShown: craneUniforms.uCraneShown, cut: false });
   }
 }
 
@@ -185,7 +177,7 @@ export function Crane() {
         <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
       <mesh geometry={parts.mast} castShadow receiveShadow>
-        <ironMaterial clippingPlanes={mastCut} clipShadows />
+        <ironMaterial clippingPlanes={mastCut} />
         <ironDepthMaterial attach="customDepthMaterial" />
       </mesh>
       <group ref={frame}>
