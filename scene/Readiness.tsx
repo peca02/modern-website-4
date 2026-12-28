@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { markLoaded, markSceneFailed, markShaders } from "@/lib/loadClock";
-import { log, perf } from "@/lib/perf";
+import { keepWaiting, markLoaded, markSceneFailed, markShaders } from "@/lib/loadClock";
+import { log, perf, restUntil } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce } from "@/scene/programs";
@@ -35,11 +35,12 @@ export function Readiness() {
       if (cancelled) return;
       log("compiled");
       if (perf.mode === "rest") {
-        const seconds = Math.max((performance.now() - asked) / 1000 - 2, 0) * 0.7;
-        const from = performance.now();
         // The lines go on through the rest: their last part before the first draws.
-        while (performance.now() - from < seconds * 1000) await new Promise((resolve) => window.setTimeout(resolve, 100));
-        log(`rested ${seconds.toFixed(1)} s`);
+        while (performance.now() - asked < restUntil * 1000) {
+          keepWaiting();
+          await new Promise((resolve) => window.setTimeout(resolve, 100));
+        }
+        log("rested");
         if (cancelled) return;
       }
       await drawOnce(gl, scene, camera, shadowMapSize, (share) => {

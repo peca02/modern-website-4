@@ -17,7 +17,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
-import { log, perf } from "@/lib/perf";
+import { log } from "@/lib/perf";
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
@@ -101,7 +101,10 @@ function watchPrograms(gl: WebGLRenderer, report: Report): () => void {
     if (all > 0) report(1 - pending.size / all);
   };
   const timer = window.setInterval(look, lookMs);
-  return () => window.clearInterval(timer);
+  return () => {
+    window.clearInterval(timer);
+    look();
+  };
 }
 
 /**
@@ -124,9 +127,6 @@ export async function compilePrograms(gl: WebGLRenderer, scene: Scene, camera: C
   triangle.setAttribute("uv", new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const compiling = chainPrograms.passes.map(({ material, surface }) => compile(new Mesh(triangle, material), null, surface));
   const surface = chainPrograms.buffer ? "target" : "screen";
-  if (perf.mode === "rest") {
-    for (const part of sceneParts(scene)) if (isHeavy(part)) compiling.push(...part.objects.map((object) => compile(object, scene, surface)));
-  }
   compiling.push(compile(scene, scene, surface));
   if (shadows) compiling.push(compile(castersOf(sceneParts(scene)), scene, "target"));
   const stopWatching = watchPrograms(gl, report);

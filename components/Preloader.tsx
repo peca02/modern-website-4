@@ -6,7 +6,6 @@ import { underFog, watchJumps } from "@/lib/jump";
 import { coverLateScene, loadSnapshot } from "@/lib/loadClock";
 import { pageColour } from "@/lib/pageTone";
 import { nightLuminance, relativeLuminance, rgbOf, rgbToCss } from "@/lib/palette";
-import { perf } from "@/lib/perf";
 import { openingTone } from "@/lib/place";
 import { tiers } from "@/lib/quality";
 import { createSeaLines } from "@/lib/seaLines";
@@ -56,7 +55,7 @@ export function Preloader() {
     const html = document.documentElement;
     const layer = root.current;
     const surface = canvas.current;
-    const context = surface?.getContext("2d", { willReadFrequently: perf.mode === "software" });
+    const context = surface?.getContext("2d");
     // A scene that comes once the page stands open without it is shown under the fog, whatever becomes of that fog.
     const uncover = coverLateScene((show) => {
       underFog(show);
@@ -174,7 +173,7 @@ export function Preloader() {
       const opening = html.dataset.preloader === "opening";
       const leave = opening ? cleared : 0;
       if (ground.current) ground.current.style.opacity = String(1 - smoothstep(0, groundGoes, leave));
-      if (perf.mode !== "none") lines.draw(context, {
+      lines.draw(context, {
         position: opening || atStart ? position : 0,
         time: still ? 0 : store.clock.time,
         share,

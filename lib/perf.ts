@@ -6,14 +6,15 @@ const params = typeof window === "undefined" ? new URLSearchParams() : new URLSe
 
 /**
  * `?perf=test` goes through the ways of loading one after another by itself, each as a first visit, and keeps one log of all:
- * lines: as the site does it; none: no lines drawn; software: the lines drawn by the processor; rest: the heavy programs
- * asked for first, and a rest in proportion to the compiling before the first draws; lines again, for the spread.
+ * lines: as the site does it; rest: the first draws wait until restUntil seconds after the programs were asked for, about
+ * what this computer takes for all of them when none is reported ready before it is.
  */
-export const modes = ["lines", "none", "software", "rest", "lines"] as const;
+export const modes = ["rest", "rest", "rest", "rest", "rest"] as const;
+export const restUntil = 22;
 const testing = params.get("perf") === "test";
 const visit = Math.min(Math.max(Number(params.get("visit") ?? 0) || 0, 0), modes.length - 1);
 
-export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit, mode: testing ? (modes[visit] ?? "lines") : "lines" };
+export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit, mode: testing ? "rest" : "lines" };
 
 const logKey = "holdfast-perf";
 
