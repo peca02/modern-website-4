@@ -1538,6 +1538,20 @@ export function flashLevel(seconds: number, ease: (progress: number) => number):
 }
 
 /**
+ * The story positions from which the scene's parts can show: a first visit opens on what its place needs, and the rest is
+ * compiled behind it in this order (scene/Readiness.tsx). The sea, the sky and the reef show from the start.
+ */
+export const partNeeded = {
+  foundation: at("foundation", 0),
+  shaft: at("shaft", 0),
+  rooms: at("rooms", 0),
+  lantern: at("lantern", 0),
+  light: at("first-light", 0),
+  landfall: at("landfall", 0),
+  storm: at("holdfast", 0),
+} as const;
+
+/**
  * The shaft's iron (scene/tower/ShaftIron.tsx) arrives like the stones, within its window from lib/build.ts: it shows
  * by the screen-door over the first share of the window while it drops the last few decimetres into place, stopping
  * on the set curve, and glints once as it is set (story units over which the glint dies away).

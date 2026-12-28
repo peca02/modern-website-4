@@ -72,23 +72,29 @@ vec2 noiseGradient(vec2 i) {
   return vec2(h) * (2.0 / 4294967295.0) - 1.0;
 }
 
-// Gradient noise: x is the value, yz its partial derivatives.
+// Gradient noise: x is the value, yz its partial derivatives. The four corners' gradients are hashed side by side: this is
+// inlined into every shader up to thirty times, and written corner by corner it was most of what they took to compile.
 vec3 gradientNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = p - i;
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-  vec2 ga = noiseGradient(i);
-  vec2 gb = noiseGradient(i + vec2(1.0, 0.0));
-  vec2 gc = noiseGradient(i + vec2(0.0, 1.0));
-  vec2 gd = noiseGradient(i + vec2(1.0, 1.0));
-  float va = dot(ga, f);
-  float vb = dot(gb, f - vec2(1.0, 0.0));
-  float vc = dot(gc, f - vec2(0.0, 1.0));
-  float vd = dot(gd, f - vec2(1.0, 1.0));
-  float k = va - vb - vc + vd;
-  float value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
-  vec2 derivative = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * k + vec2(vb, vc) - va);
-  return vec3(value, derivative);
+  uvec4 x = uvec4(i.x + vec4(${latticeShift}.0, ${latticeShift + 1}.0, ${latticeShift}.0, ${latticeShift + 1}.0)) * 1664525u + 1013904223u;
+  uvec4 y = uvec4(i.y + vec4(${latticeShift}.0, ${latticeShift}.0, ${latticeShift + 1}.0, ${latticeShift + 1}.0)) * 1664525u + 1013904223u;
+  x += y * 1664525u;
+  y += x * 1664525u;
+  x ^= x >> 16u;
+  y ^= y >> 16u;
+  x += y * 1664525u;
+  y += x * 1664525u;
+  x ^= x >> 16u;
+  y ^= y >> 16u;
+  vec4 gx = vec4(x) * (2.0 / 4294967295.0) - 1.0;
+  vec4 gy = vec4(y) * (2.0 / 4294967295.0) - 1.0;
+  vec4 v = gx * (f.x - vec4(0.0, 1.0, 0.0, 1.0)) + gy * (f.y - vec4(0.0, 0.0, 1.0, 1.0));
+  float both = u.x * u.y;
+  vec4 w = vec4(1.0 - u.x - u.y + both, u.x - both, u.y - both, both);
+  float k = v.x - v.y - v.z + v.w;
+  return vec3(dot(w, v), vec2(dot(w, gx), dot(w, gy)) + du * (u.yx * k + v.yz - v.x));
 }
 `;

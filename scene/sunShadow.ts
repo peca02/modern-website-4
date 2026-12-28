@@ -221,12 +221,14 @@ export type ShadowState = {
   weight: number;
   /** The lens's turn (lib/light.ts), on the scene clock: its bronze frame casts. */
   lens: number;
+  /** The parts of the scene drawn so far (lib/store.ts parts). */
+  parts: number;
   width: number;
   height: number;
 };
 
 export function createShadowState(tier: Tier): ShadowState {
-  return { tier, sun: new Vector3(0, 1, 0), position: 0, closing: 0, release: -1, weight: 0, lens: 0, width: 1, height: 1 };
+  return { tier, sun: new Vector3(0, 1, 0), position: 0, closing: 0, release: -1, weight: 0, lens: 0, parts: 0, width: 1, height: 1 };
 }
 
 /**
@@ -235,7 +237,7 @@ export function createShadowState(tier: Tier): ShadowState {
  */
 const rests = { beyond: 300, turned: 0.05 } as const;
 
-const drawn = { sun: new Vector3(), size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, lens: Number.NaN, width: Number.NaN, height: Number.NaN };
+const drawn = { sun: new Vector3(), size: Number.NaN, position: Number.NaN, closing: Number.NaN, release: Number.NaN, weight: Number.NaN, lens: Number.NaN, parts: Number.NaN, width: Number.NaN, height: Number.NaN };
 
 /**
  * Points the light along the sun or the moon and keeps its shadow for the tier: the map at its size, drawn again
@@ -268,11 +270,12 @@ export function updateSunShadow(light: DirectionalLight, camera: Camera, state: 
     drawn.release === state.release &&
     drawn.weight === state.weight &&
     drawn.lens === state.lens &&
+    drawn.parts === state.parts &&
     drawn.width === state.width &&
     drawn.height === state.height;
   if (same) return;
   const far = Math.hypot(camera.position.x, camera.position.z) > rests.beyond;
-  if (far && drawn.size === size && drawn.sun.angleTo(state.sun) < rests.turned) return;
+  if (far && drawn.size === size && drawn.parts === state.parts && drawn.sun.angleTo(state.sun) < rests.turned) return;
   drawn.sun.copy(state.sun);
   drawn.size = size;
   drawn.position = state.position;
@@ -280,6 +283,7 @@ export function updateSunShadow(light: DirectionalLight, camera: Camera, state: 
   drawn.release = state.release;
   drawn.weight = state.weight;
   drawn.lens = state.lens;
+  drawn.parts = state.parts;
   drawn.width = state.width;
   drawn.height = state.height;
   fitShadowCamera(light, camera, state.position);

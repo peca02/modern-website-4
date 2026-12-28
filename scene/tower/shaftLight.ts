@@ -54,6 +54,11 @@ const floorArrivals = [
 
 export const shaftLightUniforms = {
   uFloorLaid: { value: floorLevels.map(() => 0) },
+  /**
+   * The number of rays, given as a uniform so that no compiler unrolls the loops over them: unrolled, each of the seven
+   * programs that hold one took Direct3D's compiler seven to ten seconds.
+   */
+  uShaftRays: { value: rayCount },
 } satisfies Record<string, IUniform>;
 
 /** Sets each floor's laid share from the story position: the mean of its parts' progress through their arrival. */
@@ -72,7 +77,7 @@ const margin = 0.05;
 const openingMouth = 0.5;
 
 export const shaftLightGlsl = /* glsl */ `
-const int SHAFT_RAYS = ${rayCount};
+uniform int uShaftRays;
 ${floatArray("shaftRay", rays)}
 const int SHAFT_FLOORS = ${floorLevels.length};
 ${floatArray("shaftFloorLevel", floorLevels)}
@@ -128,7 +133,7 @@ float shaftSkyOpen(vec3 p, vec3 n) {
   float side = max(uSection.z - dot(uSection.xy, p.xz), 0.0);
   float inside = dot(p.xz, p.xz) - towerBore * towerBore;
   float open = 0.0;
-  for (int i = 0; i < SHAFT_RAYS; i++) {
+  for (int i = 0; i < uShaftRays; i++) {
     vec3 d = across * shaftRay[3 * i] + other * shaftRay[3 * i + 1] + n * shaftRay[3 * i + 2];
     float level = max(length(d.xz), 1e-4);
     vec2 heading = d.xz / level;
@@ -154,7 +159,7 @@ float shaftSkyOpen(vec3 p, vec3 n) {
     }
     open += mix(cut, whole, uSectionClosed);
   }
-  return open / float(SHAFT_RAYS);
+  return open / float(uShaftRays);
 }
 
 // The irradiance the stone of the bore gives back to a point that sees it over the share 1 - open of its hemisphere:

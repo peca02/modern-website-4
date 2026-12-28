@@ -74,10 +74,10 @@ float lanternSkyOpen(vec3 p, vec3 n) {
   vec3 across = abs(n.y) < 0.9 ? normalize(vec3(n.z, 0.0, -n.x)) : normalize(vec3(1.0, 0.0, 0.0) - n * n.x);
   vec3 other = cross(n, across);
   float open = 0.0;
-  for (int i = 0; i < SHAFT_RAYS; i++) {
+  for (int i = 0; i < uShaftRays; i++) {
     open += lanternPass(p, across * shaftRay[3 * i] + other * shaftRay[3 * i + 1] + n * shaftRay[3 * i + 2]);
   }
-  return open / float(SHAFT_RAYS);
+  return open / float(uShaftRays);
 }
 
 // What the sky's share reaches a point of the top with, facing n: inside the lantern through its glazing, below the deck

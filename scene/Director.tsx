@@ -173,6 +173,7 @@ export function Director() {
       shadow.release = Number.isNaN(setAt) ? -1 : Math.min(store.clock.time - setAt, crane.releaseSeconds);
       shadow.weight = weightAt(wound);
       shadow.lens = store.lens.angle;
+      shadow.parts = store.parts.shown;
       shadow.width = width;
       shadow.height = height;
       updateSunShadow(light, camera, shadow);

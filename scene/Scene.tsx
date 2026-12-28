@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { markLoaded, markSceneFailed } from "@/lib/loadClock";
@@ -8,6 +8,7 @@ import { mark, perf, watchContext } from "@/lib/perf";
 import { lowerTier, runsChain, tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { Anchors } from "@/scene/Anchors";
+import { partNeeded } from "@/scene/direction";
 import { Director } from "@/scene/Director";
 import { Mark, PerfFrames } from "@/scene/PerfProbe";
 import { Post } from "@/scene/Post";
@@ -52,9 +53,14 @@ function hasWebGL2(): boolean {
   }
 }
 
+/** What stands in it can show only from this story position on (scene/direction.ts partNeeded), so a first visit compiles it later. */
+function Needed({ from, children }: Readonly<{ from: number; children: ReactNode }>) {
+  return <group userData={{ needed: from }}>{children}</group>;
+}
+
 /**
  * The one canvas: opaque, full viewport, behind the DOM, mounted whole from the start. It draws nothing
- * until Readiness has compiled every shader, then runs every frame, through the HDR chain where the starting tier
+ * until Readiness has compiled the shaders its place in the story needs, then runs every frame, through the HDR chain where the starting tier
  * runs it (scene/Post.tsx).
  */
 export function Scene() {
@@ -69,7 +75,8 @@ export function Scene() {
   if (!supported) return null;
 
   const lower = () => {
-    if (store.tierForced) return;
+    // While the rest of the scene is being compiled behind it, a slow frame says nothing about the tier.
+    if (store.tierForced || store.parts.until < Infinity) return;
     const next = lowerTier(store.tier);
     if (!next) return;
     store.tier = next;
@@ -127,51 +134,69 @@ export function Scene() {
       <Works>
         <Reef />
         <Mark name="build Reef" />
-        <Bed />
-        <Mark name="build Bed" />
-        <Cap />
-        <Mark name="build Cap" />
-        <Courses />
-        <Mark name="build Courses" />
-        <ShaftIron />
-        <Mark name="build ShaftIron" />
-        <Floors />
-        <Mark name="build Floors" />
-        <Furniture />
-        <Mark name="build Furniture" />
-        <Lantern />
-        <Mark name="build Lantern" />
-        <Lens />
-        <Mark name="build Lens" />
-        <Lamp />
-        <Mark name="build Lamp" />
-        <Weight />
-        <Mark name="build Weight" />
-        <Crane />
-        <Mark name="build Crane" />
-        <Dust />
-        <Mark name="build Dust" />
+        <Needed from={partNeeded.foundation}>
+          <Bed />
+          <Mark name="build Bed" />
+          <Cap />
+          <Mark name="build Cap" />
+          <Courses />
+          <Mark name="build Courses" />
+        </Needed>
+        <Needed from={partNeeded.shaft}>
+          <ShaftIron />
+          <Mark name="build ShaftIron" />
+        </Needed>
+        <Needed from={partNeeded.rooms}>
+          <Floors />
+          <Mark name="build Floors" />
+          <Furniture />
+          <Mark name="build Furniture" />
+        </Needed>
+        <Needed from={partNeeded.lantern}>
+          <Lantern />
+          <Mark name="build Lantern" />
+          <Lens />
+          <Mark name="build Lens" />
+          <Lamp />
+          <Mark name="build Lamp" />
+          <Weight />
+          <Mark name="build Weight" />
+        </Needed>
+        <Needed from={partNeeded.foundation}>
+          <Crane />
+          <Mark name="build Crane" />
+          <Dust />
+          <Mark name="build Dust" />
+        </Needed>
       </Works>
-      <Beams chain={chain} />
-      <Mark name="build Beams" />
-      <Flash chain={chain} />
-      <Mark name="build Flash" />
-      <Ship />
-      <Mark name="build Ship" />
-      <Spray />
-      <Mark name="build Spray" />
-      <WallWater />
-      <Mark name="build WallWater" />
-      <Spindrift />
-      <Mark name="build Spindrift" />
-      <StormSpray />
-      <Mark name="build StormSpray" />
-      <Rain />
-      <Mark name="build Rain" />
-      <Silhouettes />
-      <Mark name="build Silhouettes" />
-      <SeaLights />
-      <Mark name="build SeaLights" />
+      <Needed from={partNeeded.light}>
+        <Beams chain={chain} />
+        <Mark name="build Beams" />
+        <Flash chain={chain} />
+        <Mark name="build Flash" />
+      </Needed>
+      <Needed from={partNeeded.landfall}>
+        <Ship />
+        <Mark name="build Ship" />
+        <Spray />
+        <Mark name="build Spray" />
+      </Needed>
+      <Needed from={partNeeded.storm}>
+        <WallWater />
+        <Mark name="build WallWater" />
+        <Spindrift />
+        <Mark name="build Spindrift" />
+        <StormSpray />
+        <Mark name="build StormSpray" />
+        <Rain />
+        <Mark name="build Rain" />
+      </Needed>
+      <Needed from={partNeeded.landfall}>
+        <Silhouettes />
+        <Mark name="build Silhouettes" />
+        <SeaLights />
+        <Mark name="build SeaLights" />
+      </Needed>
       <Post chain={chain} />
       <Readiness chain={chain} />
       {perf.on && <PerfFrames />}

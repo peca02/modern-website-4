@@ -7,6 +7,7 @@ import {
   DepthStencilFormat,
   DepthTexture,
   HalfFloatType,
+  Material,
   NoBlending,
   ShaderMaterial,
   Uniform,
@@ -22,6 +23,7 @@ import { chainExpandGlsl, compressUnderTargets } from "@/scene/chain";
 import { bloomThreshold } from "@/scene/direction";
 import { beamsGlsl, beamsLit, beamsUniforms } from "@/scene/lantern/beams";
 import { flashGlsl, flashUniforms } from "@/scene/lantern/flash";
+import { screenPasses } from "@/scene/programs";
 import { toneMapping } from "@/scene/sky/toneMapping";
 
 // Before any program is built (scene/Readiness.tsx compiles after mount).
@@ -344,7 +346,8 @@ export function Post({ chain }: { chain: boolean }) {
     // the stencil), so the pass's own clear would only repeat it.
     render.clear = false;
     composer.addPass(render);
-    composer.addPass(new EffectPass(camera, new BeamsEffect(createSceneDepth(composer)), new ExpandEffect(), new FlashEffect()));
+    const light = new EffectPass(camera, new BeamsEffect(createSceneDepth(composer)), new ExpandEffect(), new FlashEffect());
+    composer.addPass(light);
     const bloom = new TierBloomEffect();
     const grain = new GrainEffect();
     const vignette = new VignetteEffect();
@@ -353,7 +356,12 @@ export function Post({ chain }: { chain: boolean }) {
     effects.dithering = true;
     composer.addPass(effects);
     built.current = { composer, bloom, grain, vignette };
+    // The blur's two materials are fields of its pass that its types leave out.
+    const blur = Object.values(bloom.mipmapBlurPass).filter((value) => value instanceof Material);
+    for (const material of [light.fullscreenMaterial, bloom.prefilter, ...blur]) screenPasses.push({ material, surface: "target" });
+    screenPasses.push({ material: effects.fullscreenMaterial, surface: "screen" });
     return () => {
+      screenPasses.length = 0;
       composer.dispose();
       built.current = null;
     };

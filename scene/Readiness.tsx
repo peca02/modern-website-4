@@ -2,69 +2,31 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import {
-  BackSide,
-  DoubleSide,
-  FrontSide,
-  Group,
-  HalfFloatType,
-  InstancedMesh,
-  Mesh,
-  WebGLRenderTarget,
-  type Camera,
-  type Material,
-  type Object3D,
-  type Scene,
-  type WebGLRenderer,
-} from "three";
-import { markLoaded, markSceneFailed } from "@/lib/loadClock";
+import { markLoaded, markPartsReady, markSceneFailed } from "@/lib/loadClock";
 import { mark } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
+import { Compiler, hidePart, sceneParts, showPart, type Part } from "@/scene/programs";
 
-/** The side three draws into the shadow map for each side of a material (WebGLShadowMap). */
-const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const;
+/** What is still missing: the parts being compiled, in the order the story needs them, and those ready to be shown. */
+type Missing = { waiting: Part[]; ready: Part[] };
 
-/**
- * Compiles objects as three draws them into a render target (the shadow map, the HDR chain's buffer): a program's key
- * includes whether it draws into one, where three turns tone mapping off and keeps the output linear. compileAsync
- * creates the programs at once, so the target only needs to be set while it is called.
- */
-function compileUnderTarget(gl: WebGLRenderer, objects: Object3D, camera: Camera, scene: Scene): Promise<unknown> {
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
-  const previous = gl.getRenderTarget();
-  gl.setRenderTarget(target);
-  const compiled = gl.compileAsync(objects, camera, scene);
-  gl.setRenderTarget(previous);
-  return compiled.finally(() => target.dispose());
-}
-
-/**
- * Compiles the shadow casters' depth materials as the shadow map will use them: three copies the side and the
- * clipping planes from each caster's material, and draws into a render target. Without this their programs would
- * compile when a caster is first drawn into the map, stalling that frame (the crane only appears in Foundation).
- */
-function compileShadowCasters(gl: WebGLRenderer, scene: Scene, camera: Camera): Promise<unknown> {
-  const casters = new Group();
-  scene.traverse((object) => {
-    if (!(object instanceof Mesh) || !object.castShadow) return;
-    const material: Material | Material[] = object.material;
-    const depth: Material | undefined = object.customDepthMaterial;
-    if (Array.isArray(material) || !depth) return;
-    depth.side = material.shadowSide ?? shadowSide[material.side];
-    depth.clippingPlanes = material.clippingPlanes;
-    depth.clipShadows = material.clipShadows;
-    depth.clipIntersection = material.clipIntersection;
-    casters.add(object instanceof InstancedMesh ? new InstancedMesh(object.geometry, depth, object.count) : new Mesh(object.geometry, depth));
+const nextFrame = () =>
+  new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
   });
-  return compileUnderTarget(gl, casters, camera, scene);
+
+function missingFrom({ waiting }: Missing): number {
+  return Math.min(Infinity, ...waiting.map(({ needed }) => needed));
 }
 
 /**
- * Compiles every shader before the first frame (without blocking the main thread where the browser
- * compiles in parallel), as it will draw: into the HDR chain's buffer where the chain runs, to the canvas where it
- * does not (scene/Post.tsx); the shadow casters' too where the tier draws a shadow map. Then it starts the frame loop
- * and reports the first frame drawn, so the preloader and the scripts know the scene is ready.
+ * Compiles the scene's shaders without blocking the main thread where the browser compiles in parallel, as they will draw:
+ * into the HDR chain's buffer where the chain runs, to the canvas where it does not (scene/Post.tsx); the shadow casters'
+ * too where the tier draws a shadow map. First those the page's place in the story needs, with the chain's own passes: then
+ * the frame loop starts and the first frame drawn is reported, so the preloader and the scripts know the scene is ready.
+ * The other parts follow behind the running scene, a material a frame, and each is drawn once its programs are ready, one a
+ * frame; until then the canvas stays covered where the story needs them (store.parts).
  */
 export function Readiness({ chain }: { chain: boolean }) {
   const gl = useThree((state) => state.gl);
@@ -72,24 +34,48 @@ export function Readiness({ chain }: { chain: boolean }) {
   const camera = useThree((state) => state.camera);
   const setFrameloop = useThree((state) => state.setFrameloop);
   const framesSinceCompiled = useRef(-1);
+  const missing = useRef<Missing>({ waiting: [], ready: [] });
 
   useEffect(() => {
     let cancelled = false;
     mark("compile starts");
-    const compiled: Promise<unknown>[] = [chain ? compileUnderTarget(gl, scene, camera, scene) : gl.compileAsync(scene, camera)];
-    if (tiers[store.tier].shadowMapSize > 0) compiled.push(compileShadowCasters(gl, scene, camera));
+    const compiler = new Compiler(gl, scene, camera, chain ? "target" : "screen", tiers[store.tier].shadowMapSize > 0);
+    // With a frozen clock (?clock=, for reproducible shots) everything comes first, so the first frame drawn is whole.
+    const from = store.clock.frozen ? Infinity : store.story.position;
+    const parts = sceneParts(scene);
+    const first = parts.filter(({ needed }) => needed <= from);
+    const later = parts.filter(({ needed }) => needed > from);
+    for (const part of later) hidePart(part);
+    const left: Missing = { waiting: [...later], ready: [] };
+    missing.current = left;
+    store.parts.until = missingFrom(left);
+
+    const compileLater = async () => {
+      const compiling: Promise<unknown>[] = [];
+      for (const part of later) {
+        await nextFrame();
+        if (cancelled) return;
+        compiling.push(compiler.part(part).then(() => left.ready.push(part)));
+      }
+      await Promise.all(compiling);
+    };
+
+    const compiled = [compiler.passes(), ...first.map((part) => compiler.part(part))];
     mark("compile asked");
-    Promise.all(compiled).then(
-      () => {
+    void Promise.all(compiled)
+      .then(() => {
         if (cancelled) return;
         markLoaded("shaders");
         framesSinceCompiled.current = 0;
         setFrameloop("always");
-      },
-      () => markSceneFailed(),
-    );
+        return compileLater();
+      })
+      .catch(() => markSceneFailed())
+      .finally(() => compiler.dispose());
     return () => {
       cancelled = true;
+      for (const part of left.waiting) showPart(part);
+      store.parts.until = Infinity;
     };
   }, [chain, gl, scene, camera, setFrameloop]);
 
@@ -97,7 +83,19 @@ export function Readiness({ chain }: { chain: boolean }) {
     if (framesSinceCompiled.current < 0) return;
     framesSinceCompiled.current += 1;
     // The frame after the one in which compilation finished: that one has been drawn.
-    if (framesSinceCompiled.current === 2) markLoaded("frame");
+    if (framesSinceCompiled.current === 2) {
+      markLoaded("frame");
+      if (missing.current.waiting.length === 0) markPartsReady();
+    }
+    const part = missing.current.ready.shift();
+    if (!part) return;
+    showPart(part);
+    missing.current.waiting = missing.current.waiting.filter((other) => other !== part);
+    store.parts.shown += 1;
+    store.parts.until = missingFrom(missing.current);
+    if (missing.current.waiting.length > 0) return;
+    mark("all parts shown");
+    markPartsReady();
   });
 
   return null;

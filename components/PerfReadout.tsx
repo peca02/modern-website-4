@@ -26,7 +26,7 @@ const column = (text: string, width: number) => text.padStart(width);
 async function loaded(): Promise<boolean> {
   const { dataset } = document.documentElement;
   const drawn = () => ["frame 1 drawn", "frame 2 drawn"].every((frame) => perf.marks.some(([name]) => name === frame));
-  while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !drawn() || perf.programs.some(({ ready }) => Number.isNaN(ready))) {
+  while (dataset.parts !== "ready" || !dataset.load?.includes("fonts") || !drawn() || perf.programs.some(({ ready }) => Number.isNaN(ready))) {
     if (dataset.scene === "failed") return false;
     await nextFrame();
   }
