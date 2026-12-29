@@ -7,8 +7,11 @@ import { tiers } from "@/lib/quality";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce } from "@/scene/programs";
 
-/** The share of the shaders' time that goes into making the programs ready, on a first visit; the rest is their first draws. */
-const compiling = 0.96;
+/**
+ * The share of the shaders' time that goes into making the programs ready, on a first visit; the rest is their first draws,
+ * which took from nothing to a third of it on the owner's computer and three fifths on a phone.
+ */
+const compiling = 0.75;
 
 /**
  * Makes every program ready before the first frame, so nothing later in the story waits for one: compiles them all, as they

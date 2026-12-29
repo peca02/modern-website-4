@@ -32,8 +32,11 @@ export type LoadSnapshot = {
 const weights: Readonly<Record<LoadPhase, number>> = { code: 0.05, context: 0.02, shaders: 0.87, frame: 0.01, fonts: 0.01, place: 0.01 };
 const atStart = 1 - loadPhases.reduce((sum, phase) => sum + weights[phase], 0);
 
-/** The preloader lets go when nothing has arrived for this long, counted only while the page is alive and on screen. */
-export const stallSeconds = 12;
+/**
+ * The preloader lets go when nothing has arrived for this long, counted only while the page is alive and on screen. Up to
+ * 10 s passed between two programs on the owner's computer.
+ */
+export const stallSeconds = 20;
 const watchMs = 500;
 
 const scenePhases: readonly LoadPhase[] = ["code", "context", "shaders", "frame"];

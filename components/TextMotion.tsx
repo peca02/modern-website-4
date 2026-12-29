@@ -16,6 +16,8 @@ type Text = {
   readonly moments: readonly MomentId[];
   /** It comes from the depth and passes the camera, instead of fading in its place. */
   readonly deep: boolean;
+  /** The preloader brings it to its place, where it then stands at once. */
+  readonly carried: boolean;
   shown: boolean | null;
   tween: gsap.core.Tween | null;
 };
@@ -43,7 +45,7 @@ function momentsRound(element: HTMLElement): MomentId[] {
  * deep in the frame and leave past the camera, and the other way round as the page scrolls back. The change plays in time
  * and is not bound to the scroll. With reduced motion, when the page opens in the middle of the story and after a jump, which
  * happens under the fog, every text takes its state at once; at the story's start the hero waits for the preloader to call
- * it in (store.opening.texts). The served HTML holds every text visible, so without JavaScript all stand.
+ * it in (store.opening.texts), and its title takes the place of the name the preloader has brought there. The served HTML holds every text visible, so without JavaScript all stand.
  * Hidden by opacity alone: a text keeps its place, so nothing round it moves, and a screen reader reads all of them in
  * their order at any time; a column whose text is out takes no pointer. It reads the store every frame through
  * gsap.ticker, never React state. Renders nothing.
@@ -52,7 +54,7 @@ export function TextMotion() {
   useGSAP(() => {
     const texts = Array.from(document.querySelectorAll<HTMLElement>("[data-text]")).flatMap((element): Text[] => {
       const chapter = chapterOf(element);
-      return chapter ? [{ element, chapter, moments: momentsRound(element), deep: element.dataset.text === "depth", shown: null, tween: null }] : [];
+      return chapter ? [{ element, chapter, moments: momentsRound(element), deep: element.dataset.text === "depth", carried: element.dataset.text === "carried", shown: null, tween: null }] : [];
     });
     const columns = Array.from(document.querySelectorAll<HTMLElement>("[data-text-column]")).flatMap((element) => {
       const chapter = chapterOf(element);
@@ -111,6 +113,10 @@ export function TextMotion() {
       }
       for (const text of changed) {
         if (!text.shown) continue;
+        if (text.carried && store.opening.cleared < 1) {
+          gsap.set(text.element, { opacity: 1 });
+          continue;
+        }
         // One called back on its way out stands alone in its place, so it need not wait, and comes back from where it is.
         const back = showing(text);
         const from = text.deep && !back ? { scale: forward ? depth.far : depth.near } : {};

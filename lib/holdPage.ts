@@ -14,6 +14,8 @@ export type HoldOptions = {
   toneKey: string;
   /** The page colour at each chapter's start, for a page opened at a chapter's link. */
   chapterTones: Readonly<Record<string, string>>;
+  /** Below this luminance the ground takes the night's ink (lib/palette.ts nightLuminance). */
+  nightLuminance: number;
   codeSeconds: number;
 };
 
@@ -36,7 +38,11 @@ export function holdPage(options: HoldOptions): void {
     }
   }
   tone ??= options.chapterTones[window.location.hash.slice(1)] ?? null;
-  if (tone) html.style.setProperty("--color-opening", tone);
+  if (tone) {
+    html.style.setProperty("--color-opening", tone);
+    const [red = 1, green = 1, blue = 1] = (tone.match(/\d+/g) ?? []).map((channel) => (Number(channel) / 255) ** 2.2);
+    html.toggleAttribute("data-dark-opening", 0.2126 * red + 0.7152 * green + 0.0722 * blue < options.nightLuminance);
+  }
   const scrollKeys = [" ", "PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp"];
   const keep = (event: Event) => {
     if (html.dataset.preloader !== "held") {

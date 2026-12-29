@@ -5,7 +5,7 @@ import { chapterIds, nightMix, timeOfDay } from "@/lib/beats";
 import { site } from "@/lib/content";
 import { codeSeconds, holdPage, toneKey, type HoldOptions } from "@/lib/holdPage";
 import { pageColour } from "@/lib/pageTone";
-import { rgbToCss } from "@/lib/palette";
+import { nightLuminance, rgbToCss } from "@/lib/palette";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -27,6 +27,7 @@ export function generateMetadata(): Metadata {
 const hold: HoldOptions = {
   toneKey,
   codeSeconds,
+  nightLuminance,
   chapterTones: Object.fromEntries(chapterIds.map((id, index) => [id, rgbToCss(pageColour(nightMix(timeOfDay(index))))])),
 };
 

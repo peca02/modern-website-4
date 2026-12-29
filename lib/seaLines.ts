@@ -4,22 +4,25 @@ import { seaOffsetsAlong, waves } from "@/lib/lighthouse/sea";
 import type { ShipAttitude } from "@/lib/lighthouse/ship";
 import { tideHeight } from "@/lib/lighthouse/tide";
 import type { Rgb } from "@/lib/palette";
-import { clamp01, lerp, smoothstep } from "@/lib/track";
+import { lerp, smoothstep } from "@/lib/track";
 import { createPose, poseAt, type Pose } from "@/scene/direction";
 
 /**
  * The first frame's sea and rock drawn in lines, for the preloader (docs/ART_DIRECTION.md, Site-wide elements): rows
  * across the view on the still sea, from the horizon to the visitor, each point moved by the model's own waves and lifted
- * over the model's own reef, seen through the scene's own camera, so the scene can take them over where they lie. Drawn
- * on a 2D canvas, without three.
+ * over the model's own reef, seen through the scene's own camera, so the scene can take them over where they lie. Each row
+ * comes whole, as it will stand. Drawn on a 2D canvas, without three.
  */
+
+/** How many lines come one after another; the last brings those below the frame with it. */
+export const lineSteps = 64;
 
 const look = {
   /**
    * Rows from the horizon to the frame's foot, and how much closer together they lie toward the horizon; and those that
    * go on below it, since a crest right before the visitor lifts the last ones into the frame.
    */
-  rows: 64,
+  rows: lineSteps,
   below: 8,
   spread: { even: 0.42, power: 2.3 },
   /** Below the horizon the first row lies, and below the frame the last; from point to point; CSS pixels. */
@@ -28,15 +31,12 @@ const look = {
   step: 9,
   /** How far a row runs out beyond each side of the frame, as a share of its width. */
   beyond: 0.08,
-  /** The waves stand this much higher than the real ones while the site loads. */
-  height: 2.4,
-  /** The rows come one after another, this share of them under way at once. */
-  coming: 0.25,
-  /**
-   * The rock rises out of the sea over this part of the loading, from this far below it; beyond this distance from the
-   * tower's axis there is only the sea, as in the scene, which reads the model's reef no farther. Metres.
-   */
-  rock: { from: 0.31, to: 0.94, below: 1.4, reach: 80 },
+  /** How much higher than the real ones the waves stand while the drawing stands still, and once it is alive. */
+  height: { drawn: 1.35, alive: 2.4 },
+  /** The newest line stands out until the next one comes: this much darker, and thicker in CSS pixels. */
+  fresh: 0.5,
+  /** Metres from the tower's axis beyond which there is only the sea, as in the scene, which reads the model's reef no farther. */
+  rockReach: 80,
   alpha: { far: 0.2, near: 0.82, power: 0.6 },
   width: { far: 0.8, near: 1.3 },
   /** As the scene takes over, the waves sink to their own height over this share of the time, and each row goes over that. */
@@ -55,13 +55,17 @@ export type LinesFrame = {
   position: number;
   /** The scene clock's seconds. */
   time: number;
-  /** How far the lines have come, 0 to 1. */
-  share: number;
+  /** How many of the lines have come, up to lineSteps. */
+  come: number;
+  /** From the still drawing, 0, to the living sea, 1. */
+  alive: number;
   /** How far the scene has taken over, 0 to 1. */
   leave: number;
   /** How many of the model's waves the scene sums. */
   waveCount: number;
   pointer: { x: number; y: number; level: number };
+  /** Where the lines thin out round a text, in CSS pixels, and how much, 0 to 1. */
+  clear: { x: number; y: number; width: number; height: number; level: number } | null;
   ink: Rgb;
   ship: ShipAttitude;
 };
@@ -138,8 +142,22 @@ function rockAlong({ x, z, stepX, stepZ, points }: Row["line"]): Float32Array {
   return Float32Array.from({ length: points }, (_, j) => {
     const atX = x + j * stepX;
     const atZ = z + j * stepZ;
-    return Math.hypot(atX, atZ) < look.rock.reach ? reefHeight(atX, atZ) : -Infinity;
+    return Math.hypot(atX, atZ) < look.rockReach ? reefHeight(atX, atZ) : -Infinity;
   });
+}
+
+/** Takes the lines away round a text, without an edge. */
+function thinOut(context: CanvasRenderingContext2D, { x, y, width, height, level }: NonNullable<LinesFrame["clear"]>): void {
+  const stops = 10;
+  context.save();
+  context.globalCompositeOperation = "destination-out";
+  context.translate(x + width / 2, y + height / 2);
+  context.scale(width * 0.78, height * 1.15);
+  const hole = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+  for (let i = 0; i <= stops; i += 1) hole.addColorStop(i / stops, `rgba(0, 0, 0, ${0.94 * level * (1 - smoothstep(0.45, 1, i / stops))})`);
+  context.fillStyle = hole;
+  context.fillRect(-1, -1, 2, 2);
+  context.restore();
 }
 
 export type SeaLines = {
@@ -163,7 +181,7 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
       rows = layRows(width, height, ship);
       moved = new Float32Array((rows[0]?.line.points ?? 0) * 3);
     },
-    draw(context, { position, time, share, leave, waveCount, pointer, ink, ship: attitude }) {
+    draw(context, { position, time, come, alive, leave, waveCount, pointer, clear, ink, ship: attitude }) {
       context.clearRect(0, 0, width, height);
       const { eye } = poseAt(position, width / height, pose, 0, attitude);
       const { forward, right, up, focal, centreX, centreY } = viewOf(pose, width, height);
@@ -171,13 +189,11 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
       const colour = (alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
       const level = tideHeight(tide(position));
       const amplitude = seaState(position);
-      const raised = lerp(look.height, 1, smoothstep(0, look.sinks, leave));
-      const risen = clamp01((share - look.rock.from) / (look.rock.to - look.rock.from));
+      const raised = lerp(lerp(look.height.drawn, look.height.alive, alive), 1, smoothstep(0, look.sinks, leave));
+      const drawn = come >= lineSteps ? rows.length : come;
 
-      for (const row of rows) {
+      for (const [index, row] of rows.slice(0, drawn).entries()) {
         const { near, line } = row;
-        const come = 1 - (1 - clamp01((share * (1 + look.coming) - near) / look.coming)) ** 4;
-        if (come <= 0) break;
         const nearest = 1 - near * (1 - look.goes);
         const gone = smoothstep(nearest - look.goes, nearest, leave);
         if (gone >= 1) continue;
@@ -197,7 +213,7 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
           let atX = x + (moved[j * 3] ?? 0);
           let atY = level + (moved[j * 3 + 1] ?? 0) * raised;
           let atZ = z + (moved[j * 3 + 2] ?? 0);
-          const stone = lerp(level - look.rock.below, row.rock[j] ?? -Infinity, risen);
+          const stone = row.rock[j] ?? -Infinity;
           if (stone > atY) {
             atX = x;
             atY = stone;
@@ -222,18 +238,20 @@ export function createSeaLines(ship: ShipAttitude): SeaLines {
           else context.lineTo(screenX, screenY);
         }
 
-        // Each row runs out from the rock to both sides as it comes.
-        const reach = width * 1.05 * come + 1;
-        const alpha = lerp(look.alpha.far, look.alpha.near, near ** look.alpha.power) * come * (1 - gone);
+        // Every row fades out toward its ends, far from the rock.
+        const reach = width * 1.05;
+        const fresh = index === come - 1 && come < lineSteps ? look.fresh : 0;
+        const alpha = Math.min(lerp(look.alpha.far, look.alpha.near, near ** look.alpha.power) + fresh, 1) * (1 - gone);
         const stroke = context.createLinearGradient(centreX - reach, 0, centreX + reach, 0);
         stroke.addColorStop(0, colour(0));
         stroke.addColorStop(0.16, colour(alpha));
         stroke.addColorStop(0.84, colour(alpha));
         stroke.addColorStop(1, colour(0));
         context.strokeStyle = stroke;
-        context.lineWidth = lerp(look.width.far, look.width.near, near);
+        context.lineWidth = lerp(look.width.far, look.width.near, near) + fresh;
         context.stroke();
       }
+      if (clear && clear.level > 0) thinOut(context, clear);
     },
   };
 }

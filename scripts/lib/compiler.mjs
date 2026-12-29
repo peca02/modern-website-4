@@ -51,6 +51,14 @@ export function watchOpening() {
     }
     return Math.round(opacity * 20) / 20;
   };
+  // How far the preloader's own copy stands from the page's, in whole pixels, its size included; null once it is gone.
+  const away = (copy, place) => {
+    const from = document.querySelector(copy);
+    if (shows(from) === 0) return null;
+    const a = from.getBoundingClientRect();
+    const b = document.querySelector(place).getBoundingClientRect();
+    return Math.round(Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.height - b.height)));
+  };
   const look = () => {
     requestAnimationFrame(look);
     const html = document.documentElement;
@@ -65,6 +73,10 @@ export function watchOpening() {
       ground: getComputedStyle(cover.firstElementChild).backgroundColor,
       title: shows(title),
       header: shows(document.querySelector("header")),
+      loading: document.querySelector("[data-loading]").textContent,
+      counting: shows(document.querySelector("[data-loading]")),
+      name: away("[data-sky-name]", "[data-hero-name]"),
+      flare: away("[data-sky-flare]", "header [data-flare]"),
       fog: Number(document.querySelector("[data-fog]").style.opacity || 0),
       story: Number(html.dataset.story ?? 0),
     };

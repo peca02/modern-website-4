@@ -21,6 +21,11 @@ export const header = {
   close: "Close",
 } as const;
 
+/** What the preloader writes under the name: how many of its lines stand, in percent (components/Preloader.tsx). */
+export const preloader = {
+  loading: (percent: number) => `Loading ${percent}%`,
+} as const;
+
 export const hero = {
   wordmark: site.name,
   line: site.storyLine,

@@ -61,6 +61,7 @@
   --ease-*: initial;
   --ease-set: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-lift: cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-carry: cubic-bezier(0.76, 0, 0.24, 1);
   --ease-flash: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-flat: linear;
   --transition-duration-beat: 180ms;
@@ -85,6 +86,8 @@
 @custom-variant held (&:where([data-preloader="held"], [data-preloader="held"] *));
 @custom-variant covering (&:where([data-preloader="held"] *, [data-preloader="lifting"] *));
 @custom-variant opening (&:where([data-preloader="opening"] *));
+/* The preloader's ground is as dark as the page by night (lib/holdPage.ts). */
+@custom-variant dark-opening (&:where([data-dark-opening] *));
 @custom-variant night (&:where([data-night], [data-night] *));
 /* Where the chapter scale stands at the right margin: a precise pointer, which can hover its names, and room for them. */
 @custom-variant margin-scale (@media (min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine));
@@ -205,6 +208,39 @@
     rgb(0 0 0 / 0) 84%,
     rgb(0 0 0 / 0) 85%
   );
+}
+
+/*
+ * The name over the preloader's horizon (components/Preloader.tsx), which stands at 0.46 of a wide screen's height and
+ * 0.31 of a tall one's: a little above the middle of the sky. The name is the hero's own, drawn larger, so it can shrink
+ * into its place there; larger-room holds the room it takes meanwhile.
+ */
+@utility grid-opening {
+  --larger: 1.2;
+  display: grid;
+  grid-template-rows: 62fr auto 38fr;
+  justify-content: center;
+  height: 31%;
+
+  @variant wide {
+    --larger: 1.4;
+    height: 46%;
+  }
+}
+
+@utility larger-room {
+  font-size: calc(var(--text-display) * var(--larger));
+}
+
+/* As tall as the name's letters, standing on their line. */
+@utility larger-flare {
+  height: 0.81em;
+  margin-right: 0.17em;
+}
+
+@utility larger {
+  transform-origin: 0 0;
+  transform: scale(var(--larger));
 }
 
 /* A soft shade of deeper water behind just one text, without an edge: the spread carries it out before it blurs away. */

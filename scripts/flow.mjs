@@ -1996,7 +1996,7 @@ async function loadChecks(browserWithoutScene) {
     await page.mouse.wheel(0, 600);
     for (const key of ["End", " ", "PageDown"]) await page.keyboard.press(key);
     await page.waitForTimeout(400);
-    const alive = (await linesDrawn(page)) !== waiting;
+    const moved = (await linesDrawn(page)) !== waiting;
     const scrolled = await page.evaluate(() => window.scrollY);
     await reaches(page, "opening");
     await page.waitForFunction(() => window.scrollY === 0);
@@ -2008,7 +2008,19 @@ async function loadChecks(browserWithoutScene) {
     const longest = Math.max(...held.slice(1).map((entry, i) => entry.at - held[i].at));
     check("load the page is covered from its first frame until it opens", seen[0].state === "held" && held.every(({ cover }) => cover === 1) && over, `${JSON.stringify(seen[0])}, the cover on top: ${over}`);
     check("load the lines only ever come nearer, and have come when the page opens", shares.every((share, i) => i === 0 || share >= shares[i - 1]) && opening[0].share >= 0.96 && held[0].share < 0.1, `${held[0].share} to ${opening[0].share}`);
-    check("load the lines stand where they are while nothing arrives, their waves going on", longest > 1.5 && alive, `${longest.toFixed(1)} s, the waves ${alive ? "move" : "stand"}`);
+    check("load nothing moves while nothing arrives", longest > 1.5 && !moved, `${longest.toFixed(1)} s, the drawing ${moved ? "moves" : "stands"}`);
+    const lines = [...new Set(held.map(({ share }) => share))];
+    check(
+      "load the count gives the share of the lines that stand, and is gone when the page opens",
+      held.every(({ share, loading }) => Math.abs(Number(loading.match(/^Loading (\d+)%$/)?.[1]) - share * 100) <= 1) && held[0].counting === 1 && held.at(-1).loading === "Loading 100%" && lines.length > 25 && opening.every(({ counting }) => counting === 0),
+      `${lines.length} shares, ${held[0].loading} to ${held.at(-1).loading}`,
+    );
+    const landed = opening.findIndex(({ name }) => name === null);
+    check(
+      "load the name goes to its place in the hero and the flare to the header's, and both stay there",
+      held.every(({ name }) => name > 20) && landed > 0 && opening[landed - 1].name <= 4 && opening.every(({ title }, i) => title === (i < landed ? 0 : 1)) && opening.slice(landed).every(({ name, flare }) => name === null && flare === 0),
+      `from ${held[0].name} px away, there after ${landed < 0 ? "never" : (opening[landed].at - opening[0].at).toFixed(2)} s`,
+    );
     check("load the page does not scroll by wheel or keys while it is held", scrolled === 0 && held.every(({ story }) => story === 0), `at ${scrolled}`);
     const starts = (name) => opening.find((entry) => entry[name] > 0)?.at ?? Infinity;
     const from = opening[0].at;
@@ -2025,12 +2037,12 @@ async function loadChecks(browserWithoutScene) {
   };
 
   const stalled = async () => {
-    const { context, page } = await visit(browser, { compiler: { each: 0.02, late: 14, gap: 15 } });
-    await reaches(page, "released", 30);
+    const { context, page } = await visit(browser, { compiler: { each: 0.02, late: 14, gap: 24 } });
+    await reaches(page, "released", 40);
     const seen = await openingOf(page);
     const lifted = seen.find(({ state }) => state === "lifting");
     const before = seen[seen.indexOf(lifted) - 1];
-    check("load a load that stalls opens the page without the scene", lifted !== undefined && lifted.scene === "loading" && lifted.at - before.at > 9 && lifted.title === 1 && seen.at(-1).title === 1, JSON.stringify([before, lifted]));
+    check("load a load that stalls opens the page without the scene", lifted !== undefined && lifted.scene === "loading" && lifted.at - before.at > 17 && lifted.title === 1 && seen.at(-1).title === 1, JSON.stringify([before, lifted]));
     await page.waitForSelector('html[data-scene="ready"]', { state: "attached", timeout: 40_000 });
     await page.waitForFunction(() => window.__opening.at(-1).fog === 0 && window.__opening.at(-1).scene === "ready", undefined, { timeout: 20_000 }).catch(() => undefined);
     const later = (await openingOf(page)).slice(seen.length);

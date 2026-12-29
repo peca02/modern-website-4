@@ -13,11 +13,11 @@ export { gsap, ScrollSmoother, ScrollTrigger, SplitText, useGSAP };
  * The motion language (docs/ART_DIRECTION.md, Motion language). The values live in app/globals.css
  * (@theme static) and are read once on the client, so CSS transitions and GSAP share one source.
  */
-export type CurveName = "set" | "lift" | "flash" | "flat";
+export type CurveName = "set" | "lift" | "carry" | "flash" | "flat";
 export type DurationName = "beat" | "set" | "tide";
 
 export type Motion = {
-  /** GSAP ease names: set (arrivals), lift (rising, leaving), flash (light), flat (scroll-linked). */
+  /** GSAP ease names: set (arrivals), lift (rising, leaving), carry (from one place to another), flash (light), flat (scroll-linked). */
   readonly ease: Readonly<Record<CurveName, string>>;
   /** Seconds. */
   readonly duration: Readonly<Record<DurationName, number>>;
@@ -48,6 +48,7 @@ export function motion(): Motion {
     ease: {
       set: readCurve(style, "set"),
       lift: readCurve(style, "lift"),
+      carry: readCurve(style, "carry"),
       flash: readCurve(style, "flash"),
       flat: "none",
     },
