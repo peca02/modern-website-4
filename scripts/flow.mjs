@@ -1959,12 +1959,13 @@ async function reloadChecks(browser) {
 }
 
 /** Opens the page as a first visitor does, and records its opening. */
-async function visit(browser, { compiler = { each: 0.08 }, viewport = { width: 1024, height: 640 }, reducedMotion = "no-preference", hash = "", block = null } = {}) {
+async function visit(browser, { compiler = { each: 0.08 }, viewport = { width: 1024, height: 640 }, reducedMotion = "no-preference", hash = "", block = null, before = null } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion });
   const page = await context.newPage();
   page.on("pageerror", (error) => console.error(`page error: ${error.message}`));
   if (compiler) await page.addInitScript(slowCompiler, compiler);
   await page.addInitScript(watchOpening);
+  if (before) await page.addInitScript(before);
   if (block) await page.route(block, (route) => route.abort());
   await page.goto(`http://localhost:${args.port}/?tier=low${hash}`, { waitUntil: "commit" });
   return { context, page };
@@ -2068,6 +2069,16 @@ async function loadChecks(browserWithoutScene) {
     }
   };
 
+  const hidden = async () => {
+    // A background tab draws no frames.
+    const { context, page } = await visit(browser, { compiler: { each: 0.02 }, before: () => {
+      window.requestAnimationFrame = () => 0;
+    } });
+    const asked = await page.waitForSelector('html[data-load~="shaders"]', { state: "attached", timeout: 20_000 }).then(() => true, () => false);
+    check("load a page in a background tab loads there", asked);
+    await context.close();
+  };
+
   const codeless = async () => {
     const { context, page } = await visit(browser, { compiler: null, block: "**/*.js" });
     await reaches(page, "released", 20);
@@ -2117,7 +2128,7 @@ async function loadChecks(browserWithoutScene) {
 
   try {
     // Two at a time: the scene is built on the processor here.
-    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere)]);
+    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere).then(hidden)]);
   } finally {
     await browser.close();
   }

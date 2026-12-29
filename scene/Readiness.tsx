@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { markLoaded, markSceneFailed, markShaders } from "@/lib/loadClock";
 import { log } from "@/lib/perf";
 import { tiers } from "@/lib/quality";
+import { rehearsed } from "@/lib/rehearsal";
 import { store } from "@/lib/store";
 import { compilePrograms, drawOnce } from "@/scene/programs";
 
@@ -29,6 +30,8 @@ export function Readiness() {
   useEffect(() => {
     let cancelled = false;
     const prepare = async () => {
+      await rehearsed;
+      if (cancelled) return;
       const { shadowMapSize } = tiers[store.tier];
       log("programs asked");
       await compilePrograms(gl, scene, camera, shadowMapSize > 0, (share) => {
