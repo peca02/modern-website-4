@@ -70,7 +70,7 @@ export function watchOpening() {
       scene: html.dataset.scene ?? "none",
       share: Number(cover.dataset.share ?? 0),
       cover: shows(cover),
-      ground: getComputedStyle(cover.firstElementChild).backgroundColor,
+      ground: getComputedStyle(cover.querySelector("[data-ground]")).backgroundColor,
       title: shows(title),
       header: shows(document.querySelector("header")),
       loading: document.querySelector("[data-loading]").textContent,

@@ -9,18 +9,18 @@ import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
 import { lerp, sample } from "@/lib/track";
 
-const toneClass: Readonly<Record<ScrimTone, string>> = {
+export const toneClass: Readonly<Record<ScrimTone, string>> = {
   fog: "bg-page",
   water: "bg-night-water",
 };
 
 /** Where a scrim lies: behind the chapters' text, or behind the header's fixed elements at the frame's edge. */
-const placeClass = {
+export const placeClass = {
   text: "mask-text-below wide:mask-text-side",
   edge: "mask-header wide:mask-margin",
 } as const;
 
-const places = ["text", "edge"] as const;
+export const places = ["text", "edge"] as const;
 
 type Shades = Record<ScrimTone, number>;
 

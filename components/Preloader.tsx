@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { FlareMark } from "@/components/FlareMark";
+import { Rehearsal } from "@/components/Rehearsal";
 import { hero, preloader } from "@/lib/content";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { underFog, watchJumps } from "@/lib/jump";
@@ -10,6 +11,7 @@ import { pageColour } from "@/lib/pageTone";
 import { nightLuminance, relativeLuminance, rgbOf, rgbToCss } from "@/lib/palette";
 import { openingTone } from "@/lib/place";
 import { tiers } from "@/lib/quality";
+import { limitRehearsal, markRehearsed, rehearse, veil } from "@/lib/rehearsal";
 import { createSeaLines, lineSteps } from "@/lib/seaLines";
 import { store } from "@/lib/store";
 import { chapterStands } from "@/lib/texts";
@@ -57,7 +59,8 @@ function wayOnto(element: Element, place: Element): { x: number; y: number; scal
  * and never on a timer; over the horizon stand the name with its flare and the share of the lines that have come. Until
  * everything is ready nothing moves, and the picture is drawn anew only when a line comes: the graphics driver can hold up
  * the whole page for seconds, which a still drawing shows as a longer wait for its next line and a moving one as a fault.
- * Then, at the story's start, the drawing comes alive, on the scene's own clock, and answers the pointer; its lines sink
+ * Before the scene asks for its programs, and again before the last line, the page rehearses out of sight what it will draw
+ * (lib/rehearsal.ts). Then, at the story's start, the drawing comes alive, on the scene's own clock, and answers the pointer; its lines sink
  * into the real sea while the scene's fog thins (store.opening.cleared), the name goes to its place in the hero and the
  * flare to the header's, then the text round it enters and the header last. Anywhere else, without the scene, or when the
  * loading has stalled the whole lifts off the page. The page takes the scroll from the moment either begins. With reduced
@@ -69,6 +72,7 @@ export function Preloader() {
   const root = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLDivElement>(null);
   const flare = useRef<HTMLSpanElement>(null);
   const name = useRef<HTMLSpanElement>(null);
@@ -86,6 +90,7 @@ export function Preloader() {
     });
     if (!layer || !surface || !context || html.dataset.preloader !== "held") {
       store.opening.texts = true;
+      markRehearsed();
       return uncover;
     }
 
@@ -101,6 +106,25 @@ export function Preloader() {
     let awake: number | null = null;
     let going: gsap.core.Animation | null = null;
     let skyLeft = false;
+    /** The rehearsal: under way, and whether the last one has been played, before which the last line does not come. */
+    let rehearsing: (() => void) | null = null;
+    let proven = false;
+
+    const play = (done: () => void) => {
+      const { current } = stage;
+      if (!current || !flare.current || !name.current || !count.current) {
+        done();
+        return;
+      }
+      current.hidden = false;
+      shown = "";
+      rehearsing = rehearse(current, { moves: [name.current, flare.current], fades: [count.current] }, () => {
+        rehearsing = null;
+        current.hidden = true;
+        shown = "";
+        done();
+      });
+    };
 
     const measure = () => {
       const { width, height } = layer.getBoundingClientRect();
@@ -188,7 +212,12 @@ export function Preloader() {
         shown = "";
       }
 
-      const waiting = Math.floor(progress * lineSteps) - come;
+      if (released === "loaded" && !proven && !rehearsing) {
+        play(() => {
+          proven = true;
+        });
+      }
+      const waiting = Math.min(Math.floor(progress * lineSteps), proven || store.clock.frozen ? lineSteps : lineSteps - 1) - come;
       if (waiting <= 0) due = 0;
       else {
         due += Math.min(Math.max(waiting * pace.perWaiting, pace.least), pace.most) * seconds;
@@ -202,9 +231,9 @@ export function Preloader() {
           release();
           return;
         }
-        if (released !== "loaded" || still) lift();
+        if (released !== "loaded") lift();
         else if (come >= lineSteps) {
-          if (!atStart || scene !== "ready") lift();
+          if (!atStart || still || scene !== "ready") lift();
           else if (awake === null) {
             awake = 0;
             const { ease, duration } = motion();
@@ -241,10 +270,10 @@ export function Preloader() {
       shown = state;
       layer.dataset.share = (come / lineSteps).toFixed(2);
       if (count.current) count.current.textContent = preloader.loading(Math.round((come / lineSteps) * 100));
-      if (ground.current) ground.current.style.opacity = String(1 - smoothstep(0, groundGoes, leave));
+      if (ground.current) ground.current.style.opacity = String(rehearsing ? veil : 1 - smoothstep(0, groundGoes, leave));
 
       // On a tall screen the name crosses the lines on its way.
-      const box = opening && size.height > size.width ? name.current?.getBoundingClientRect() : undefined;
+      const box = (opening || rehearsing) && size.height > size.width ? name.current?.getBoundingClientRect() : undefined;
       lines.draw(context, {
         position: opening || atStart ? position : 0,
         time: store.clock.time,
@@ -253,17 +282,20 @@ export function Preloader() {
         leave,
         waveCount: tiers[store.tier].waves,
         pointer: { ...pointer, level: pointer.level * (1 - leave) },
-        clear: box ? { x: box.x, y: box.y, width: box.width, height: box.height, level: smoothstep(enters.name, enters.name + enters.way / 2, leave) } : null,
+        clear: box ? { x: box.x, y: box.y, width: box.width, height: box.height, level: rehearsing ? 1 - veil : smoothstep(enters.name, enters.name + enters.way / 2, leave) } : null,
         ink: relativeLuminance(pageColour(tone)) < nightLuminance ? night : day,
         ship: store.ship,
       });
     };
 
     measure();
+    play(markRehearsed);
+    limitRehearsal();
     window.addEventListener("resize", measure);
     gsap.ticker.add(tick);
     return () => {
       going?.kill();
+      rehearsing?.();
       gsap.ticker.remove(tick);
       window.removeEventListener("resize", measure);
       uncover();
@@ -278,7 +310,10 @@ export function Preloader() {
         data-cover=""
         className="pointer-events-none fixed inset-0 -z-10 hidden touch-none covering:z-30 covering:block opening:block held:pointer-events-auto"
       >
-        <div ref={ground} className="absolute inset-0 bg-opening" />
+        <div ref={stage} hidden className="absolute inset-0">
+          <Rehearsal />
+        </div>
+        <div ref={ground} data-ground="" className="absolute inset-0 bg-opening" />
         <canvas ref={canvas} className="absolute inset-0 size-full" />
       </div>
       <div ref={sky} aria-hidden="true" data-sky="" className="pointer-events-none fixed inset-0 z-30 hidden text-chart-ink dark-opening:text-lamp covering:block opening:block">

@@ -38,7 +38,7 @@ export function takeOver() {
       const { dataset } = document.documentElement;
       while (dataset.scene !== "ready" || !dataset.load?.includes("fonts") || !dataset.storyBounds) {
         if (dataset.scene === "failed") throw new Error("the scene failed");
-        await control.run(0, 1);
+        await control.run(16, 1);
       }
       control.skip = true;
       const { links } = control;
