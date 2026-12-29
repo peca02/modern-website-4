@@ -4,34 +4,7 @@
  */
 const params = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
 
-/** `?perf=test` loads the site several times by itself, each time as a first visit, and keeps one log of all. */
-export const visits = 4;
-const testing = params.get("perf") === "test";
-const visit = Math.min(Math.max(Number(params.get("visit") ?? 0) || 0, 0), visits - 1);
-
-export const perf = { fresh: testing || params.get("perf") === "fresh", testing, visit };
-
-/** Milliseconds a visit waits with its scene, so the driver is done with the one before. */
-export const interlude = testing && visit > 0 ? 6000 : 0;
-
-const logKey = "holdfast-perf";
-
-/** Keeps this visit's log and goes on to the next one; true when there is none left. */
-export function nextVisit(): boolean {
-  if (!perf.testing) return true;
-  const kept = perf.visit === 0 ? "" : (window.sessionStorage.getItem(logKey) ?? "");
-  const all = `${kept}== visit ${perf.visit + 1}\n${lines.join("\n")}\n`;
-  window.sessionStorage.setItem(logKey, all);
-  if (perf.visit === visits - 1) return true;
-  const url = new URL(window.location.href);
-  url.searchParams.set("visit", String(perf.visit + 1));
-  window.location.replace(url);
-  return false;
-}
-
-export function wholeLog(): string {
-  return perf.testing ? (window.sessionStorage.getItem(logKey) ?? "") : lines.join("\n");
-}
+export const perf = { fresh: params.get("perf") === "fresh" };
 
 export const lines: string[] = [];
 

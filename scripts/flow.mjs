@@ -2024,42 +2024,6 @@ async function loadChecks(browserWithoutScene) {
     await context.close();
   };
 
-  // A driver that takes long for each program and still works on those reported ready: the page waits, and draws under a still sea.
-  const slowDriver = async () => {
-    const { context, page } = await visit(browser, { compiler: { each: 0.03, first: 0.6 } });
-    await page.waitForFunction(() => document.querySelector("[data-cover]")?.dataset.share !== undefined);
-    await page.evaluate(() => {
-      const canvas = document.querySelector("[data-cover] canvas");
-      const looks = [];
-      window.__looks = looks;
-      const timer = window.setInterval(() => {
-        if (document.documentElement.dataset.preloader !== "held") window.clearInterval(timer);
-        else looks.push([performance.now(), canvas.toDataURL()]);
-      }, 100);
-    });
-    await reaches(page, "opening");
-    const { stillFrom, moves, draws } = await page.evaluate(() => {
-      const looks = window.__looks;
-      const until = window.__opening.find(({ state }) => state === "opening").at * 1000;
-      // The longest while in which every look was the same.
-      let from = 0;
-      let longest = [0, 0];
-      looks.forEach(([, picture], i) => {
-        if (picture !== looks[from][1]) from = i;
-        if (looks[i][0] - looks[from][0] > longest[1] - longest[0]) longest = [looks[from][0], looks[i][0]];
-      });
-      return { stillFrom: longest[0], moves: new Set(looks.map(([, picture]) => picture)).size, draws: window.__draws.filter((at) => at > looks[0][0] + 2500 && at < until - 150) };
-    });
-    await reaches(page, "released", 20);
-    const { at } = (await openingOf(page)).find(({ state }) => state === "opening");
-    check(
-      "load on a slow driver the first draws wait for it, and the sea lies still before them",
-      at > 8 && moves > 20 && draws.length > 0 && draws.every((draw) => draw > stillFrom - 150),
-      `opening after ${at.toFixed(1)} s, still from ${(stillFrom / 1000).toFixed(1)} s, the first draws from ${((draws[0] ?? 0) / 1000).toFixed(1)} s`,
-    );
-    await context.close();
-  };
-
   const stalled = async () => {
     const { context, page } = await visit(browser, { compiler: { each: 0.02, late: 14, gap: 15 } });
     await reaches(page, "released", 30);
@@ -2141,7 +2105,7 @@ async function loadChecks(browserWithoutScene) {
 
   try {
     // Two at a time: the scene is built on the processor here.
-    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere).then(slowDriver)]);
+    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere)]);
   } finally {
     await browser.close();
   }

@@ -4,22 +4,20 @@
 /**
  * Runs in the page before its own scripts, so it uses nothing from outside itself. Offers KHR_parallel_shader_compile and
  * answers that the programs are ready one after another, `each` seconds apart; from program number `late` on they come
- * `gap` seconds later (null: never). `first`: seconds the first one takes, by which the page tells a slow driver. Nothing is
- * drawn, which on the CPU would take the time; window.__draws keeps when something would have been.
+ * `gap` seconds later (null: never). Nothing is drawn, which on the CPU would take the time.
  */
-export function slowCompiler({ each, late = Infinity, gap = null, first = each }) {
+export function slowCompiler({ each, late = Infinity, gap = null }) {
   const completion = 0x91b1;
   const extension = "KHR_parallel_shader_compile";
   const gl = WebGL2RenderingContext.prototype;
   const ready = new WeakMap();
   let last = 0;
   let made = 0;
-  window.__draws = [];
   const wrap = (name, make) => {
     gl[name] = make(gl[name]);
   };
   wrap("linkProgram", (original) => function (program) {
-    last = Math.max(last, performance.now()) + (made === 0 ? first : each) * 1000;
+    last = Math.max(last, performance.now()) + each * 1000;
     made += 1;
     ready.set(program, made < late ? last : gap === null ? Infinity : last + gap * 1000);
     return original.call(this, program);
@@ -33,11 +31,7 @@ export function slowCompiler({ each, late = Infinity, gap = null, first = each }
   wrap("getSupportedExtensions", (original) => function () {
     return [...original.call(this), extension];
   });
-  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) {
-    wrap(name, () => () => {
-      window.__draws.push(performance.now());
-    });
-  }
+  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) wrap(name, () => () => undefined);
 }
 
 /**

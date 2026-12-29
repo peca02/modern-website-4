@@ -15,9 +15,6 @@ import { smoothstep } from "@/lib/track";
 /** How the lines follow the loading: seconds they lag behind it, the least they take from the horizon to the visitor, and the share at which they have all come. */
 const follow = { lag: 0.4, least: 1, whole: 0.96 } as const;
 
-/** Seconds in which the sea comes to rest before the scene's first draws, and wakes again as the page opens. */
-const rests = { falls: 0.9, wakes: 1.2 } as const;
-
 /** Nearer to the story's start than this the page opens out of the lines; elsewhere they lift off it like the fog of a jump. */
 const startWithin = 0.02;
 
@@ -74,9 +71,6 @@ export function Preloader() {
     const jumped = watchJumps();
     let tone = openingTone();
     let share = 0;
-    /** How far the sea has come to rest, 0 to 1. */
-    let rest = 0;
-    let drawn = false;
     let shown = "";
     let clock = store.clock.time;
     let going: gsap.core.Animation | null = null;
@@ -95,8 +89,6 @@ export function Preloader() {
       window.removeEventListener("resize", measure);
       store.opening.texts = true;
       store.opening.cleared = 1;
-      store.opening.hush = false;
-      store.opening.pace = 1;
       html.dataset.preloader = "released";
       html.style.removeProperty("--color-opening");
       surface.width = 0;
@@ -115,7 +107,6 @@ export function Preloader() {
         undefined,
         enters.text * duration.tide,
       );
-      timeline.to(store.opening, { pace: 1, duration: rests.wakes, ease: ease.flat }, 0);
       // A visitor who has already come to it with the keyboard keeps it.
       if (header && !header.matches(":has(:focus-visible)")) {
         gsap.set(header, { opacity: 0 });
@@ -129,7 +120,6 @@ export function Preloader() {
     const lift = () => {
       const { ease, duration } = motion();
       store.opening.texts = true;
-      store.opening.pace = 1;
       going = gsap.to(layer, { opacity: 0, duration: store.motion === "still" ? duration.beat : duration.set, ease: ease.set, onComplete: release, clearProps: "opacity" });
       html.dataset.preloader = "lifting";
     };
@@ -148,19 +138,12 @@ export function Preloader() {
         html.style.setProperty("--color-opening", rgbToCss(pageColour(tone)));
       }
 
-      // The first draws can hold up all that moves on the page (scene/Readiness.tsx), so the sea lies still before they do.
-      if (store.opening.hush && !going) {
-        rest = still ? 1 : Math.min(rest + seconds / rests.falls, 1);
-        store.opening.pace = 1 - smoothstep(0, 1, rest);
-      }
-      const resting = rest === 1 && !going;
-
       // Until the scene draws, the clock its sea lives on runs here.
-      if (!store.clock.frozen && !still && store.clock.time === clock) store.clock.time += seconds * store.opening.pace;
+      if (!store.clock.frozen && !still && store.clock.time === clock) store.clock.time += seconds;
       clock = store.clock.time;
 
       if (still || store.clock.frozen) share = progress;
-      else if (!resting || released) share = Math.min(share + Math.min((progress - share) * eased(seconds, follow.lag), seconds / follow.least), 1);
+      else share = Math.min(share + Math.min((progress - share) * eased(seconds, follow.lag), seconds / follow.least), 1);
 
       const come = share.toFixed(2);
       if (come !== shown) layer.dataset.share = come;
@@ -181,7 +164,7 @@ export function Preloader() {
 
       const { inside, x, y } = store.pointer;
       const near = eased(seconds, ripples.follow);
-      const level = inside && !still ? 1 - rest : 0;
+      const level = inside && !still ? 1 : 0;
       pointer.x = pointer.level < 0.01 ? x : pointer.x + (x - pointer.x) * near;
       pointer.y = pointer.level < 0.01 ? y : pointer.y + (y - pointer.y) * near;
       pointer.level += (level - pointer.level) * eased(seconds, ripples.rise);
@@ -190,15 +173,11 @@ export function Preloader() {
       const opening = html.dataset.preloader === "opening";
       const leave = opening ? cleared : 0;
       if (ground.current) ground.current.style.opacity = String(1 - smoothstep(0, groundGoes, leave));
-      // At rest nothing changes, and what is not drawn anew leaves the graphics card to the scene.
-      if (resting && drawn && !released) return;
-      drawn = resting;
       lines.draw(context, {
         position: opening || atStart ? position : 0,
         time: still ? 0 : store.clock.time,
         share,
         leave,
-        swell: 1 - smoothstep(0, 1, rest),
         waveCount: tiers[store.tier].waves,
         pointer: { ...pointer, level: pointer.level * (1 - leave) },
         ink: relativeLuminance(pageColour(tone)) < nightLuminance ? night : day,

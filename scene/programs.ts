@@ -17,7 +17,6 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
-import { log } from "@/lib/perf";
 
 /**
  * The scene's programs, all made ready before the page opens (scene/Readiness.tsx): compiled first, then each drawn once out
@@ -154,40 +153,15 @@ function programOf(gl: WebGLRenderer, { material }: Part): unknown {
   return typeof properties === "object" && properties !== null && "currentProgram" in properties ? properties.currentProgram : material;
 }
 
-/** Whether the browser makes programs in the background and tells when they are ready. */
-export function makesInBackground(gl: WebGLRenderer): boolean {
-  return gl.getContext().getExtension("KHR_parallel_shader_compile") !== null;
-}
-
-/**
- * Makes one part's program alone and draws it, and gives the seconds that takes over drawing it again: what a program costs
- * the driver of this computer.
- */
-export async function priceOfOne(gl: WebGLRenderer, scene: Scene, camera: Camera): Promise<number> {
-  const part = sceneParts(scene)[0];
-  if (!part) return 0;
-  const started = performance.now();
-  const target = chainPrograms.buffer ? new WebGLRenderTarget(1, 1, { type: HalfFloatType }) : null;
-  gl.setRenderTarget(target);
-  const ready = part.objects.map((object) => gl.compileAsync(object, camera, scene));
-  gl.setRenderTarget(null);
-  await Promise.all(ready);
-  target?.dispose();
-  await drawOnce(gl, scene, camera, 0, () => undefined, 1);
-  const known = performance.now();
-  await drawOnce(gl, scene, camera, 0, () => undefined, 1);
-  return Math.max(known - started - (performance.now() - known), 0) / 1000;
-}
-
 /** The corner of the surface the first draws go to, in pixels: they are never seen. */
 const corner = 16;
 
 /**
  * Draws every part of the scene once, out of sight, also those hidden until their chapter, onto the surface and into the
  * shadow map they will draw to: one part at a time, each program's first draw waited for, so the browser's graphics thread is
- * free between them. `first`: only the first so many parts.
+ * free between them.
  */
-export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number, report: Report, first = Infinity): Promise<void> {
+export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number, report: Report): Promise<void> {
   const parts = sceneParts(scene);
   const { buffer } = chainPrograms;
   const objects = parts.flatMap((part) => part.objects);
@@ -208,7 +182,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
   try {
     for (const object of objects) object.layers.disableAll();
     buffer?.viewport.set(0, 0, corner, corner);
-    for (const [index, part] of parts.slice(0, first).entries()) {
+    for (const [index, part] of parts.entries()) {
       for (const object of part.objects) object.layers.enable(0);
       if (shadowMapSize > 0) {
         scene.traverse((object) => {
@@ -217,7 +191,6 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
           object.shadow.needsUpdate = true;
         });
       }
-      const started = performance.now();
       gl.setRenderTarget(buffer);
       gl.render(scene, camera);
       gl.setRenderTarget(null);
@@ -226,8 +199,6 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
       if (drawn.has(program)) continue;
       drawn.add(program);
       await finished(gl);
-      const took = performance.now() - started;
-      if (took > 100) log(`first draw ${index}: ${Math.round(took)} ms`);
       report((index + 1) / parts.length);
     }
     await finished(gl);

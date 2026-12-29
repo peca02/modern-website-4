@@ -133,11 +133,9 @@ export type Store = {
   jump: { count: number; drawn: number; fog: number; tone: number };
   /**
    * The page's opening (components/Preloader.tsx): whether the chapters' texts may stand yet, and how far the first frame
-   * has come out of the preloader's fog, 0 to 1 (scene/direction.ts openingFog); 1 when it opens without that. `hush` asks
-   * the preloader's sea to come to rest before the scene's first draws (scene/Readiness.tsx), and `pace` is how fast the
-   * scene clock runs, 0 once it has and 1 whenever the page stands open.
+   * has come out of the preloader's fog, 0 to 1 (scene/direction.ts openingFog); 1 when it opens without that.
    */
-  opening: { texts: boolean; cleared: number; hush: boolean; pace: number };
+  opening: { texts: boolean; cleared: number };
   motion: MotionVariant;
   clock: {
     /** Scene time in seconds; frozen when ?clock= is set. */
@@ -166,7 +164,7 @@ export const store: Store = {
   storm: { shift: 0, set: false },
   sound: { enabled: false },
   jump: { count: 0, drawn: 0, fog: 0, tone: 0 },
-  opening: { texts: false, cleared: 1, hush: false, pace: 1 },
+  opening: { texts: false, cleared: 1 },
   motion: "full",
   clock: { time: 0, frozen: false },
 };
