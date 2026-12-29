@@ -21,10 +21,17 @@ export function PerfLog({ build }: Readonly<{ build: string }>) {
     let open = false;
     let tier = "";
     let id = 0;
+    let state = "";
+    let count = "";
     const tick = () => {
       const now = performance.now();
-      if (now - last > 45) log(`frame of ${Math.round(now - last)} ms at ${store.story.position.toFixed(2)}${hidden ? " (hidden)" : ""}`);
+      if (now - last > 45) log(`frame of ${Math.round(now - last)} ms at ${store.story.position.toFixed(2)}, ${state}, ${count}${hidden ? " (hidden)" : ""}`);
       last = now;
+      count = document.querySelector("[data-loading]")?.textContent ?? "";
+      if (dataset.preloader && dataset.preloader !== state) {
+        state = dataset.preloader;
+        log(`${state}, ${count}`);
+      }
       hidden = document.hidden;
       if (dataset.tier && dataset.tier !== tier) {
         tier = dataset.tier;
