@@ -33,8 +33,9 @@ const weights: Readonly<Record<LoadPhase, number>> = { code: 0.05, context: 0.02
 const atStart = 1 - loadPhases.reduce((sum, phase) => sum + weights[phase], 0);
 
 /**
- * The preloader lets go when nothing has arrived for this long, counted only while the page is alive and on screen. Up to
- * 10 s passed between two programs on the owner's computer.
+ * The preloader lets go when nothing has arrived for this long, counted only while the page is on screen and gets its
+ * frames: the graphics driver can hold up the whole page for as long (20 s on the owner's computer), and that is no
+ * stalled load. Up to 10 s passed between two programs there.
  */
 export const stallSeconds = 20;
 const watchMs = 500;
@@ -90,9 +91,14 @@ export function startLoadClock(opened: boolean): void {
   started = true;
   if (opened) released = "stalled";
   else {
-    // Counted in ticks: a page whose thread was held up, or that lay in the background, has not stalled for it.
+    // Counted in ticks: a page whose thread or frames were held up, or that lay in the background, has not stalled for it.
+    let framed = true;
     watch = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" || !framed) return;
+      framed = false;
+      window.requestAnimationFrame(() => {
+        framed = true;
+      });
       quiet += watchMs / 1000;
       if (quiet < stallSeconds) return;
       released ??= "stalled";
