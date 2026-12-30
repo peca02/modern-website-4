@@ -71,6 +71,12 @@
 //   without WebGL and when the scene's code does not arrive, and by itself when no code does; a page reloaded by night and
 //   one opened at a chapter's link are covered in that place's colour from the first frame and lift there with the text
 //   standing; with reduced motion the lines stand still and give way at once.
+//   cursor: the visitor's own cursor, over a live scene that is not drawn: the native one while the page loads, for touch,
+//   without WebGL and after a lost context; then the system's dot over everything and the ring, which follows it without
+//   passing it and rests on it; larger over what can be used, also when the page moves under a mouse that rests, but not
+//   over a closed control; drawn in while pressed, through a drag too; its colour over sky, reef, sea, text, evening sky
+//   and night; gone when the pointer leaves, a finger taps or a link is dragged away, and back at once where the pointer
+//   comes in; one ring through a jump; over the phones' list; with reduced motion on the dot in every frame.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
 //   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
 //   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
@@ -1959,8 +1965,8 @@ async function reloadChecks(browser) {
 }
 
 /** Opens the page as a first visitor does, and records its opening. */
-async function visit(browser, { compiler = { each: 0.08 }, viewport = { width: 1024, height: 640 }, reducedMotion = "no-preference", hash = "", block = null, before = null } = {}) {
-  const context = await browser.newContext({ viewport, reducedMotion });
+async function visit(browser, { compiler = { each: 0.08 }, viewport = { width: 1024, height: 640 }, reducedMotion = "no-preference", hash = "", block = null, before = null, hasTouch = false, isMobile = false } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion, hasTouch, isMobile });
   const page = await context.newPage();
   page.on("pageerror", (error) => console.error(`page error: ${error.message}`));
   if (compiler) await page.addInitScript(slowCompiler, compiler);
@@ -2154,6 +2160,222 @@ async function loadChecks(browserWithoutScene) {
 
 const answerInWords = "The light on the right is Holdfast. It flashes three times every 15 seconds, and neither of the others does.";
 
+/** What the visitor's cursor is now: the system's part, the ring's place on the screen, its radius and how much of it shows. */
+const cursorState = (page) =>
+  page.evaluate(() => {
+    const ring = document.querySelector("[data-cursor-ring]");
+    const rect = ring.getBoundingClientRect();
+    const cursors = new Set(Array.from(document.querySelectorAll("body, header a, header button, label, [data-crank-control], [data-text]"), (element) => getComputedStyle(element).cursor.slice(0, 9)));
+    return {
+      own: document.documentElement.dataset.cursor ?? null,
+      native: [...cursors].sort().join(),
+      shows: getComputedStyle(ring).display === "none" ? 0 : Number(getComputedStyle(ring).opacity),
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+      radius: Number(ring.querySelector("circle").getAttribute("r")),
+      over: ring.matches(":popover-open"),
+    };
+  });
+
+/** Waits until the ring rests on a point with a radius (or has gone, without one) and returns whether it did, with its state. */
+async function ringRests(page, x, y, radius, own = null) {
+  let state = null;
+  for (let i = 0; i < 60; i += 1) {
+    state = await cursorState(page);
+    const there = radius === null ? state.shows === 0 : state.shows === 1 && Math.hypot(state.x - x, state.y - y) < 0.1 && Math.abs(state.radius - radius) < 0.06;
+    if (there && (own === null || state.own === own)) return { ok: true, detail: JSON.stringify(state) };
+    await page.waitForTimeout(50);
+  }
+  return { ok: false, detail: `wanted ${radius} at ${x}, ${y} ${own ?? ""}: ${JSON.stringify(state)}` };
+}
+
+/** The ring's places over the next frames, one entry a frame. */
+const recordRing = (page, frames) =>
+  page.evaluate((count) => {
+    const ring = document.querySelector("[data-cursor-ring]");
+    window.__ring = new Promise((done) => {
+      const seen = [];
+      const look = () => {
+        const rect = ring.getBoundingClientRect();
+        seen.push([Math.round((rect.left + rect.width / 2) * 10) / 10, Number(ring.style.opacity)]);
+        if (seen.length < count) requestAnimationFrame(look);
+        else done(seen);
+      };
+      requestAnimationFrame(look);
+    });
+  }, frames);
+
+const plainRing = 14;
+const largerRing = 14 * 1.35;
+const pressedShare = 0.86;
+
+async function cursorChecks(browserWithoutScene) {
+  const browser = await chromium.launch();
+  const middle = (box) => [box.x + box.width / 2, box.y + box.height / 2];
+  const rests = async (name, page, x, y, radius, own) => {
+    const { ok, detail } = await ringRests(page, x, y, radius, own);
+    check(`cursor ${name}`, ok, ok ? "" : detail);
+  };
+  const opened = async (options = {}) => {
+    const { context, page } = await visit(browser, { compiler: { each: 0.01 }, viewport: { width: 1440, height: 900 }, ...options });
+    await reaches(page, "released");
+    return { context, page };
+  };
+
+  const plain = async () => {
+    const { context, page } = await visit(browser, { compiler: { each: 0.03 }, viewport: { width: 1440, height: 900 } });
+    await reaches(page, "held");
+    await page.mouse.move(700, 200);
+    await page.waitForFunction(() => Number(document.querySelector("[data-cover]").dataset.share ?? 0) > 0.2);
+    const loading = await cursorState(page);
+    check("cursor the native one stays while the page loads", loading.own === null && loading.shows === 0 && loading.native.includes("pointer"), JSON.stringify(loading));
+    await reaches(page, "released");
+    await page.mouse.move(702, 202);
+    await rests("over the live scene the ring rests on the dot, chart-ink over the sky", page, 702, 202, plainRing, "ink");
+    const live = await cursorState(page);
+    check("cursor the system draws the dot over everything", live.native === "image-set", live.native);
+
+    await recordRing(page, 40);
+    await page.mouse.move(1002, 202);
+    const ride = (await page.evaluate(() => window.__ring)).map(([x]) => x);
+    const between = new Set(ride.filter((x) => x > 702.5 && x < 1001.5));
+    check("cursor the ring follows a little late and never passes the dot", between.size >= 2 && ride.every((x, i) => i === 0 || x >= ride[i - 1]) && ride.at(-1) === 1002, ride.join(" "));
+
+    const link = middle(await page.locator('header a[href="#low-water"]').first().boundingBox());
+    await page.mouse.move(...link);
+    await rests("the ring is larger over a link", page, ...link, largerRing);
+    await page.mouse.move(702, 202);
+    await page.mouse.down();
+    await rests("the ring draws in while pressed", page, 702, 202, plainRing * pressedShare);
+    await page.mouse.up();
+    await rests("the ring goes back when let go", page, 702, 202, plainRing);
+
+    await page.mouse.move(702, -20);
+    await rests("the ring goes when the pointer leaves the page", page, 0, 0, null);
+    await recordRing(page, 12);
+    await page.mouse.move(300, 700);
+    const back = (await page.evaluate(() => window.__ring)).filter(([, opacity]) => opacity > 0);
+    check("cursor the ring comes back where the pointer comes in", back.length > 0 && back.every(([x]) => x === 300), JSON.stringify(back));
+
+    const chapter = page.locator('header a[href="#night"]');
+    const night = middle(await chapter.boundingBox());
+    await page.mouse.move(...night);
+    await page.mouse.down();
+    await page.mouse.move(night[0] - 60, night[1] + 40, { steps: 6 });
+    await rests("the ring goes while the browser drags a link away", page, 0, 0, null);
+    await page.mouse.up();
+    await page.mouse.move(...night);
+    await rests("the ring is back after it", page, ...night, largerRing);
+    await page.mouse.click(...night);
+    const place = await landed(page, 7);
+    await page.mouse.move(900, 300);
+    await rests("after a jump into the night one ring, in the lamp colour", page, 900, 300, plainRing, "lamp");
+    check("cursor the jump arrived", Math.abs(place.story - 7) < 0.01, JSON.stringify(place));
+
+    await page.evaluate(() => document.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await page.waitForSelector('html[data-scene="failed"]', { state: "attached", timeout: 10_000 });
+    await rests("the ring goes with the scene's context", page, 0, 0, null);
+    const lost = await cursorState(page);
+    check("cursor the native one is back without the scene", lost.own === null && lost.native.includes("pointer"), JSON.stringify(lost));
+    await context.close();
+  };
+
+  const colours = async () => {
+    const { context, page } = await opened();
+    // Story position, a point of the screen, the colour, and what stands there.
+    for (const [position, x, y, own, what] of [
+      [0.8, 900, 150, "ink", "over the morning sky"],
+      [0.8, 900, 600, "lamp", "over the wet reef"],
+      [0.8, 620, 760, "ink", "over the pale sea"],
+      [0.8, 160, 470, "ink", "over the hero's text"],
+      [3.5, 1200, 700, "lamp", "over the day sea"],
+      [3.5, 160, 440, "lamp", "over a text on deeper water"],
+      [5.45, 1100, 120, "ink", "over the bright evening sky"],
+      [5.45, 300, 120, "lamp", "over that sky in the text's shade"],
+      [10.8, 900, 200, "lamp", "over the last night"],
+    ]) {
+      await scrollToStory(page, position);
+      await page.mouse.move(x, y);
+      await rests(`${own === "ink" ? "chart-ink" : "lamp"} ${what}`, page, x, y, plainRing, own);
+    }
+    await context.close();
+  };
+
+  const controls = async () => {
+    const { context, page } = await opened();
+    await scrollToStory(page, 2.4);
+    const box = page.locator("[data-stone-control]");
+    const [x, y] = middle(await box.boundingBox());
+    await page.mouse.move(x, y);
+    await rests("a closed control does not make the ring larger", page, x, y, plainRing);
+    await scrollToStory(page, 2.65);
+    await rests("the ring grows when the control opens under a resting mouse", page, x, y, largerRing);
+    await page.mouse.down();
+    await page.mouse.move(x + 200, y - 10, { steps: 4 });
+    await rests("a drag keeps the ring on the pointer, drawn in", page, x + 200, y - 10, largerRing * pressedShare);
+    await page.mouse.up();
+    await rests("and lets it go where it ends", page, x + 200, y - 10, plainRing);
+    await context.close();
+  };
+
+  const list = async () => {
+    const { context, page } = await opened({ viewport: { width: 800, height: 1000 } });
+    const button = middle(await page.locator("header button").first().boundingBox());
+    await page.mouse.move(...button);
+    await page.mouse.click(...button);
+    await page.mouse.move(300, 500);
+    await ringRests(page, 300, 500, plainRing);
+    const open = await cursorState(page);
+    check("cursor the ring lies over the open list of chapters", open.over && open.shows === 1 && Math.hypot(open.x - 300, open.y - 500) < 0.1, JSON.stringify(open));
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("header nav").matches(":popover-open"));
+    const closed = await cursorState(page);
+    check("cursor and stays when the list closes", !closed.over && closed.shows === 1 && Math.hypot(closed.x - 300, closed.y - 500) < 0.1, JSON.stringify(closed));
+    await context.close();
+  };
+
+  const still = async () => {
+    const { context, page } = await opened({ reducedMotion: "reduce" });
+    await page.mouse.move(702, 202);
+    await ringRests(page, 702, 202, plainRing);
+    await recordRing(page, 20);
+    await page.mouse.move(1002, 202);
+    const ride = (await page.evaluate(() => window.__ring)).map(([x]) => x);
+    check("cursor with reduced motion the ring is on the dot at once", ride.every((x) => x === 702 || x === 1002) && ride.at(-1) === 1002, ride.join(" "));
+    await context.close();
+  };
+
+  const touch = async () => {
+    const phone = await opened({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    await phone.page.touchscreen.tap(200, 300);
+    const tapped = await cursorState(phone.page);
+    check("cursor none of it on a touch screen", tapped.own === null && tapped.shows === 0, JSON.stringify(tapped));
+    await phone.context.close();
+    const both = await opened({ hasTouch: true });
+    await both.page.mouse.move(702, 202);
+    await ringRests(both.page, 702, 202, plainRing);
+    await both.page.touchscreen.tap(400, 300);
+    await rests("the ring goes when a finger takes over from the mouse", both.page, 0, 0, null);
+    await both.context.close();
+  };
+
+  const without = async () => {
+    const { context, page } = await open(browserWithoutScene);
+    await page.mouse.move(702, 202);
+    await page.waitForTimeout(300);
+    const state = await cursorState(page);
+    check("cursor the native one stays without WebGL", state.own === null && state.shows === 0 && state.native.includes("pointer"), JSON.stringify(state));
+    await context.close();
+  };
+
+  try {
+    await Promise.all([plain(), colours(), controls()]);
+    await Promise.all([list(), still(), touch(), without()]);
+  } finally {
+    await browser.close();
+  }
+}
+
 async function nojsChecks(browser) {
   const screens = [["at the margin", 1440, 900], ["in the page", 375, 812], ["in the page", 768, 1024]];
   await Promise.all(screens.map(async ([place, width, height]) => {
@@ -2232,7 +2454,7 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, nojs: nojsChecks };
+const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

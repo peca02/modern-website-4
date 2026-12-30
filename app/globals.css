@@ -91,7 +91,21 @@
 @custom-variant night (&:where([data-night], [data-night] *));
 /* Where the chapter scale stands at the right margin: a precise pointer, which can hover its names, and room for them. */
 @custom-variant margin-scale (@media (min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine));
+/* The visitor's own cursor stands in for the native one, in either of its colours (components/Cursor.tsx). */
+@custom-variant own-cursor (&:where([data-cursor], [data-cursor] *));
 @custom-variant in-data-pinned (&:where([data-pinned] *));
+
+/*
+ * The visitor's own cursor (components/Cursor.tsx): its dot, drawn by the system, so it never lags. Every element takes it,
+ * also those that ask for a cursor of their own; the ring round it says what can be used.
+ */
+@utility cursor-dot {
+  cursor: var(--cursor-dot), default;
+
+  & * {
+    cursor: inherit !important;
+  }
+}
 
 @utility type-display {
   font-family: var(--font-serif);

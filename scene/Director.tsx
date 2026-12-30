@@ -6,8 +6,11 @@ import { PerspectiveCamera, SRGBColorSpace, Vector3, type Color, type Directiona
 import { chapterIds, chapterPlacement } from "@/lib/beats";
 import { closingProgress, closingShown, createReadings, readingsAt } from "@/lib/build";
 import { gsap, motion } from "@/lib/gsap";
+import { standsOverDark } from "@/lib/ground";
 import { advanceLens, facePanel } from "@/lib/light";
 import { lamp as lanternLamp, weightAt } from "@/lib/lighthouse/lantern";
+import { reefHeight } from "@/lib/lighthouse/reef";
+import { tideHeight } from "@/lib/lighthouse/tide";
 import { bed } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { tiers } from "@/lib/quality";
@@ -53,6 +56,27 @@ function glowFreeAt(row: number, height: number): number {
   return free;
 }
 
+/** The reef above the water lies within these metres of its middle and under this height (lib/lighthouse/reef.ts); a look is followed through them in so many steps. */
+const reefBounds = { radius: 32, top: 4.6, steps: 48 } as const;
+
+/** Whether a look from the eye along `way` meets the rock above still water. */
+function meetsReef(eye: Vector3, way: Vector3, water: number): boolean {
+  if (way.y >= 0) return false;
+  // Where the look is inside the circle round the reef, and between its top and the water, in lengths of `way`.
+  const a = way.x * way.x + way.z * way.z;
+  const b = eye.x * way.x + eye.z * way.z;
+  const c = eye.x * eye.x + eye.z * eye.z - reefBounds.radius * reefBounds.radius;
+  const under = b * b - a * c;
+  if (under <= 0) return false;
+  const from = Math.max((-b - Math.sqrt(under)) / a, (reefBounds.top - eye.y) / way.y, 0);
+  const to = Math.min((-b + Math.sqrt(under)) / a, (water - eye.y) / way.y);
+  for (let i = 0; i <= reefBounds.steps && from < to; i += 1) {
+    const t = from + ((to - from) * i) / reefBounds.steps;
+    if (reefHeight(eye.x + t * way.x, eye.z + t * way.z) > eye.y + t * way.y) return true;
+  }
+  return false;
+}
+
 /**
  * Reads the store every frame and sets the camera with its lens shift and the atmosphere: sun, moon, stars, fog, clouds
  * and the horizon, whose radiance behind the text column is solved so that it displays as the page colour; and the one
@@ -69,7 +93,7 @@ export function Director() {
   const pose = useRef(createPose());
   const air = useRef(createAir());
   const storm = useRef(createStorm());
-  const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3() });
+  const scratch = useRef({ sun: new Vector3(), forward: new Vector3(), point: new Vector3(), probe: new Vector3(), look: new Vector3() });
   const moon = useRef({ direction: new Vector3(), light: 0, stars: 0 });
   const published = useRef("");
   const readings = useRef(createReadings());
@@ -113,7 +137,7 @@ export function Director() {
     updateHandLamp(camera, lamp.intensity, lamp.reach, lamp.fill);
 
     // The horizon straight ahead, and the direction along it behind the text column.
-    const { sun: sunDir, forward, point, probe } = scratch.current;
+    const { sun: sunDir, forward, point, probe, look } = scratch.current;
     camera.getWorldDirection(forward);
     forward.setY(0).normalize();
     point.copy(camera.position).addScaledVector(forward, 1e5).project(camera);
@@ -122,6 +146,9 @@ export function Director() {
     const aside = shape === "wide" && (placement === "side" || placement === "bottom");
     probe.set(aside ? sideColumnCentre * 2 - 1 : 0, horizonY, 0.5).unproject(camera).sub(camera.position).setY(0).normalize();
     const horizonRow = ((1 - horizonY) / 2) * height;
+    store.horizon = horizonRow;
+    const { pointer } = store;
+    pointer.overReef = pointer.inside && standsOverDark("rock") && meetsReef(camera.position, look.set(pointer.nx, pointer.ny, 0.5).unproject(camera).sub(camera.position), tideHeight(store.tide));
     const row = String(Math.round(horizonRow));
     if (row !== published.current) {
       document.documentElement.dataset.horizon = row;

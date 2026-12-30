@@ -40,6 +40,8 @@ export type Store = {
     /** Story units per second, signed. */
     velocity: number;
   };
+  /** The scene's horizon as a row of the screen in CSS pixels, which may lie outside it (scene/Director.tsx). */
+  horizon: number;
   pointer: {
     /** CSS pixels. */
     x: number;
@@ -48,6 +50,8 @@ export type Store = {
     nx: number;
     ny: number;
     inside: boolean;
+    /** Whether the reef stands behind it, while that matters for its colour (scene/Director.tsx). */
+    overReef: boolean;
   };
   viewport: {
     width: number;
@@ -147,7 +151,8 @@ export type Store = {
 export const store: Store = {
   scroll: { y: 0, max: 0, velocity: 0 },
   story: { position: 0, chapter: 0, fraction: 0, velocity: 0 },
-  pointer: { x: 0, y: 0, nx: 0, ny: 0, inside: false },
+  horizon: 0,
+  pointer: { x: 0, y: 0, nx: 0, ny: 0, inside: false, overReef: false },
   viewport: { width: 1, height: 1, dpr: 1, wide: true },
   tier: "high",
   tierForced: false,

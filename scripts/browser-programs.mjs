@@ -26,6 +26,17 @@ const display = ":78";
 /** Story positions apart, and the milliseconds the page stands at each: a change of text takes about a second. */
 const walk = { step: 0.17, stand: 430 };
 
+/** Takes the mouse across the page as a visitor does, with a press, and over a link of the header and off the page, so the cursor's ring moves, grows, draws in and goes. */
+async function wander(page, width, height) {
+  await page.mouse.move(width * 0.7, height * 0.8, { steps: 4 });
+  await page.mouse.down();
+  await page.mouse.move(width * 0.6, height * 0.2, { steps: 4 });
+  await page.mouse.up();
+  const link = await page.locator("header a").nth(1).boundingBox();
+  await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2, { steps: 4 });
+  await page.mouse.move(width * 0.5, -5, { steps: 3 });
+}
+
 async function measure(width) {
   const height = heights[width] ?? Math.round(width * 0.625);
   const browser = await chromium.launch({
@@ -54,6 +65,7 @@ async function measure(width) {
     for (let position = 0.1; position < 12; position += walk.step) {
       await at(position.toFixed(2));
       await page.evaluate((y) => window.scrollTo(0, y), pageScrollAt(bounds, position, height));
+      await wander(page, width, height);
       await page.waitForTimeout(walk.stand);
     }
     const ended = new Promise((resolve) => trace.once("Tracing.tracingComplete", resolve));

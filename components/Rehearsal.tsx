@@ -1,3 +1,4 @@
+import { CursorRing } from "@/components/CursorRing";
 import { FlareMark } from "@/components/FlareMark";
 import { placeClass, places, toneClass } from "@/components/Scrim";
 import { scrimTones } from "@/lib/beats";
@@ -5,8 +6,8 @@ import { hero } from "@/lib/content";
 
 /**
  * One of everything the page draws in a way of its own, for the preloader's rehearsal (lib/rehearsal.ts): texts that fade
- * and change their size, the flare on its way, the scrims, a label's line and dot, the scale's fill, the crank's dial and the
- * shade behind a text.
+ * and change their size, the flare on its way, the scrims, a label's line and dot, the scale's fill, the crank's dial, the
+ * shade behind a text and the cursor's ring.
  * It lies under the preloader's ground, which hides it, and all of it inside the frame: what is outside is never drawn.
  */
 export function Rehearsal() {
@@ -45,6 +46,9 @@ export function Rehearsal() {
               <line x1="56" y1="56" x2="56" y2="12" vectorEffect="non-scaling-stroke" transform="rotate(37 56 56)" className="stroke-current stroke-2" />
             </svg>
           </div>
+        </div>
+        <div data-rehearse="glides fades" className="size-12 will-change-transform">
+          <CursorRing />
         </div>
         <div data-rehearse="fades">
           <p className="type-body shade-text">{hero.wordmark}</p>

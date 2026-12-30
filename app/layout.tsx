@@ -34,7 +34,7 @@ const hold: HoldOptions = {
 /** The inline script comes first and marks <html> before anything is painted, which React would otherwise report. */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${newsreader.variable} bg-page held:bg-opening`} suppressHydrationWarning>
+    <html lang="en" className={`${newsreader.variable} bg-page held:bg-opening own-cursor:cursor-dot`} suppressHydrationWarning>
       <body className="text-chart-ink antialiased selection:bg-lamp selection:text-chart-ink night:text-lamp">
         <script dangerouslySetInnerHTML={{ __html: `(${holdPage.toString()})(${JSON.stringify(hold)})` }} />
         {children}

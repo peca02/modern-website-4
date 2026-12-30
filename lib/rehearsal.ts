@@ -67,6 +67,7 @@ export function rehearse(stage: Element, seen: { moves: readonly Element[]; fade
   timeline
     .fromTo(stage.querySelectorAll("[data-rehearse~=fades]"), { opacity: 0.2 }, { opacity: 0.8 }, 0)
     .fromTo(stage.querySelectorAll("[data-rehearse~=moves]"), { x: 0, y: 0, scale: 1.4 }, { x: -120.3, y: 60.7, scale: 1 }, 0)
+    .fromTo(stage.querySelectorAll("[data-rehearse~=glides]"), { x: 0, y: 0 }, { x: 30.3, y: 20.7 }, 0)
     .fromTo(stage.querySelectorAll("[data-rehearse~=fills]"), { scaleY: 0.013 }, { scaleY: 0.87 }, 0)
     .to(seen.moves, { x: unseen.x, y: unseen.y, clearProps: "transform" }, 0)
     .to(seen.fades, { opacity: unseen.opacity, clearProps: "opacity" }, 0);

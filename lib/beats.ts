@@ -757,11 +757,17 @@ export const scrims: Readonly<Record<"wide" | "portrait", Readonly<Record<Chapte
 /** The header's elements that stay on screen over the whole story: the wordmark, and the chapter scale or its button. */
 export type FixedElement = "wordmark" | "scale";
 
+/** What stands behind the pointer where no text does: the reef, and the rest of the frame above the horizon and below it (lib/ground.ts pointsAtDark). */
+export type SeenGround = "sky" | "sea" | "rock";
+
+/** The wet reef stands dark in the thinning fog, over the pale sea, until the section's pale cut face takes its place. */
+const darkReef = [at("low-water", 0.55), textStart("courses")] as const;
+
 /**
  * Where the sea or the night stands behind them, by the screen's shape: there they take the lamp colour over the live
  * scene, elsewhere, over fog and bright sky, chart-ink (lib/ground.ts; docs/ART_DIRECTION.md, Page tone and palette).
  */
-export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<FixedElement, readonly (readonly [from: number, to: number])[]>>>> = {
+export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<FixedElement | SeenGround, readonly (readonly [from: number, to: number])[]>>>> = {
   wide: {
     // It stands on the text's scrim, whose tone goes over where Courses' text comes.
     wordmark: [[textStart("courses"), onward]],
@@ -769,6 +775,13 @@ export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<F
       [at("foundation", 0.92), at("lantern", 0.295)],
       [at("lantern", 0.585), onward],
     ],
+    // Fog and its scrim, then the sunlit sea under the text's; the sky is in the frame again as the lantern rises into it, bright until the sun is low.
+    sky: [
+      [textStart("courses"), at("lantern", 0.295)],
+      [at("lantern", 0.585), onward],
+    ],
+    sea: [[textStart("courses"), onward]],
+    rock: [darkReef],
   },
   portrait: {
     wordmark: [
@@ -779,6 +792,9 @@ export const darkGrounds: Readonly<Record<"wide" | "portrait", Readonly<Record<F
       [at("courses", 0.05), at("lantern", 0.27)],
       [at("lantern", 0.75), onward],
     ],
+    sky: [[at("lantern", 0.75), onward]],
+    sea: [[textStart("foundation"), onward]],
+    rock: [darkReef],
   },
 };
 

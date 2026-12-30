@@ -2,6 +2,7 @@ import { AnchorLabels } from "@/components/AnchorLabels";
 import { Chapter } from "@/components/Chapter";
 import { ChapterTitle } from "@/components/ChapterTitle";
 import { CrankControl } from "@/components/CrankControl";
+import { Cursor } from "@/components/Cursor";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Fog } from "@/components/Fog";
 import { Footer } from "@/components/Footer";
@@ -36,6 +37,7 @@ export default function Home() {
       <AnchorLabels />
       <LightLabel />
       <Fog />
+      <Cursor />
       <ScrollStage footer={<Footer />}>
         <main id={storyId} tabIndex={-1} className="outline-none">
           <Chapter id="low-water">
