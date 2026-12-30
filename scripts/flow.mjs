@@ -2069,6 +2069,24 @@ async function loadChecks(browserWithoutScene) {
     }
   };
 
+  const heldUp = async () => {
+    // The graphics driver gives the page no frame for longer than a stalled load takes, and nothing arrives meanwhile.
+    const { context, page } = await visit(browser, { compiler: { each: 0.05, late: 14, gap: 24 }, before: () => {
+      const native = window.requestAnimationFrame.bind(window);
+      const from = performance.now() + 5000;
+      window.requestAnimationFrame = (callback) => {
+        const left = performance.now() < from ? 0 : from + 22_000 - performance.now();
+        if (left <= 0) return native(callback);
+        return window.setTimeout(() => native(callback), left);
+      };
+    } });
+    await reaches(page, "released", 60);
+    const seen = await openingOf(page);
+    const longest = Math.max(...seen.slice(1).map(({ at }, i) => at - seen[i].at));
+    check("load a page the driver holds up has not stalled: it opens out of its lines", longest > 20 && seen.some(({ state }) => state === "opening") && !seen.some(({ state }) => state === "lifting"), `held up for ${longest.toFixed(1)} s, ${[...new Set(seen.map(({ state }) => state))].join(", ")}`);
+    await context.close();
+  };
+
   const hidden = async () => {
     // A background tab draws no frames.
     const { context, page } = await visit(browser, { compiler: { each: 0.02 }, before: () => {
@@ -2128,7 +2146,7 @@ async function loadChecks(browserWithoutScene) {
 
   try {
     // Two at a time: the scene is built on the processor here.
-    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere).then(hidden)]);
+    await Promise.all([first().then(still), stalled().then(without), codeless().then(elsewhere).then(hidden), heldUp()]);
   } finally {
     await browser.close();
   }

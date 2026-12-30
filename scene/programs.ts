@@ -159,7 +159,8 @@ const corner = 16;
 /**
  * Draws every part of the scene once, out of sight, also those hidden until their chapter, onto the surface and into the
  * shadow map they will draw to: one part at a time, each program's first draw waited for, so the browser's graphics thread is
- * free between them.
+ * free between them. The last one also copies the buffer's depth out of its samples, as the chain does from when the lamp
+ * burns (scene/Post.tsx): through Direct3D that copy is a program too, which held the page up for a second there.
  */
 export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, shadowMapSize: number, report: Report): Promise<void> {
   const parts = sceneParts(scene);
@@ -178,6 +179,7 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
     object.frustumCulled = false;
   });
   const viewport = buffer?.viewport.clone();
+  const resolves = buffer?.resolveDepthBuffer ?? false;
   const drawn = new Set<unknown>();
   try {
     for (const object of objects) object.layers.disableAll();
@@ -193,6 +195,11 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
       }
       gl.setRenderTarget(buffer);
       gl.render(scene, camera);
+      if (buffer?.depthTexture && index === parts.length - 1) {
+        buffer.resolveDepthBuffer = true;
+        gl.render(scene, camera);
+        buffer.resolveDepthBuffer = resolves;
+      }
       gl.setRenderTarget(null);
       for (const object of part.objects) object.layers.disableAll();
       const program = programOf(gl, part);
@@ -204,6 +211,9 @@ export async function drawOnce(gl: WebGLRenderer, scene: Scene, camera: Camera, 
     await finished(gl);
   } finally {
     for (const undo of restore) undo();
-    if (buffer && viewport) buffer.viewport.copy(viewport);
+    if (buffer && viewport) {
+      buffer.viewport.copy(viewport);
+      buffer.resolveDepthBuffer = resolves;
+    }
   }
 }
