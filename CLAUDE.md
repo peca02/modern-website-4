@@ -115,7 +115,7 @@ Verified in the setup session and phase 0 (Node 22.23.5, npm 10.9.9):
 - /app: the route, globals.css, opengraph-image.tsx, icon.tsx.
 - /components: DOM components.
 - /scene: everything that touches three.
-- /lib: store, beats, content, palette, gsap, loadClock, quality, the lighthouse model.
+- /lib: store, beats, content, palette, gsap, loadClock, quality, the lighthouse model, the sound (lib/sound, loaded only after the visitor's click).
 - /hooks, /types.
 - /scripts: Playwright checks.
 - /docs: ART_DIRECTION.md, SESSION_SUMMARY.md.
