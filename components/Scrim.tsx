@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { edgeScrim, layout, railingScrim, scrims, scrimTones, textChapterAt, type ChapterId, type ScrimTone } from "@/lib/beats";
+import { cornerScrim, edgeScrim, layout, railingScrim, scrims, scrimTones, textChapterAt, type ChapterId, type ScrimTone } from "@/lib/beats";
 import { clockworkAt, zoomShare } from "@/lib/build";
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { standsOverDark } from "@/lib/ground";
@@ -81,7 +81,12 @@ export function Scrim() {
       const strength = needed * sample(textStrength, position);
       for (const tone of scrimTones) text.shown[tone] = lerp(text.from[tone], tone === textTone ? strength : 0, text.over);
       const overRailing = wide && width / height < layout.railingAspect;
-      const edgeStrength = Math.max(sample(edgeScrim[shape], position), overRailing ? sample(railingScrim, position) : 0);
+      const outOfEdge = wide && width < layout.cornerWidth;
+      const edgeStrength = Math.max(
+        sample(edgeScrim[shape], position),
+        overRailing ? sample(railingScrim, position) : 0,
+        outOfEdge ? sample(cornerScrim, position) : 0,
+      );
       for (const layer of layers) {
         if (!layer.element) continue;
         const share = layer.tone === "water" ? edge.water : 1 - edge.water;

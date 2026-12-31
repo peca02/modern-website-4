@@ -13,12 +13,15 @@ export const site = {
   credit: "Designed by Name Surname",
 } as const;
 
-/** The header (components/Header.tsx, ChapterIndex.tsx). `toStart` follows the wordmark for assistive technology alone. */
+/** The header (components/Header.tsx, SoundButton.tsx, ChapterIndex.tsx). `toStart` follows the wordmark for assistive technology alone. */
 export const header = {
   toStart: "to the start",
   skip: "Skip to the story",
   chapters: "Chapters",
   close: "Close",
+  /** The sound button gives the state it is in (components/SoundButton.tsx). */
+  soundOff: "Sound off",
+  soundOn: "Sound on",
 } as const;
 
 /** What the preloader writes under the name: how many of its lines stand, in percent (components/Preloader.tsx). */

@@ -2,13 +2,14 @@ import { ChapterIndex } from "@/components/ChapterIndex";
 import { chartBox, chartButton } from "@/components/chartBox";
 import { Ground } from "@/components/Ground";
 import { HeaderFlare } from "@/components/HeaderFlare";
+import { SoundButton } from "@/components/SoundButton";
 import { chapterIds } from "@/lib/beats";
 import { header, site } from "@/lib/content";
 import { chapterListId, storyId } from "@/lib/story";
 
 /**
  * The fixed header (docs/ART_DIRECTION.md, Site-wide elements), outside the smooth-scroll wrapper and above it: a skip
- * link that shows on focus, the wordmark, a link to the start, and the chapter index, which stands at the right margin
+ * link that shows on focus, the wordmark, a link to the start, the sound button, and the chapter index, which stands at the right margin
  * where a precise pointer can hover its names, and elsewhere opens from a button. All of them are links the browser
  * follows itself without JavaScript; with it components/Fog.tsx takes them over. Without it the wordmark scrolls away
  * with the page, whose text would pass under it, and the list stands open below it in place of the button, since a link
@@ -35,12 +36,13 @@ export function Header() {
           </span>
         </a>
       </Ground>
-      <Ground of="scale" className="margin-scale:hidden scriptless:hidden">
+      <Ground of="scale" className="flex gap-2 scriptless:hidden">
+        <SoundButton />
         <button
           type="button"
           popoverTarget={chapterListId}
           data-header-element=""
-          className={`${chartButton} pointer-events-auto`}
+          className={`${chartButton} pointer-events-auto margin-scale:hidden`}
         >
           {header.chapters}
         </button>

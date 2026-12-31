@@ -77,6 +77,9 @@
 //   over a closed control; drawn in while pressed, through a drag too; its colour over sky, reef, sea, text, evening sky
 //   and night; gone when the pointer leaves, a finger taps or a link is dragged away, and back at once where the pointer
 //   comes in; one ring through a jump; over the phones' list; with reduced motion on the dot in every frame.
+//   sound: nothing of it before the visitor's click; the button's name and state by mouse, keys and touch; the context
+//   running while on, resting when off and while the tab is hidden; the stones, the ratchet and the climax heard as they
+//   happen, but not on scrolling back, through a jump, nor afterwards when they happened with the sound off.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
 //   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
 //   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
@@ -1566,8 +1569,8 @@ async function headerChecks(browser) {
   const names = chapterIds.map((id, i) => `${i + 1} ${chapterTitles[id]}`);
   const links = byRole("link");
   check(
-    "header names the skip link, the wordmark and the eleven chapters, and no hidden button",
-    byRole("navigation").join() === "Chapters" && links.join(" | ") === ["Skip to the story", "Holdfast to the start", ...names].join(" | ") && byRole("button").length === 0,
+    "header names the skip link, the wordmark, the sound and the eleven chapters, and no hidden button",
+    byRole("navigation").join() === "Chapters" && links.join(" | ") === ["Skip to the story", "Holdfast to the start", ...names].join(" | ") && byRole("button").join() === "Sound off",
     `${links.join(" | ")}; buttons ${byRole("button").join(", ")}`,
   );
 
@@ -1587,7 +1590,7 @@ async function headerChecks(browser) {
   const left = await nameOpacity("rooms");
   await page.keyboard.press("Tab");
   const skip = await page.evaluate(() => ({ text: document.activeElement.textContent, opacity: getComputedStyle(document.activeElement).opacity }));
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Tab");
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press("Tab");
   await settled("rooms", "1");
   const focused = await nameOpacity("rooms");
   state = await headerState(page);
@@ -1723,9 +1726,9 @@ async function tabChecks(browser) {
   const inControl = (name) => page.evaluate((attribute) => document.activeElement.closest(`[data-${attribute}]`) !== null, name);
   const isClosed = (name) => page.evaluate((attribute) => document.querySelector(`[data-${attribute}] input`).getAttribute("aria-disabled") === "true", name);
 
-  // The whole way with Tab alone: the skip link, the wordmark, eleven chapters, then the three controls.
+  // The whole way with Tab alone: the skip link, the wordmark, the sound button, eleven chapters, then the three controls.
   const before = [];
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     await page.keyboard.press("Tab");
     before.push((await headerState(page)).focus);
   }
@@ -1737,7 +1740,7 @@ async function tabChecks(browser) {
   }
   check(
     "tab alone reaches the header's links and all three controls where each answers",
-    before.join() === ["#story", "#low-water", ...chapterIds.map((id) => `#${id}`)].join() && reached.every(({ ok }) => ok),
+    before.join() === ["#story", "#low-water", "button", ...chapterIds.map((id) => `#${id}`)].join() && reached.every(({ ok }) => ok),
     `${before.join(", ")}; ${JSON.stringify(reached)}`,
   );
   await page.keyboard.press("Space");
@@ -2320,7 +2323,7 @@ async function cursorChecks(browserWithoutScene) {
 
   const list = async () => {
     const { context, page } = await opened({ viewport: { width: 800, height: 1000 } });
-    const button = middle(await page.locator("header button").first().boundingBox());
+    const button = middle(await page.getByRole("button", { name: "Chapters" }).boundingBox());
     await page.mouse.move(...button);
     await page.mouse.click(...button);
     await page.mouse.move(300, 500);
@@ -2328,7 +2331,9 @@ async function cursorChecks(browserWithoutScene) {
     const open = await cursorState(page);
     check("cursor the ring lies over the open list of chapters", open.over && open.shows === 1 && Math.hypot(open.x - 300, open.y - 500) < 0.1, JSON.stringify(open));
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector("header nav").matches(":popover-open"));
+    // The ring leaves the top layer in the list's own event, a moment later.
+    await page.waitForFunction(() => !document.querySelector(":popover-open"), undefined, { timeout: 5_000 }).catch(() => undefined);
+    await ringRests(page, 300, 500, plainRing);
     const closed = await cursorState(page);
     check("cursor and stays when the list closes", !closed.over && closed.shows === 1 && Math.hypot(closed.x - 300, closed.y - 500) < 0.1, JSON.stringify(closed));
     await context.close();
@@ -2454,7 +2459,155 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
-const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, nojs: nojsChecks };
+/** In the page before its own code: keeps every AudioContext, measures what it plays, and counts the one-shot sounds. */
+function listen() {
+  window.__sound = { contexts: [], shots: [], hidden: false, meter: null };
+  Object.defineProperty(document, "hidden", { get: () => window.__sound.hidden });
+  const Native = window.AudioContext;
+  window.AudioContext = class extends Native {
+    constructor(...options) {
+      super(...options);
+      window.__sound.contexts.push(this);
+    }
+  };
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode) {
+      const meter = this.context.createAnalyser();
+      meter.fftSize = 8192;
+      connect.call(this, meter);
+      window.__sound.meter = meter;
+    }
+    return connect.call(this, to, ...rest);
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...when) {
+    if (!this.loop) window.__sound.shots.push(this.buffer.duration);
+    return start.apply(this, when);
+  };
+}
+
+async function soundChecks(browser) {
+  const opened = async (options) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+    await context.addInitScript(listen);
+    const page = await context.newPage();
+    page.on("pageerror", (error) => console.error(`page error: ${error.message}`));
+    await page.goto(`http://localhost:${args.port}/?tier=minimal`, { waitUntil: "load" });
+    await page.waitForSelector(openPage, { timeout: 60_000 });
+    return { context, page, button: page.locator("[data-sound]") };
+  };
+  const stateOf = (page) =>
+    page.evaluate(() => {
+      const { contexts, shots, meter } = window.__sound;
+      const values = new Float32Array(meter?.fftSize ?? 1);
+      if (contexts[0]?.state === "running") meter?.getFloatTimeDomainData(values);
+      return { contexts: contexts.map(({ state }) => state).join(), pressed: document.querySelector("[data-sound]").ariaPressed, shots: shots.length, peak: Math.max(...values.map(Math.abs)) };
+    });
+  const rests = (page, state) => page.waitForFunction((goal) => window.__sound.contexts[0]?.state === goal, state, { timeout: 15_000 }).catch(() => undefined);
+  /** Waits until something is heard that was made after this call, or 15 s have passed. */
+  const heard = async (page) => {
+    const since = await page.evaluate(() => window.__sound.contexts[0]?.currentTime ?? 0);
+    await page
+      .waitForFunction((from) => {
+        const { contexts, meter } = window.__sound;
+        if (contexts[0]?.state !== "running" || !meter || contexts[0].currentTime < from + 0.4) return false;
+        const values = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(values);
+        return Math.max(...values.map(Math.abs)) > 0.005;
+      }, since, { polling: 50, timeout: 15_000 })
+      .catch(() => undefined);
+  };
+  const named = (page, name) => page.getByRole("button", { name, exact: true }).count();
+  /** The one-shot sounds started while `act` runs and until a moment after it: a second's worth of the engine's own time. */
+  const during = async (page, act) => {
+    const before = await page.evaluate(() => window.__sound.shots.length);
+    await act();
+    await page.evaluate(() => {
+      window.__until = window.__sound.contexts[0].currentTime + 0.4;
+    });
+    await page.waitForFunction(() => window.__sound.contexts[0].currentTime > window.__until, undefined, { timeout: 15_000 });
+    return page.evaluate((from) => window.__sound.shots.slice(from), before);
+  };
+
+  {
+    const { context, page, button } = await opened();
+    await scrollToStory(page, 0.5);
+    const silent = await stateOf(page);
+    check("sound there is none before the click, and the button says so", silent.contexts === "" && silent.shots === 0 && silent.pressed === "false" && (await named(page, "Sound off")) === 1, JSON.stringify(silent));
+    const width = (await button.boundingBox()).width;
+    await button.click();
+    await heard(page);
+    const on = await stateOf(page);
+    check("sound a click starts it", on.contexts === "running" && on.pressed === "true" && on.peak > 0.005 && (await named(page, "Sound on")) === 1 && (await button.boundingBox()).width === width, JSON.stringify(on));
+
+    await page.evaluate(() => {
+      window.__sound.hidden = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await rests(page, "suspended");
+    const hidden = await stateOf(page);
+    await page.evaluate(() => {
+      window.__sound.hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await heard(page);
+    const back = await stateOf(page);
+    check("sound it rests while the tab is hidden and comes back with it", hidden.contexts === "suspended" && back.contexts === "running" && back.peak > 0.005, `${JSON.stringify(hidden)}, ${JSON.stringify(back)}`);
+
+    await scrollToStory(page, 2.1);
+    const laid = await during(page, () => scrollToStory(page, 2.4));
+    const taken = await during(page, () => scrollToStory(page, 2.1));
+    check("sound the stones knock as they are laid, and not on scrolling back", laid.length > 5 && taken.length === 0, `${laid.length} and ${taken.length}`);
+    const jumped = await during(page, async () => {
+      await page.locator('header nav a[href="#first-light"]').click();
+      await landed(page, 8);
+    });
+    await scrollToStory(page, 8.2);
+    const wound = await during(page, async () => {
+      await tabToControl(page);
+      for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowRight");
+    });
+    check("sound the ratchet ticks with the crank, and a jump is silent", jumped.length === 0 && wound.length >= 3, `${jumped.length} on the jump, ${wound.length} ticks`);
+    const climax = await during(page, () => page.keyboard.press("End"));
+    const long = climax.filter((seconds) => seconds > 3);
+    check("sound the climax sounds once", long.length === 1, climax.map((seconds) => seconds.toFixed(2)).join(", "));
+
+    await button.click();
+    await rests(page, "suspended");
+    const off = await stateOf(page);
+    check("sound a second click ends it and lets the context rest", off.contexts === "suspended" && off.pressed === "false" && (await named(page, "Sound off")) === 1, JSON.stringify(off));
+    await page.locator('header nav a[href="#courses"]').click();
+    await landed(page, 2);
+    await scrollToStory(page, 2.95);
+    await button.focus();
+    await page.keyboard.press("Space");
+    await heard(page);
+    const late = await during(page, () => Promise.resolve());
+    const again = await stateOf(page);
+    check("sound the keys start it again, without what happened meanwhile", again.contexts === "running" && again.pressed === "true" && late.length === 0 && again.shots === off.shots, `${JSON.stringify(again)}, before ${off.shots}`);
+    await page.reload();
+    await page.waitForSelector(openPage, { timeout: 60_000 });
+    const anew = await stateOf(page);
+    check("sound a new visit starts without it", anew.contexts === "" && anew.pressed === "false", JSON.stringify(anew));
+    await context.close();
+  }
+  {
+    const { context, page, button } = await opened({ hasTouch: true, viewport: { width: 375, height: 812 } });
+    await button.tap();
+    await heard(page);
+    const on = await stateOf(page);
+    await scrollToStory(page, 9.6);
+    const horn = await during(page, () => page.getByRole("radio").nth(2).tap());
+    await button.tap();
+    await rests(page, "suspended");
+    const off = await stateOf(page);
+    check("sound a tap on a phone turns it on and off, and the ship answers the right light", on.contexts === "running" && horn.some((seconds) => seconds > 1.5) && off.contexts === "suspended", `${JSON.stringify(on)}, ${horn.map((s) => s.toFixed(2)).join(", ")}, ${JSON.stringify(off)}`);
+    await context.close();
+  }
+}
+
+const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, sound: soundChecks, nojs: nojsChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

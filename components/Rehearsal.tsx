@@ -7,7 +7,7 @@ import { hero } from "@/lib/content";
 /**
  * One of everything the page draws in a way of its own, for the preloader's rehearsal (lib/rehearsal.ts): texts that fade
  * and change their size, the flare on its way, the scrims, a label's line and dot, the scale's fill, the crank's dial, the
- * shade behind a text and the cursor's ring.
+ * shade behind a text, a button under the pointer and the cursor's ring.
  * It lies under the preloader's ground, which hides it, and all of it inside the frame: what is outside is never drawn.
  */
 export function Rehearsal() {
@@ -32,6 +32,7 @@ export function Rehearsal() {
           <span className="type-ui border border-current px-3">{hero.wordmark}</span>
           <FlareMark className="h-5 w-auto fill-light" />
         </div>
+        <span className="type-ui border border-current px-3 py-2.5 inset-ring-1">{hero.wordmark}</span>
         <div data-rehearse="fades moves" className="relative h-12 w-px bg-current">
           <span className="absolute size-1.5 -translate-1/2 rounded-full bg-current" />
         </div>

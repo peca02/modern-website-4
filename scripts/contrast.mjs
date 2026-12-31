@@ -55,6 +55,7 @@ async function rowsOfText() {
     if (chapter) return chapter.dataset.chapter;
     if (element.closest("[data-light-label]")) return "light label";
     if (element.closest("header nav")) return "chapter scale";
+    if (element.closest("[data-sound]")) return "sound button";
     if (element.closest("header button")) return "chapters button";
     if (element.closest("footer")) return "footer";
     return element.closest("header") ? "wordmark" : "page";

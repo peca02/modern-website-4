@@ -26,7 +26,7 @@ const display = ":78";
 /** Story positions apart, and the milliseconds the page stands at each: a change of text takes about a second. */
 const walk = { step: 0.17, stand: 430 };
 
-/** Takes the mouse across the page as a visitor does, with a press, and over a link of the header and off the page, so the cursor's ring moves, grows, draws in and goes. */
+/** Takes the mouse across the page as a visitor does, with a press, over a link and a button of the header and off the page, so the cursor's ring moves, grows, draws in and goes. */
 async function wander(page, width, height) {
   await page.mouse.move(width * 0.7, height * 0.8, { steps: 4 });
   await page.mouse.down();
@@ -34,6 +34,8 @@ async function wander(page, width, height) {
   await page.mouse.up();
   const link = await page.locator("header a").nth(1).boundingBox();
   await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2, { steps: 4 });
+  const button = await page.locator("[data-sound]").boundingBox();
+  await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 4 });
   await page.mouse.move(width * 0.5, -5, { steps: 3 });
 }
 

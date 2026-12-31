@@ -226,6 +226,8 @@ export const layout = {
   wideAspect: 1,
   /** Below it a wide screen's right margin, with the chapter scale, comes over the lantern's railing (railingScrim). */
   railingAspect: 1.5,
+  /** Below this width in CSS pixels a wide screen's sound button reaches out of the scrim at its right edge (cornerScrim). */
+  cornerWidth: 1440,
   /** Screens shorter than this get still frames and no pins, like reduced motion. */
   stillBelowHeight: 560,
 } as const;
@@ -851,8 +853,8 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("rooms", 0.3), 0.61],
     [at("rooms", 0.58), 0.65],
     [at("rooms", 0.95), 0.63],
-    [at("lantern", 0.01), 0.62],
-    [at("lantern", 0.1), 0.36],
+    [at("lantern", 0.06), 0.66],
+    [at("lantern", 0.12), 0.36],
     [at("lantern", 0.2), 0.36],
     [at("lantern", 0.26), 0.47],
     // The bright evening sky.
@@ -881,4 +883,19 @@ export const railingScrim: readonly Key[] = [
   [at("lantern", 0.5), 0.74],
   [at("lantern", 0.583), 0.74],
   [at("lantern", 0.62), 0],
+];
+
+/**
+ * On wide screens narrower than layout.cornerWidth the sound button reaches out of the edge's scrim, before the bright day
+ * sea and sky: there it is at least this strong.
+ */
+export const cornerScrim: readonly Key[] = [
+  [at("foundation", 0.91), 0],
+  [at("foundation", 0.93), 0.72],
+  [at("lantern", 0.08), 0.72],
+  [at("lantern", 0.12), 0],
+  [at("lantern", 0.58), 0],
+  [at("lantern", 0.595), 0.7],
+  [at("lantern", 0.85), 0.64],
+  [at("lantern", 0.95), 0],
 ];
