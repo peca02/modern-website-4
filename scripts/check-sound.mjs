@@ -110,7 +110,7 @@ event("ticks, one by one", firstLight, [0, 0.4, 0.8, 1.2, 1.6, 2].map((time, i) 
 event("ticks, let back", firstLight, [0, 0.4, 0.8, 1.2].map((time, i) => [time, tick(60 - i * 10, true)]), [-50, -32], solo("tick"));
 event("flame, catching", firstLight, [[0, flame(true)]], [-34, -28], { ...solo("flame"), seconds: 8 });
 event("flame, dying", firstLight, [[0, flame(false)]], [-40, -30], { ...solo("flame"), seconds: 4 });
-event("foghorn", firstLight, [[0, { kind: "foghorn" }]], [-15.5, -12.5], { ...solo("foghorn"), seconds: 11 });
+event("the flash", firstLight, [[0, { kind: "flash" }]], [-16.5, -13], { ...solo("flash"), seconds: 11 });
 event("ship's horn", aboard, [[0, { kind: "shipHorn" }]], [-19, -14], { ...solo("shipHorn"), seconds: 8 });
 event("break, a wash", storm, [[0, wave(0.12, 3)]], [-34, -22], { ...solo("break"), seconds: 9 });
 event("break, half", storm, [[0, wave(0.5, 8)]], [-24, -16], { ...solo("break"), seconds: 9 });
@@ -128,13 +128,13 @@ event("the storm, two breaks together", storm, [
   [6, wave(1, 21)],
   [6.5, wave(1, 34)],
 ], [-15.5, -10], { seconds: 18 });
-event("the climax", firstLight, [...Array.from({ length: 14 }, (_, i) => [2 + i * 0.09, tick(86 + i)]), [3.3, { kind: "foghorn" }]], [-15.5, -12], { seconds: 15 });
+event("the climax", firstLight, [...Array.from({ length: 14 }, (_, i) => [2 + i * 0.09, tick(86 + i)]), [3.3, { kind: "flash" }]], [-16.5, -13], { seconds: 15 });
 event("the ship's answer", aboard, [[4, { kind: "shipHorn" }]], [-19, -14], { seconds: 13 });
 
-cases.push({ name: "never turned on", seconds: 4, from: 0, frames: [[0, stateAt(storm)]], events: [[1, stone(3)], [2, { kind: "foghorn" }]], on: false, range: none });
+cases.push({ name: "never turned on", seconds: 4, from: 0, frames: [[0, stateAt(storm)]], events: [[1, stone(3)], [2, { kind: "flash" }]], on: false, range: none });
 /** Turned off with a horn still sounding, then on again: what is left must be silent in between, and nothing may click. */
 const offAndOn = { seconds: 9, from: 0, turns: [[3, false], [6, true]], steps: [0, 3, 6], hushed: [3.55, 5.98] };
-cases.push({ name: "off and on, the horn sounding", frames: [[0, stateAt(storm)]], events: [[2.5, { kind: "foghorn" }]], range: [-26, -15], ...offAndOn });
+cases.push({ name: "off and on, the flash sounding", frames: [[0, stateAt(storm)]], events: [[2.5, { kind: "flash" }]], range: [-26, -15], ...offAndOn });
 cases.push({ name: "off and on, on the stair", frames: [[0, stateAt(inTower)]], range: [-44, -35], small: 0.12, ...offAndOn });
 cases.push({ name: "a jump, storm to stair", seconds: 9, from: 0, frames: [[0, stateAt(storm)], [4, stateAt(inTower)]], events: [[3.2, wave(1, 21)]], hushes: [4], steps: [4], range: [-28, -14] });
 cases.push({ name: "a jump, stair to first light", seconds: 9, from: 0, frames: [[0, stateAt(inTower)], [4, stateAt(firstLight)]], steps: [4], range: [-42, -32], small: 0.12 });

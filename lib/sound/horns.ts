@@ -1,124 +1,21 @@
 import { generator } from "@/lib/random";
-import { clamp01, lerp, smoothstep } from "@/lib/track";
+import { smoothstep } from "@/lib/track";
 import { lazily, type Instrument } from "./instrument.ts";
 import { burst, finish } from "./modes.ts";
-import { bake, bump, wander } from "./noise.ts";
+import { bake, wander } from "./noise.ts";
 import { chain, gainNode, gainOf } from "./nodes.ts";
 import type { SoundEvent } from "./types.ts";
-import { foghorn, shipHorn } from "./voicing.ts";
+import { shipHorn } from "./voicing.ts";
 
-/** Neither horn has anything to say above 10 kHz. */
+/** The horn has nothing to say above 10 kHz. */
 const rate = 24000;
 
-/** What changes slowly in a horn is worked out this often, in samples (2 ms), and runs straight between. */
+/** What changes slowly in it is worked out this often, in samples (2 ms), and runs straight between. */
 const block = 48;
-
-/** A band-pass of unit height run over a whole sound, added to `out` times `share`: a resonance that stays where it is whatever runs through it. */
-function resonate(input: Float32Array, out: Float32Array, frequency: number, q: number, share: number): void {
-  const turn = (2 * Math.PI * frequency) / rate;
-  const alpha = Math.sin(turn) / (2 * q);
-  const gain = alpha / (1 + alpha);
-  const back1 = (2 * Math.cos(turn)) / (1 + alpha);
-  const back2 = (1 - alpha) / (1 + alpha);
-  let x1 = 0;
-  let x2 = 0;
-  let y1 = 0;
-  let y2 = 0;
-  for (let i = 0; i < input.length; i += 1) {
-    const x = input[i] ?? 0;
-    const y = gain * (x - x2) + back1 * y1 - back2 * y2;
-    x2 = x1;
-    x1 = x;
-    y2 = y1;
-    y1 = y;
-    out[i] = (out[i] ?? 0) + share * y;
-  }
-}
 
 /** The share a one-pole filter at `frequency` moves toward its input with every sample. */
 function pole(frequency: number): number {
   return 1 - Math.exp((-2 * Math.PI * frequency) / rate);
-}
-
-/**
- * The diaphone: a slotted piston driven by compressed air chops it into pulses, high and then low, and as the air runs out
- * it slows and stalls in a grunt. The pulses run through a horn that keeps its own resonances.
- */
-function bakeFoghorn(context: BaseAudioContext): AudioBuffer {
-  const { high, low, grunt, change, attack, slot, rough, formants } = foghorn;
-  const lowFrom = high[1];
-  const gruntFrom = high[1] + low[1];
-  const ends = gruntFrom + grunt.seconds;
-  return bake(context, ends + 0.12, rate, 1, (data) => {
-    const random = generator(701);
-    const wobble = wander(random, 8, rough.every);
-    const sway = wander(random, 8, 0.6);
-    const stallsAt = (time: number) => smoothstep(0, 1, clamp01((time - gruntFrom) / grunt.seconds) * 1.15);
-    const pitchAt = (time: number) => {
-      const tone = lerp(high[0], low[0], smoothstep(lowFrom - change.seconds * 0.4, lowFrom + change.seconds * 0.6, time));
-      const flat = 1 - attack.flat * Math.exp(-time / (attack.seconds * 0.42));
-      return tone * flat * (grunt.to / low[0]) ** stallsAt(time) * (1 + rough.wobble * (0.6 * wobble(time) + sway(time)));
-    };
-    const pressureAt = (time: number) => {
-      const slows = clamp01((time - gruntFrom) / grunt.seconds);
-      return (
-        (1 - Math.exp(-time / (attack.seconds * 0.4))) *
-        smoothstep(0, attack.seconds, time + 0.02) *
-        (1 - change.pressure * bump(lowFrom - change.seconds, lowFrom, lowFrom + change.seconds * 1.4, time)) *
-        (1 + rough.pressure * wobble(time + 3)) *
-        (1 + grunt.heaves * bump(0, 0.18, 0.75, slows)) *
-        (1 - smoothstep(0.55, 1, slows))
-      );
-    };
-    const leaves = new Float32Array(data.length);
-    const hush = pole(3000);
-    const { opens, closes } = slot;
-    let phase = 0;
-    let odd = false;
-    let pitchOff = 0;
-    let levelOff = 1;
-    let before = 0;
-    let hiss = 0;
-    let pitch = pitchAt(0);
-    let pressure = 0;
-    for (let start = 0; start < data.length; start += block) {
-      const next = (start + block) / rate;
-      const pitchTurn = (pitchAt(next) - pitch) / block;
-      const pressureTurn = (pressureAt(next) - pressure) / block;
-      const stalls = stallsAt(next);
-      const end = Math.min(start + block, data.length);
-      for (let i = start; i < end; i += 1) {
-        pitch += pitchTurn;
-        pressure += pressureTurn;
-        phase += (pitch * (1 + pitchOff)) / rate;
-        if (phase >= 1) {
-          phase -= 1;
-          odd = !odd;
-          // As it stalls the piston loses its way: cycles come uneven and every other one nearly fails.
-          const loose = 1 + grunt.loose * stalls;
-          pitchOff = rough.pitch * loose * (random() * 2 - 1);
-          levelOff = (1 - (odd ? rough.other * (1 + 0.7 * grunt.loose * stalls) : 0)) * (1 + rough.level * Math.min(loose, 4) * (random() * 2 - 1));
-        }
-        const flow = phase < opens ? 0.5 - 0.5 * Math.cos((Math.PI * phase) / opens) : phase < opens + closes ? Math.cos((Math.PI * (phase - opens)) / (2 * closes)) : 0;
-        const white = random() * 2 - 1;
-        hiss += hush * (white - hiss);
-        const pulse = (flow * levelOff + foghorn.air * (white - 0.6 * hiss) * (0.25 + flow)) * pressure;
-        // What leaves a horn is how fast the flow changes.
-        leaves[i] = pulse - before;
-        before = pulse;
-      }
-    }
-    for (const [frequency, q, share] of formants) resonate(leaves, data, frequency, q, share);
-    const far = pole(foghorn.tone);
-    let once = 0;
-    let twice = 0;
-    for (let i = 0; i < data.length; i += 1) {
-      once += far * (Math.tanh(8 * (data[i] ?? 0) + 0.35 * (leaves[i] ?? 0)) - once);
-      twice += far * (once - twice);
-      data[i] = twice;
-    }
-    finish(data, rate, 1);
-  });
 }
 
 /** The blast, its fall and the steam after it. */
@@ -202,30 +99,16 @@ function bakeShipHorn(context: BaseAudioContext, sounds: readonly Pipe[]): Audio
   });
 }
 
-/** `before`: what its buffer is made of, when that is worth a step of its own. */
-function horn<Kind extends "foghorn" | "shipHorn">(
-  context: BaseAudioContext,
-  kind: Kind,
-  look: { readonly peak: number; readonly echo: number },
-  make: () => AudioBuffer,
-  before: readonly (() => void)[] = [],
-): Instrument<Extract<SoundEvent, { kind: Kind }>> {
-  const blast = lazily(make);
+export function createShipHorn(context: BaseAudioContext): Instrument<Extract<SoundEvent, { kind: "shipHorn" }>> {
+  const pipes = shipHorn.pipes.map(([note, level, place], i): Pipe => ({ make: lazily(() => pipe(801 + 10 * i, note)), level, place }));
+  const blast = lazily(() => bakeShipHorn(context, pipes));
   return {
-    prepare: [...before, blast],
+    // Each pipe is worth a step of its own.
+    prepare: [...pipes.map(({ make }) => make), blast],
     play(_, stage) {
-      const shot = stage.begin(kind, look.echo);
-      const level = shot.own(gainNode(context, gainOf(look.peak)));
+      const shot = stage.begin("shipHorn", shipHorn.echo);
+      const level = shot.own(gainNode(context, gainOf(shipHorn.peak)));
       chain(shot.play(blast(), { at: shot.now }), level, shot.out);
     },
   };
-}
-
-export function createFoghorn(context: BaseAudioContext) {
-  return horn(context, "foghorn", foghorn, () => bakeFoghorn(context));
-}
-
-export function createShipHorn(context: BaseAudioContext) {
-  const pipes = shipHorn.pipes.map(([note, level, place], i): Pipe => ({ make: lazily(() => pipe(801 + 10 * i, note)), level, place }));
-  return horn(context, "shipHorn", shipHorn, () => bakeShipHorn(context, pipes), pipes.map(({ make }) => make));
 }

@@ -130,7 +130,7 @@ export function createCues(engine: SoundEngine, live: () => boolean): (jumped: b
       const { lamp } = clockworkStages;
       if (up && wound >= lamp && seen.wound < lamp) engine.play({ kind: "flame", lit: true, level: lampCatch, seconds: lampFlame.catchSeconds });
       if (back && wound < lamp && seen.wound >= lamp) engine.play({ kind: "flame", lit: false, level: lampDying, seconds: lampFlame.dieSeconds });
-      if (up && wound >= 100 && seen.wound < 100) engine.play({ kind: "foghorn" });
+      if (up && wound >= 100 && seen.wound < 100) engine.play({ kind: "flash" });
     }
     seen.wound = wound;
     seen.crank = interaction.crank;

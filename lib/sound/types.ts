@@ -29,7 +29,8 @@ export type SoundEvent =
    * lampDying), over `seconds`.
    */
   | { kind: "flame"; lit: boolean; level: (seconds: number) => number; seconds: number }
-  | { kind: "foghorn" }
+  /** The climax: the light strikes out over the sea. */
+  | { kind: "flash" }
   | { kind: "shipHorn" }
   /**
    * A storm crest breaks on the tower (lib/lighthouse/storm.ts Break): strength 0 to 1, `age` the seconds since it stood
@@ -41,7 +42,7 @@ export type EventKind = SoundEvent["kind"];
 
 /** The continuous layers, then the event kinds: one fader each. */
 export const layerIds = ["sea", "wind", "room", "rain"] as const;
-export const eventKinds = ["stone", "part", "tick", "flame", "foghorn", "shipHorn", "break"] as const satisfies readonly EventKind[];
+export const eventKinds = ["stone", "part", "tick", "flame", "flash", "shipHorn", "break"] as const satisfies readonly EventKind[];
 
 export type SoundId = (typeof layerIds)[number] | EventKind;
 export const soundIds: readonly SoundId[] = [...layerIds, ...eventKinds];

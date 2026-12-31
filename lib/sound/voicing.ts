@@ -455,39 +455,35 @@ export const flame = {
   dying: { level: -3, tone: [520, 170] },
 } as const;
 
-export const foghorn = {
-  /** The loudest sample. */
-  peak: -11,
-  /** Decibels of the echo over the water. */
-  echo: -11,
-  /** The first tone, the second, and the grunt as the air runs out: [Hz, seconds]. */
-  high: [252, 1.05],
-  low: [181, 2.1],
-  /** The grunt ends on this note; the air heaves once more in it, and the piston runs this much looser. */
-  grunt: { to: 66, seconds: 0.68, heaves: 0.35, loose: 7 },
-  /** From one tone to the other: seconds, and how far the pressure drops. */
-  change: { seconds: 0.11, pressure: 0.45 },
-  /** The piston gathers speed: seconds to full pressure, and the share it starts flat by. */
-  attack: { seconds: 0.15, flat: 0.16 },
-  /** The slots: the shares of a cycle in which they open and close. */
-  slot: { opens: 0.34, closes: 0.13 },
-  /**
-   * Nothing turns evenly: cycle to cycle the pitch and level differ by chance, every other cycle is weaker, the pressure
-   * wobbles.
-   */
-  rough: { pitch: 0.006, level: 0.09, other: 0.07, wobble: 0.004, pressure: 0.07, every: 0.13 },
-  air: 0.1,
-  /** The horn itself, which does not move with the tone: [Hz, Q, share]. */
-  formants: [
-    [196, 1.6, 1],
-    [410, 2.6, 0.85],
-    [690, 3.2, 0.8],
-    [1080, 3.6, 0.72],
-    [1720, 3.6, 0.55],
-    [2650, 3.2, 0.36],
-  ],
-  /** 90 m of night air. */
-  tone: 4600,
+/** The climax: the light striking out over the sea with the white flash. No horn. */
+export const flash = {
+  /** The loudest sample, and the echo over the water. */
+  peak: -5,
+  echo: -13,
+  /** How long it is, and how much of its end is a fade. */
+  seconds: 6.5,
+  ends: 1.5,
+  /** The blow: its modes, [Hz, seconds, level]; its pitch starts higher by the share `drop` and falls into place. */
+  blow: {
+    modes: [
+      [52, 0.5, 0.5],
+      [78, 0.42, 0.55],
+      [117, 0.34, 0.6],
+      [171, 0.28, 0.6],
+      [252, 0.23, 0.58],
+      [369, 0.17, 0.46],
+      [543, 0.12, 0.34],
+      [812, 0.08, 0.22],
+    ],
+    touch: 0.0022,
+    drop: 0.5,
+    dropSeconds: 0.09,
+  },
+  /** The rush of air, and its bright edge. */
+  rush: { seconds: 5, low: 300, high: 1900, level: 1.5, begins: 0.05, dies: 0.55, rest: 0.32, restDies: 1.5 },
+  bright: { seconds: 3.2, low: 1100, high: 6500, level: 0.42, begins: 0.03, dies: 0.4, rest: 0.05, restDies: 1.1 },
+  /** The rings of the lens: from this note over this many times it, each a moment later than the blow. */
+  glass: { rings: 26, from: 720, span: 6.2, after: 0.03, within: 0.5, dies: 1.5, level: 0.075, apart: 0.0009, touch: 0.0002 },
 } as const;
 
 export const shipHorn = {

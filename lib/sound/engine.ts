@@ -1,6 +1,7 @@
 import { createBreak } from "./break.ts";
 import { createFlame } from "./flame.ts";
-import { createFoghorn, createShipHorn } from "./horns.ts";
+import { createFlash } from "./flash.ts";
+import { createShipHorn } from "./horns.ts";
 import { createLevels, levelsAt } from "./levels.ts";
 import { createLoops } from "./loops.ts";
 import { createMaster } from "./master.ts";
@@ -51,7 +52,7 @@ export function createSoundEngine(context: BaseAudioContext): SoundEngine {
     part: createParts(context),
     tick: createTicks(context),
     flame: createFlame(context, loops),
-    foghorn: createFoghorn(context),
+    flash: createFlash(context),
     shipHorn: createShipHorn(context),
     break: createBreak(context, loops),
   } as const;
@@ -63,7 +64,7 @@ export function createSoundEngine(context: BaseAudioContext): SoundEngine {
     ...instruments.tick.prepare,
     ...instruments.part.prepare,
     ...instruments.break.prepare,
-    ...instruments.foghorn.prepare,
+    ...instruments.flash.prepare,
     ...instruments.shipHorn.prepare,
     ...stage.prepare,
   ];
@@ -94,8 +95,8 @@ export function createSoundEngine(context: BaseAudioContext): SoundEngine {
           return instruments.tick.play(event, stage);
         case "flame":
           return instruments.flame.play(event, stage);
-        case "foghorn":
-          return instruments.foghorn.play(event, stage);
+        case "flash":
+          return instruments.flash.play(event, stage);
         case "shipHorn":
           return instruments.shipHorn.play(event, stage);
         case "break":
