@@ -814,7 +814,9 @@ export const edgeScrim: Readonly<Record<"wide" | "portrait", readonly Key[]>> = 
     [at("foundation", 0), 0.52],
     [at("foundation", 0.1), 0.58],
     [at("foundation", 0.91), 0.58],
-    [at("foundation", 0.93), 0.66],
+    // Whole where the button and the scale turn lamp (darkGrounds), before the bright morning sky.
+    [at("foundation", 0.92), 0.7],
+    [at("courses", 0.1), 0.66],
     // The surf round the reef.
     [at("courses", 0.4), 0.66],
     [at("courses", 0.62), 0.7],
@@ -891,7 +893,9 @@ export const railingScrim: readonly Key[] = [
  */
 export const cornerScrim: readonly Key[] = [
   [at("foundation", 0.91), 0],
-  [at("foundation", 0.93), 0.72],
+  [at("foundation", 0.92), 0.77],
+  [at("courses", 0.08), 0.77],
+  [at("courses", 0.2), 0.72],
   [at("lantern", 0.08), 0.72],
   [at("lantern", 0.12), 0],
   [at("lantern", 0.58), 0],
