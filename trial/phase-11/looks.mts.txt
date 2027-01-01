@@ -1,0 +1,177 @@
+// Scratch: the same section in three looks. Colours only from the page's pair: --p (page), --i (ink), --g (granite).
+import * as g from "./geometry.mts";
+import { lantern, domeSpring, railing } from "@/lib/lighthouse/lantern.ts";
+type P = g.P;
+export let NIGHT = false;
+export const setNight = (v: boolean) => { NIGHT = v; };
+export type Look = "line" | "solid" | "shade";
+export type Options = { joints: "all" | "beds" | "none"; furnished: boolean; top: boolean; upTo: number; stair: boolean; floors: boolean; wound: number | null; lit: boolean; reef: boolean; lensFine: boolean; weight: boolean };
+export const whole: Options = { joints: "all", furnished: true, top: true, upTo: 70, stair: true, floors: true, wound: null, lit: false, reef: true, lensFine: true, weight: false };
+const path = (f: (p: g.Path) => void) => { const p = new g.Path(); f(p); return p.d; };
+const fine = (f: (p: g.Path) => void) => { const p = new g.Path(1000); f(p); return p.d; };
+const fel = (cls: string, d: string) => el(cls, d, ' transform="scale(.1)"');
+const el = (cls: string, d: string, extra = "") => (d ? `<path class="${cls}" d="${d}"${extra}/>` : "");
+const bore = g.bore;
+const cos = Math.cos; const sin = Math.sin;
+
+function domeCurve(theta: number): P[] {
+  const { radius, height } = lantern.dome; const end = Math.acos((lantern.ventilator.neck - 0.02) / radius);
+  return g.simplify(Array.from({ length: 81 }, (_, k) => { const t = (end * k) / 80; return [radius * cos(t) * sin(theta), domeSpring + height * sin(t)] as P; }), 0.0015);
+}
+const sides = Array.from({ length: 8 }, (_, k) => ((k - 3.5) * Math.PI) / 8);
+
+/** Strips of the concave wall behind the cut, each with its tone: the light falls from the upper right, so the left of the hollow is lit. */
+function boreStrips(y0: number, y1: number, tone: (share: number) => number, n: number): string {
+  let out = "";
+  for (let k = 0; k < n; k += 1) {
+    const a0 = -Math.PI / 2 + (Math.PI * k) / n; const a1 = -Math.PI / 2 + (Math.PI * (k + 1)) / n;
+    out += `<path style="fill:color-mix(in oklab,var(--i) ${tone((k + 0.5) / n).toFixed(0)}%,var(--p))" d="${path((p) => p.rect(bore * sin(a0) - 0.01, y0, bore * sin(a1) + 0.01, y1))}"/>`;
+  }
+  return out;
+}
+
+export function section(look: Look, o: Options): string {
+  const last = g.courses[o.upTo - 1]!; const top = o.upTo >= 70 ? g.masonryTop : last.top;
+  const shaft = top > g.solidTop + 0.01; const under = o.top ? g.deck.underside : top;
+  const layers: string[] = [];
+  const ground = layers.length; void ground;
+  // The rock behind and the rock cut.
+  if (o.reef) {
+    const cut = g.simplify(g.reefTopLine(-40, 40, 0.3, true), 0.03); const behind = g.simplify(g.reefBehind(-40, 40, 0.4), 0.04);
+    layers.push(el("rock-back", path((p) => p.poly([...behind, [40, -12], [-40, -12]], true))));
+    layers.push(el("rock", path((p) => p.poly([...cut, [40, -12], [-40, -12]], true))));
+    layers.push(el("strata", path((p) => strata(p, cut))));
+    layers.push(el("rock-line", path((p) => p.poly(cut))));
+  }
+  if (shaft) {
+    layers.push(look === "shade" ? boreStrips(g.solidTop, under, (s) => (NIGHT ? 11 - 9 * s : 44 + 34 * s), 9) : el("bore", path((p) => p.rect(-bore, g.solidTop, bore, under))));
+    if (look !== "shade" && o.joints !== "none") layers.push(el("back-joint", path((p) => g.backJoints(p, 13, o.upTo))));
+    const holes = g.opened.filter((h) => h.head <= top);
+    layers.push(el("reveal", path((p) => { for (const h of holes) p.rect(h.inner[0], h.sill, h.inner[1], h.head); })));
+    layers.push(el("sky", path((p) => { for (const h of holes) { const a = Math.max(h.inner[0], h.outer[0]); const b = Math.min(h.inner[1], h.outer[1]); if (b - a > 0.02) p.rect(a, h.sill, b, h.head); } })));
+    const storeys = g.storeys.filter((s) => s.index === 0 || s.floor < top);
+    const until = storeys.length;
+    if (o.stair) {
+      layers.push(el("beam", path((p) => g.beamBands(p, 0, until))));
+      layers.push(el("tread", path((p) => g.treadLines(p, 0, until, true))));
+      layers.push(el("rail", path((p) => g.rails(p, 0, until, true, o.top ? 99 : top))));
+    }
+    if (o.furnished) for (const item of g.furniture(0, until)) {
+      for (const material of ["iron", "wood"]) {
+        const some = item.solids.filter((s) => s.material === material);
+        if (some.length) layers.push(el(material, path((p) => { for (const s of some) p.poly(s.outline, true); })));
+      }
+      const edges = item.solids.flatMap((s) => s.edges);
+      if (edges.length && look !== "shade") layers.push(el("edge", path((p) => { for (const e of edges) p.poly(e); })));
+    }
+    if (o.floors) layers.push(el("floor", path((p) => { for (const f of g.floorBands()) if (f.top < top) for (const [a, b] of f.spans) p.rect(a, f.bottom, b, f.top); })));
+    if (o.stair) {
+      layers.push(el("tube", path((p) => p.rect(-0.2, g.solidTop, 0.2, under))));
+      layers.push(el("tube-in", path((p) => p.rect(-0.16, g.solidTop, 0.16, under))));
+      if (o.weight || o.wound !== null) {
+        const y = g.weightAt(o.wound ?? 0);
+        layers.push(el("cable", path((p) => p.line(0, y + 1, 0, o.top ? g.cableTop : under))));
+        layers.push(el("weight", path((p) => p.rect(-0.15, y, 0.15, y + 1))));
+      }
+    }
+  }
+  // The cut masonry.
+  const cutOutline = path((p) => { for (const q of g.wallOutline(top)) p.poly(q, true); if (o.top) for (const q of g.topOutline()) p.poly(q, true); });
+  layers.push(el("cut", cutOutline));
+  if (o.joints !== "none") layers.push(el("joint", path((p) => { g.bedJoints(p, 0, o.upTo); if (o.joints === "all") g.ringJointLines(p, 0, o.upTo); })));
+  if (o.joints === "all") layers.push(el("dowel", path((p) => g.dowels(p, 0, o.upTo))));
+  layers.push(el("cut-line", cutOutline));
+  if (o.top) layers.push(topOf(look, o));
+  return layers.filter(Boolean).join("");
+}
+
+function strata(p: g.Path, top: readonly P[]): void {
+  // The bedding dips across the reef: parallel bands under the cut face's top line.
+  const at = (u: number) => { const i = top.findIndex((q) => q[0] >= u); const a = top[Math.max(0, i - 1)]!; const b = top[Math.max(0, i)]!; const t = b[0] > a[0] ? (u - a[0]) / (b[0] - a[0]) : 0; return a[1] + (b[1] - a[1]) * t; };
+  for (let k = -40; k < 60; k += 1) {
+    let run: P[] = [];
+    for (let u = -40; u <= 40; u += 0.4) {
+      const y = k * 0.55 - 0.16 * u + 0.16 * sin(u * 0.55 + k * 1.3) + 0.1 * sin(u * 1.31 + k * 2.1);
+      const roof = Math.abs(u) < g.bed.radius ? g.bed.floor : at(u);
+      if (y < roof - 0.12 && y > -12) run.push([u, y]); else { if (run.length > 1) p.poly(g.simplify(run, 0.012)); run = []; }
+    }
+    if (run.length > 1) p.poly(g.simplify(run, 0.012));
+  }
+}
+
+export function topOf(look: Look, o: Options): string {
+  const out: string[] = []; const L = lantern; const corner = L.glazing / cos(Math.PI / 16); const f = g.lens.focus;
+  // Inside the glazing, back to front: the glass room, the lens on its table, the lamp's light.
+  out.push(fel("glass-room", fine((p) => p.rect(-L.glazing, L.sill, L.glazing, L.head))));
+  const base = g.frameHeights.base; const crown = g.frameHeights.crown;
+  out.push(fel("pedestal", fine((p) => { p.rect(-0.84, 46.35, 0.84, 46.4); for (const t of g.topParts(["pedestal"])) if (t.kind === "pedestal column") p.poly(t.outline, true); })));
+  out.push(fel("lens", fine((p) => p.poly([[-1.02, base.heights[1]], [1.02, base.heights[1]], [1.02, f + 0.35], [0.74, crown.heights[0]], [-0.74, crown.heights[0]], [-1.02, f + 0.35]], true))));
+  if (o.lit) out.push(fel("glow", fine((p) => p.poly(Array.from({ length: 60 }, (_, k) => [0.5 * cos((k * Math.PI) / 30), f + 0.5 * sin((k * Math.PI) / 30)] as P), true))));
+  out.push(fel("ring", fine((p) => g.lensCurves(p, !o.lensFine))));
+  out.push(fel("bronze", fine((p) => { p.rect(-base.radii[1], base.heights[0], base.radii[1], base.heights[1]); p.rect(-crown.radii[1], crown.heights[0], crown.radii[1], crown.heights[1]); })));
+  // The frame: plates, sill, mullions, bar, head.
+  const plate = L.glazing - 0.03;
+  out.push(fel("plate", fine((p) => p.rect(-plate / cos(Math.PI / 16), g.masonryTop, plate / cos(Math.PI / 16), L.sill - 0.05))));
+  out.push(fel("frame", fine((p) => {
+    for (const a of sides) { const u = corner * sin(a); const w = 0.035 * Math.max(0.5, Math.abs(cos(a))); p.rect(u - w, L.sill, u + w, L.head); }
+    p.rect(-corner - 0.03, L.sill - 0.05, corner + 0.03, L.sill); p.rect(-corner, L.bar - 0.03, corner, L.bar + 0.03); p.rect(-corner - 0.06, L.head, corner + 0.06, L.head + L.cornice);
+  })));
+  out.push(fel("plate-joint", fine((p) => { for (const a of sides) p.line(plate / cos(Math.PI / 16) * sin(a), g.masonryTop, plate / cos(Math.PI / 16) * sin(a), L.sill - 0.05); })));
+  const shell = [...domeCurve(Math.PI / 2), ...domeCurve(-Math.PI / 2).reverse()];
+  out.push(fel("dome", fine((p) => p.poly(shell, true))));
+  if (look === "shade") {
+    const edges = [-Math.PI / 2, ...sides, Math.PI / 2];
+    edges.slice(0, -1).forEach((a, k) => { const s = [...domeCurve(a), ...domeCurve(edges[k + 1]!).reverse()]; out.push(`<path transform="scale(.1)" style="fill:color-mix(in oklab,var(--i) ${(NIGHT ? 30 + 20 * sin((a + edges[k + 1]!) / 2) : 64 - 26 * sin((a + edges[k + 1]!) / 2)).toFixed(0)}%,var(--p))" d="${fine((p) => p.poly(s, true))}"/>`); });
+  } else out.push(fel("rib", fine((p) => { for (const a of sides) p.poly(domeCurve(a)); })));
+  const crownY = domeSpring + L.dome.height * sin(Math.acos((L.ventilator.neck - 0.02) / L.dome.radius)); const v = L.ventilator;
+  const ball = Array.from({ length: 60 }, (_, k) => [v.ball * 0.62 * cos((k * Math.PI) / 30), crownY + v.neckHeight + v.ball * 0.55 + v.ball * 0.62 * sin((k * Math.PI) / 30)] as P);
+  out.push(fel("dome", fine((p) => { p.rect(-v.neck, crownY - 0.03, v.neck, crownY + v.neckHeight); p.poly(ball, true); p.rect(-0.025, crownY + v.neckHeight + v.ball, 0.025, 52.8); })));
+  // The railing in front.
+  out.push(fel("railing", fine((p) => {
+    for (let k = 0; k < 16; k += 1) { const u = railing.radius * sin(((k - 7.5) * Math.PI) / 16); p.line(u, g.masonryTop, u, g.masonryTop + railing.height); }
+    for (const h of [...railing.rails, railing.height]) p.line(-railing.radius, g.masonryTop + h, railing.radius, g.masonryTop + h);
+  })));
+  return out.join("");
+}
+
+const mix = (share: number) => `color-mix(in oklab,var(--i) ${share}%,var(--p))`;
+const S = (w: number, share = 100) => `fill:none;stroke:${share === 100 ? "var(--i)" : mix(share)};stroke-width:${w}px`;
+const both = (fill: string, w: number, share = 100) => `fill:${fill};stroke:${share === 100 ? "var(--i)" : mix(share)};stroke-width:${w}px`;
+/** The three looks as styles. `k` thickens every line (1 at a desk, less on a phone). */
+export function css(look: Look, night: boolean, k = 1): string {
+  const w = (v: number) => Number((v * k).toFixed(2));
+  const base = `.dr path{vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:butt}`;
+  if (look === "line") return `${base}
+.dr .rock-back{${both(mix(4), w(0.6), 45)}}.dr .rock{fill:${mix(9)}}.dr .strata{${S(w(0.5), 42)}}.dr .rock-line{${S(w(1.5))}}
+.dr .bore{fill:${mix(15)}}.dr .back-joint{${S(w(0.45), 34)}}.dr .reveal{${both(mix(26), w(0.7), 80)}}.dr .sky{fill:var(--p)}
+.dr .beam{${both(mix(28), w(0.5), 80)}}.dr .tread{${both(mix(40), w(0.5))}}.dr .rail{${S(w(0.6), 85)}}
+.dr .wood{${both(mix(3), w(0.7))}}.dr .iron{${both(mix(48), w(0.7))}}.dr .edge{${S(w(0.5), 70)}}
+.dr .floor{fill:var(--i)}.dr .tube{${both("var(--p)", w(0.8))}}.dr .tube-in{fill:${mix(36)}}.dr .cable{${S(w(0.8))}}.dr .weight{fill:var(--i)}
+.dr .cut{fill:var(--p)}.dr .joint{${S(w(0.5), 48)}}.dr .dowel{fill:${mix(38)}}.dr .cut-line{${S(w(1.7))}}
+.dr .glass-room{fill:${mix(5)}}.dr .lens{fill:${mix(12)}}.dr .ring{${S(w(0.6), 80)}}.dr .pedestal{fill:${mix(60)}}.dr .bronze{fill:var(--i)}
+.dr .plate{${both(mix(12), w(0.8))}}.dr .plate-joint{${S(w(0.5), 70)}}.dr .frame{fill:var(--i)}.dr .dome{${both(mix(12), w(1.2))}}.dr .rib{${S(w(0.5), 80)}}.dr .railing{${S(w(0.7))}}.dr .glow{fill:var(--lamp)}`;
+  if (look === "solid") { const cut = night ? "var(--g)" : "var(--i)"; return `${base}
+.dr .rock-back{fill:${mix(16)}}.dr .rock{fill:${night ? mix(18) : mix(52)}}.dr .strata{fill:none;stroke:var(--p);stroke-width:${w(0.6)}px;opacity:.5}.dr .rock-line{fill:none}
+.dr .bore{fill:var(--p)}.dr .back-joint{${S(w(0.45), 20)}}.dr .reveal{fill:${mix(22)}}.dr .sky{fill:var(--p)}
+.dr .beam{fill:${mix(60)}}.dr .tread{fill:var(--i)}.dr .rail{${S(w(0.6), 75)}}
+.dr .wood{${both(mix(20), w(0.7))}}.dr .iron{fill:${mix(78)}}.dr .edge{${S(w(0.5), 60)}}
+.dr .floor{fill:${cut}}.dr .tube{fill:${cut}}.dr .tube-in{fill:${mix(12)}}.dr .cable{${S(w(0.8))}}.dr .weight{fill:var(--i)}
+.dr .cut{fill:${cut}}.dr .joint{fill:none;stroke:var(--p);stroke-width:${w(0.5)}px;opacity:.55}.dr .dowel{fill:var(--p);opacity:.4}.dr .cut-line{fill:none}
+.dr .glass-room{fill:var(--p)}.dr .lens{fill:${mix(10)}}.dr .ring{${S(w(0.6), 85)}}.dr .pedestal{fill:${mix(60)}}.dr .bronze{fill:var(--i)}
+.dr .plate{fill:${cut}}.dr .plate-joint{fill:none;stroke:var(--p);stroke-width:${w(0.6)}px;opacity:.6}.dr .frame{fill:${cut}}.dr .dome{fill:${cut}}.dr .rib{fill:none;stroke:var(--p);stroke-width:${w(0.6)}px;opacity:.6}.dr .railing{fill:none;stroke:${cut};stroke-width:${w(1)}px}.dr .glow{fill:var(--lamp)}`; }
+  if (night) return `${base}
+.dr .rock-back{fill:${mix(7)}}.dr .rock{fill:${mix(15)}}.dr .strata{fill:none;stroke:${mix(10)};stroke-width:${w(1.2)}px}.dr .rock-line{fill:none}
+.dr .reveal{fill:${mix(20)}}.dr .sky{fill:var(--p)}.dr .beam{fill:${mix(3)}}.dr .tread{fill:${mix(34)}}.dr .rail{${S(w(0.6), 30)}}
+.dr .wood{fill:${mix(28)}}.dr .iron{fill:${mix(17)}}.dr .edge{fill:none}.dr .floor{fill:${mix(46)}}.dr .tube{fill:${mix(36)}}.dr .tube-in{fill:${mix(3)}}.dr .cable{${S(w(0.8), 60)}}.dr .weight{fill:${mix(72)}}
+.dr .cut{fill:${mix(44)}}.dr .joint{fill:none;stroke:${mix(34)};stroke-width:${w(0.7)}px}.dr .dowel{fill:${mix(33)}}.dr .cut-line{fill:none}
+.dr .glass-room{fill:${mix(8)}}.dr .lens{fill:${mix(20)}}.dr .ring{${S(w(0.8), 52)}}.dr .pedestal{fill:${mix(24)}}.dr .bronze{fill:${mix(40)}}
+.dr .plate{fill:${mix(30)}}.dr .plate-joint{${S(w(0.6), 22)}}.dr .frame{fill:${mix(36)}}.dr .dome{fill:${mix(36)}}.dr .rib{fill:none}.dr .railing{${S(w(0.9), 40)}}.dr .glow{fill:var(--lamp)}`;
+  return `${base}
+.dr .rock-back{fill:${mix(14)}}.dr .rock{fill:${mix(34)}}.dr .strata{fill:none;stroke:${mix(27)};stroke-width:${w(1.2)}px}.dr .rock-line{fill:none}
+.dr .reveal{fill:${mix(26)}}.dr .sky{fill:var(--p)}.dr .beam{fill:${mix(88)}}.dr .tread{fill:${mix(20)}}.dr .rail{${S(w(0.6), 26)}}
+.dr .wood{fill:${mix(24)}}.dr .iron{fill:${mix(92)}}.dr .edge{fill:none}.dr .floor{fill:${mix(8)}}.dr .tube{fill:${mix(30)}}.dr .tube-in{fill:${mix(84)}}.dr .cable{${S(w(0.8), 8)}}.dr .weight{fill:${mix(8)}}
+.dr .cut{fill:${mix(19)}}.dr .joint{fill:none;stroke:${mix(28)};stroke-width:${w(0.7)}px}.dr .dowel{fill:${mix(29)}}.dr .cut-line{fill:none}
+.dr .glass-room{fill:${mix(10)}}.dr .lens{fill:${mix(26)}}.dr .ring{${S(w(0.8), 8)}}.dr .pedestal{fill:${mix(70)}}.dr .bronze{fill:${mix(70)}}
+.dr .plate{fill:${mix(52)}}.dr .plate-joint{${S(w(0.6), 62)}}.dr .frame{fill:${mix(62)}}.dr .dome{fill:${mix(58)}}.dr .rib{fill:none}.dr .railing{${S(w(0.9), 62)}}.dr .glow{fill:var(--lamp)}`;
+}
+export const themes = { day: "--p:#D3DBDD;--i:#15283A;--g:#6F7779;--lamp:#F2E6CC", night: "--p:#0D2233;--i:#F2E6CC;--g:#6F7779;--lamp:#F2E6CC" } as const;

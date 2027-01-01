@@ -1,0 +1,38 @@
+// The real page without WebGL with a scratch drawing in the chapter's stage: node mock.mjs <size> <dsf> look:chapter:position[:name] ...
+import { readFileSync, mkdirSync } from "node:fs";
+import { chromium } from "/home/user/modern-website-4/node_modules/playwright/index.mjs";
+import { openPage, scrollToStory } from "/home/user/modern-website-4/scripts/lib/server.mjs";
+const D = new URL(".", import.meta.url).pathname; mkdirSync(`${D}pages`, { recursive: true });
+const [, , size, dsf, ...jobs] = process.argv; const [w, h] = size.split("x").map(Number); const wide = w >= h;
+const all = JSON.parse(readFileSync(`${D}sheets.json`, "utf8"));
+const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });
+const queue = [...jobs];
+async function work() {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(dsf), hasTouch: w < 500, isMobile: w < 500 }); const page = await context.newPage();
+  await page.goto("http://localhost:3211/"); await page.waitForSelector(openPage, { state: "attached", timeout: 60000 });
+  for (let job = queue.shift(); job; job = queue.shift()) {
+    const [look, chapter, position, name, tag] = job.split(":"); const sheet = all[look].sheets[!wide && chapter === "landfall" ? "landfall-tall" : chapter]; const night = ["night", "first-light", "landfall", "holdfast", "climb"].includes(chapter);
+    await scrollToStory(page, Number(position)); await page.waitForTimeout(1100);
+    await page.evaluate(({ tag, sheet, css, frame, chapter, wide, h, w }) => {
+      document.querySelectorAll(".dr,.dr-css").forEach((e) => e.remove());
+      const style = document.createElement("style"); style.className = "dr-css"; style.textContent = css; if (chapter === "climb") style.textContent += `section[data-chapter=climb] [data-text-column]{grid-column:${wide ? "1/span 5" : "1/-1"}!important;${wide ? "" : "align-self:end!important;"}text-align:left!important;align-items:flex-start!important}section[data-chapter=climb] [data-text-column] *{text-align:left!important;justify-items:start!important;align-items:start!important}`; document.head.append(style);
+      const stage = document.querySelector(`section[data-chapter="${chapter}"] [data-stage]`); const column = stage.querySelector("[data-text-column]").getBoundingClientRect();
+      const box = wide ? { top: 0, height: h } : { top: frame.top ?? 66, height: (frame.bottom ?? column.top - 24) - (frame.top ?? 66) };
+      const H = frame.span * 100; const W = (H * w) / box.height;
+      const el = document.createElement("div"); el.className = "dr";
+      el.style.cssText = `position:absolute;left:0;right:0;top:${box.top}px;height:${box.height}px;pointer-events:none;z-index:-1;overflow:hidden;--p:var(--color-page);--i:currentColor;--g:#6F7779;--lamp:#F2E6CC`;
+      const view = `${(-W * frame.axis).toFixed(0)} ${(-frame.middle * 100 - H / 2).toFixed(0)} ${W.toFixed(0)} ${H.toFixed(0)}`;
+      const layer = (svg, mask) => svg ? `<svg style="position:absolute;inset:0;${mask}" width="100%" height="100%" viewBox="${view}" preserveAspectRatio="none">${svg}</svg>` : "";
+      const fades = { text: "to right,transparent 40%,#000 54%", both: "to right,transparent 40%,#000 54%,#000 86%,transparent 93%", down: wide ? "to bottom,#000 40%,transparent 51%" : "to bottom,#000 74%,transparent 97%", sea: wide ? "to bottom,#000 63%,transparent 75%" : "to bottom,#000 84%,transparent 99%" };
+      const fade = wide || sheet.fade === "down" || sheet.fade === "sea" ? `mask-image:linear-gradient(${fades[sheet.fade ?? "text"]})` : "mask-image:linear-gradient(to bottom,#000 82%,transparent 99%)";
+      const foot = !wide && ["rooms", "lantern", "climb"].includes(chapter) ? "mask-image:linear-gradient(to bottom,#000 86%,transparent)" : "";
+      el.innerHTML = layer(sheet.back, fade) + layer(sheet.over, "") + layer(sheet.svg, foot);
+      stage.prepend(el);
+      document.querySelectorAll(".tag").forEach((e) => e.remove());
+      if (tag) { const e = document.createElement("div"); e.className = "tag"; e.textContent = tag.replaceAll("_", " "); e.style.cssText = "position:fixed;z-index:99;top:28px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:8px 16px;font:600 20px/1.2 DejaVu Sans,Arial,sans-serif"; document.body.append(e); }
+    }, { tag, sheet, css: all[look].css[night ? "night" : "day"], frame: wide ? sheet.wide : sheet.tall, chapter, wide, h, w });
+    await page.screenshot({ path: `${D}pages/${name ?? `${look}-${chapter}-${w}`}.png` });
+  }
+  await context.close();
+}
+await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, work)); await browser.close();

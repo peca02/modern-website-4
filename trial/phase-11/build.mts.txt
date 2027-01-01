@@ -1,0 +1,43 @@
+import { writeFileSync } from "node:fs";
+import { keyState, tide } from "@/lib/beats.ts";
+import { tideHeight } from "@/lib/lighthouse/tide.ts";
+import { css, setNight, topOf, type Look } from "./looks.mts";
+import { beamDefs, beams, gallery, halo, horizon, opt, outside, plan, sea, seaFront, section, stars, way } from "./chapters.mts";
+/** frame: metres of height shown, the height at the frame's middle, and where the axis stands across the frame. `back`: what fades toward the text (sea, rock, stars); `over`: the beams, which pass above it. */
+type Frame = { span: number; middle: number; axis: number };
+/** `fade`: where the back layer shows: toward the text, clear of the scale too, or down from the horizon. */
+export type Sheet = { back?: string; over?: string; svg: string; wide: Frame; tall: Frame; fade?: "text" | "both" | "down" | "sea" };
+const group = (x: number, y: number, svg: string) => `<g transform="translate(${Math.round(x * 100)} ${Math.round(-y * 100)})">${svg}</g>`;
+export function sheets(look: Look): Record<string, Sheet> {
+  const tower = (o: Parameters<typeof opt>[0], night = false) => { setNight(night); return section(look, opt({ reef: false, ...o })); };
+  const rock = (upTo = 70) => { void upTo; return section(look, opt({ reef: true, upTo: 1, top: false, stair: false, floors: false, furnished: false, joints: "none" })).replace(/<path class="cut[^>]*>/g, ""); };
+  const full = { span: 60, middle: 25, axis: 0.69 } as const; const tallFull = { span: 62, middle: 23.6, axis: 0.5 } as const;
+  const water = (id: keyof typeof keyState) => sea(tideHeight(tide(keyState[id] ?? 0)), 60);
+  const near = horizon(4.6); const phone = horizon(2.05); const calm = seaFront(); const first = plan(0); const last = plan(12);
+  return {
+    "low-water": { back: sea(tideHeight(tide(0.3)), 60) + rock(), svg: tower({}), wide: full, tall: tallFull },
+    foundation: { fade: "both", back: water("foundation") + rock(), svg: tower({ upTo: 1, top: false, stair: false, furnished: false, floors: false }) + group(0, 12.2, first.svg), wide: { span: 22.6, middle: 8.3, axis: 0.69 }, tall: { span: 23, middle: 8.2, axis: 0.5 } },
+    courses: { fade: "both", back: water("courses") + rock(), svg: tower({ upTo: 13, top: false, stair: false, furnished: false, floors: false }) + group(0, 17.4, last.svg), wide: { span: 24.5, middle: 11, axis: 0.69 }, tall: { span: 24.5, middle: 11, axis: 0.5 } },
+    shaft: { back: water("shaft") + rock(), svg: tower({ upTo: 69, top: false, furnished: false, floors: false }), wide: { span: 50, middle: 22.5, axis: 0.69 }, tall: { span: 50, middle: 21, axis: 0.5 } },
+    rooms: { svg: tower({ weight: true, wound: 0 }), wide: { span: 23.6, middle: 34.6, axis: 0.69 }, tall: { span: 23, middle: 34.4, axis: 0.5 } },
+    lantern: { svg: tower({}), wide: { span: 11.4, middle: 48.2, axis: 0.69 }, tall: { span: 11.4, middle: 47.9, axis: 0.5 } },
+    climb: { back: water("climb") + rock(), svg: tower({}, true) + way(), wide: { span: 48, middle: 30, axis: 0.69 }, tall: { span: 48, middle: 29.5, axis: 0.5 } },
+    night: { back: stars(11, 190, [-50, 8, 30, 58]) + water("night") + rock(), svg: tower({}, true), wide: full, tall: tallFull },
+    "first-light": { back: stars(11, 190, [-50, 8, 30, 58]) + water("first-light") + rock(), over: beamDefs(33) + halo + beams(33), svg: tower({ wound: 100, lit: true }, true), wide: full, tall: tallFull },
+    landfall: { fade: "down", back: near.sea, svg: beamDefs(44) + stars(23, 120, [-20, 0.9, 20, 9]) + near.lights, wide: { span: 11.4, middle: -1.1, axis: 0.5 }, tall: { span: 6.4, middle: 0.9, axis: 0.5 } },
+    "landfall-tall": { fade: "down", back: phone.sea, svg: beamDefs(44) + stars(23, 120, [-20, 0.9, 20, 9]) + phone.lights, wide: { span: 11.4, middle: -1.1, axis: 0.5 }, tall: { span: 6.4, middle: 0.9, axis: 0.5 } },
+    holdfast: { fade: "sea", back: calm.under, over: beamDefs(44) + stars(31, 190, [-50, 8, 50, 58]) + halo + beams(44), svg: (setNight(true), outside(look, true, 3.2, topOf(look, opt({ lit: true })) + gallery())) + calm.front, wide: { span: 82, middle: 15, axis: 0.5 }, tall: { span: 62, middle: 25, axis: 0.5 } },
+  };
+}
+const extra = (look: Look, k: number) => { const w = (v: number) => (v * k).toFixed(2); return `
+.dr .sea{fill:none;stroke:color-mix(in oklab,var(--i) ${look === "shade" ? 30 : 42}%,var(--p));stroke-width:${w(0.6)}px}.dr .sea-top{fill:none;stroke:color-mix(in oklab,var(--i) ${look === "shade" ? 40 : 80}%,var(--p));stroke-width:${w(1)}px}
+.dr .datum{fill:none;stroke:color-mix(in oklab,var(--i) 60%,var(--p));stroke-width:${w(0.7)}px;stroke-dasharray:${w(10)} ${w(4)} ${w(2)} ${w(4)}}
+.dr .star{fill:none;stroke:var(--i);stroke-linecap:round!important}.dr .s0{stroke-width:${w(1)}px;opacity:.38}.dr .s1{stroke-width:${w(1.3)}px;opacity:.5}.dr .s2{stroke-width:${w(1.9)}px;opacity:.7}
+.dr .plan{fill:${look === "line" ? "var(--p)" : look === "solid" ? "var(--i)" : "color-mix(in oklab,var(--i) 14%,var(--p))"}}.dr .plan-joint{fill:none;stroke:${look === "line" ? "color-mix(in oklab,var(--i) 75%,var(--p))" : look === "solid" ? "var(--p)" : "color-mix(in oklab,var(--i) 40%,var(--p))"};stroke-width:${w(look === "solid" ? 0.9 : 0.8)}px}.dr .plan-dowel{fill:none;stroke:${look === "solid" ? "var(--p)" : "color-mix(in oklab,var(--i) 55%,var(--p))"};stroke-width:${w(3.4)}px;stroke-linecap:round!important}.dr .plan-line{fill:none;stroke:var(--i);stroke-width:${look === "line" ? w(1.7) : 0}px}
+.dr .way{fill:none;stroke:var(--i);stroke-width:${w(2.4)}px}.dr .way-front{fill:none;stroke:var(--i);stroke-width:${w(1.5)}px;stroke-dasharray:${w(2)} ${w(5)}}
+.dr .face-line{fill:none;stroke:var(--i);stroke-width:${look === "line" ? w(1.5) : 0}px}.dr .horizon{fill:none;stroke:color-mix(in oklab,var(--i) 70%,var(--p));stroke-width:${w(1)}px}.dr .far{fill:color-mix(in oklab,var(--i) 34%,var(--p))}.dr .lamp,.dr .rhythm{fill:var(--lamp)}.dr .rhythm-line{fill:none;stroke:color-mix(in oklab,var(--i) 50%,var(--p));stroke-width:${w(0.8)}px}.dr .streak{fill:none;stroke:var(--lamp);stroke-width:${w(1)}px;opacity:.75}
+.dr .sea-front{fill:var(--p)}
+.dr .beam-r{fill:url(#beam-r)}.dr .beam-l{fill:url(#beam-l)}.dr .ray{fill:none;stroke:url(#ray);stroke-width:${look === "line" ? w(0.5) : 0}px}.dr .halo{fill:url(#halo)}`; };
+const out: Record<string, unknown> = {};
+for (const look of ["line", "solid", "shade"] as const) out[look] = { sheets: sheets(look), css: { day: css(look, false) + extra(look, 1), night: css(look, true) + extra(look, 1) } };
+writeFileSync(new URL("./sheets.json", import.meta.url), JSON.stringify(out));

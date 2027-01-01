@@ -1,0 +1,315 @@
+// Scratch: the section drawing's geometry from the lighthouse model, a straight-on orthographic view into the cut.
+import { bed, bore, closingStone, courses, dowel, masonryTop, ringJoints, ringStoneOutline, sectionAlong, sectionNormal, solidTop, stonePoint, stones, templateEnds, towerRadius } from "@/lib/lighthouse/tower.ts";
+import { beams, deck, hatches, stair, storeys, treads, weightTube, within, pitchLine, walkAt, walkLength } from "@/lib/lighthouse/interior.ts";
+import { jambAngle, openings } from "@/lib/lighthouse/openings.ts";
+import { boards, items } from "@/lib/lighthouse/rooms.ts";
+import { shapePoints, type Shape, type Point3 } from "@/lib/lighthouse/solids.ts";
+import { cornice, corniceRadius, deckBuild, lanternParts, lens, lensFrame, lensRings, lensSections, glassBounds, weightProfile, weightAt, cableTop } from "@/lib/lighthouse/lantern.ts";
+import { reefHeight } from "@/lib/lighthouse/reef.ts";
+
+export type P = readonly [number, number];
+export const U = (x: number, z: number) => x * sectionAlong[0] + z * sectionAlong[1];
+export const D = (x: number, z: number) => x * sectionNormal[0] + z * sectionNormal[1];
+const uAt = (r: number, a: number) => U(Math.cos(a) * r, Math.sin(a) * r);
+const dAt = (r: number, a: number) => D(Math.cos(a) * r, Math.sin(a) * r);
+
+/** Centimetres, y down, chart datum at 0. */
+
+/** One path from polylines, in short relative commands. */
+export class Path {
+  private readonly unit: number;
+  constructor(unit = 100) { this.unit = unit; }
+  private out = "";
+  private x = 0;
+  private y = 0;
+  private n(v: number): string { return String(v); }
+  private pair(a: number, b: number): string { return b < 0 ? `${a}${b}` : `${a} ${b}`; }
+  poly(points: readonly P[], close = false): this {
+    const q = points.map(([u, y]) => [Math.round(u * this.unit), Math.round(-y * this.unit)] as const);
+    const first = q[0];
+    if (!first) return this;
+    const kept = q.filter((p, i) => i === 0 || p[0] !== q[i - 1]![0] || p[1] !== q[i - 1]![1]);
+    if (kept.length < 2) return this;
+    this.out += this.out === "" ? `M${this.pair(first[0], first[1])}` : `m${this.pair(first[0] - this.x, first[1] - this.y)}`;
+    [this.x, this.y] = first;
+    let last = "";
+    kept.slice(1).forEach(([x, y], i, rest) => {
+      if (close && i === rest.length - 1 && x === first[0] && y === first[1]) return;
+      const dx = x - this.x;
+      const dy = y - this.y;
+      if (dy === 0) { this.out += `h${dx}`; last = "h"; }
+      else if (dx === 0) { this.out += `v${dy}`; last = "v"; }
+      else { this.out += last === "l" ? `${dx < 0 ? "" : " "}${this.pair(dx, dy)}` : `l${this.pair(dx, dy)}`; last = "l"; }
+      this.x = x; this.y = y;
+    });
+    if (close) { this.out += "z"; [this.x, this.y] = first; }
+    return this;
+  }
+  rect(u0: number, y0: number, u1: number, y1: number): this { return this.poly([[u0, y0], [u1, y0], [u1, y1], [u0, y1]], true); }
+  line(u0: number, y0: number, u1: number, y1: number): this { return this.poly([[u0, y0], [u1, y1]]); }
+  get d(): string { return this.out; }
+}
+
+export function hull(points: readonly P[]): P[] {
+  const q = [...points].map(([a, b]) => [Math.round(a * 200) / 200, Math.round(b * 200) / 200] as P).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: readonly P[]) => { const h: P[] = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2]!, h[h.length - 1]!, p) <= 1e-9) h.pop(); h.push(p); } return h; };
+  const low = half(q); const high = half([...q].reverse());
+  return [...low.slice(0, -1), ...high.slice(0, -1)];
+}
+
+/** Drops points of an outline nearer than `tolerance` to the line between their neighbours. */
+export function simplify(points: readonly P[], tolerance: number): P[] {
+  if (points.length < 3) return [...points];
+  const a = points[0]!; const b = points[points.length - 1]!;
+  let far = 0; let at = 0;
+  points.forEach((p, i) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9; const d = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / l; const e = l < 1e-6 ? Math.hypot(p[0] - a[0], p[1] - a[1]) : d; if (e > far) { far = e; at = i; } });
+  if (far <= tolerance) return [a, b];
+  return [...simplify(points.slice(0, at + 1), tolerance).slice(0, -1), ...simplify(points.slice(at), tolerance)];
+}
+
+// ---- the cut masonry -------------------------------------------------------------------------------------------
+const faceSamples = (from: number, to: number, n: number) => Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
+const faceCurve = (from: number, to: number, side: 1 | -1): P[] => simplify(faceSamples(from, to, 120).map((y) => [side * towerRadius(y), y] as P), 0.008);
+
+/** The cut wall's outline up to a height (a course's top), with the hollow bore above the solid base. */
+export function wallOutline(top: number, withTop = true): P[][] {
+  const right = faceCurve(bed.floor, top, 1);
+  const left = faceCurve(bed.floor, top, -1).reverse();
+  if (top <= solidTop + 1e-6) return [[...right, ...left]];
+  return [[...right, [bore, top], [bore, solidTop], [-bore, solidTop], [-bore, top], ...left]];
+}
+
+/** The deck and the cornice, cut by the plane. */
+export function topOutline(): P[][] {
+  const coves = (side: 1 | -1): P[] => [
+    [side * towerRadius(cornice.bottom), cornice.bottom],
+    ...simplify(faceSamples(cornice.bottom, cornice.top - cornice.fascia, 40).map((y) => [side * corniceRadius(y), y] as P), 0.006),
+    [side * cornice.edge, cornice.top],
+  ];
+  const under = deck.underside;
+  // The deck over the bore: open where the plane crosses its hatch.
+  const hatch = hatches[hatches.length - 1]!;
+  const east = Math.atan2(sectionAlong[1], sectionAlong[0]);
+  const openAt = (angle: number) => within(angle, hatch.from, hatch.to);
+  const right = openAt(east) ? hatch.inner : bore;
+  const left = openAt(east + Math.PI) ? hatch.inner : bore;
+  return [
+    [...coves(1), [towerRadius(cornice.top), cornice.top]],
+    [...coves(-1), [-towerRadius(cornice.top), cornice.top]],
+    [[deckBuild.hole, under], [right, under], [right, deck.top], [deckBuild.hole, deck.top]],
+    [[-deckBuild.hole, under], [-left, under], [-left, deck.top], [-deckBuild.hole, deck.top]],
+  ];
+}
+
+export function bedJoints(path: Path, from: number, to: number): void {
+  for (const c of courses.slice(from, to)) {
+    if (c.index === courses.length - 1) continue;
+    const r = towerRadius(c.top);
+    if (c.top < solidTop - 1e-6) path.line(-r, c.top, r, c.top);
+    else if (c.top > solidTop + 1e-6) path.line(-r, c.top, -bore, c.top).line(bore, c.top, r, c.top);
+    else path.line(-r, c.top, -bore, c.top).line(bore, c.top, r, c.top);
+  }
+}
+export function ringJointLines(path: Path, from: number, to: number): void {
+  for (const c of courses.slice(from, to)) {
+    const joints = ringJoints(c);
+    joints.forEach((r, i) => {
+      if (i === joints.length - 1 || (!c.solid && i === 0)) return;
+      path.line(r, c.bottom, r, c.top).line(-r, c.bottom, -r, c.top);
+    });
+  }
+}
+export function dowels(path: Path, from: number, to: number): void {
+  const w = dowel.radius; const h = dowel.length / 2;
+  for (const c of courses.slice(Math.max(1, from), to)) {
+    const joints = ringJoints(c);
+    if (c.solid) path.rect(-w, c.bottom - h, w, c.bottom + h);
+    for (let i = 0; i < joints.length - 1; i += 1) {
+      const m = (joints[i]! + joints[i + 1]!) / 2;
+      for (const s of [1, -1]) path.rect(s * m - w, c.bottom - h, s * m + w, c.bottom + h);
+    }
+  }
+}
+
+// ---- the bore's back wall ---------------------------------------------------------------------------------------
+type Opened = { kind: string; sill: number; head: number; inner: P; outer: P; course: number; courses: number };
+export const opened: Opened[] = openings.filter((o) => dAt(1, o.angle) < 0).map((o) => {
+  const sill = courses[o.course]!.bottom; const head = courses[o.course + o.courses - 1]!.top;
+  const face = towerRadius((sill + head) / 2);
+  const us = (r: number) => [uAt(r, jambAngle(o, -1, r, bore, face)), uAt(r, jambAngle(o, 1, r, bore, face))].sort((a, b) => a - b) as unknown as P;
+  return { kind: o.kind, sill, head, inner: us(bore), outer: us(face), course: o.course, courses: o.courses };
+});
+export function backJoints(path: Path, from: number, to: number): void {
+  for (const c of courses.slice(from, to)) {
+    if (c.solid || c.index >= courses.length - 1) continue;
+    const holes = opened.filter((o) => c.top > o.sill + 1e-6 && c.top < o.head - 1e-6).map((o) => o.inner).sort((a, b) => a[0] - b[0]);
+    let u = -bore;
+    for (const [a, b] of holes) { if (a > u) path.line(u, c.top, a, c.top); u = Math.max(u, b); }
+    path.line(u, c.top, bore, c.top);
+  }
+  for (const s of stones) {
+    if (s.ring !== 1 || s.course < Math.max(from, 13) || s.course >= to || s.plain[0]) continue;
+    const a = s.start + s.cut[0];
+    if (dAt(1, a) < -0.02) path.line(uAt(bore, a), s.bottom, uAt(bore, a), s.bottom + s.height);
+  }
+}
+
+// ---- stair, floors, tube ----------------------------------------------------------------------------------------
+const kept = (a: number) => dAt(1, a) < 0.0;
+export function treadLines(path: Path, from: number, to: number, solid: boolean): void {
+  for (const t of treads) {
+    if (t.storey < from || t.storey >= to) continue;
+    const mid = (t.front + t.back) / 2;
+    if (!kept(mid)) continue;
+    const us = [uAt(stair.inner, t.front), uAt(stair.inner, t.back), uAt(bore, t.front), uAt(bore, t.back)];
+    if (solid) path.rect(Math.min(...us), t.top - stair.plate, Math.max(...us), t.top);
+    else path.line(Math.min(...us), t.top, Math.max(...us), t.top);
+    const ribs = [uAt(stair.inner, t.front), uAt(bore, t.front)];
+    if (solid && Math.abs(ribs[0]! - ribs[1]!) > 0.02) path.rect(Math.min(...ribs), t.top - stair.plate - stair.rib, Math.max(...ribs), t.top - stair.plate);
+  }
+}
+export function rails(path: Path, from: number, to: number, balusters: boolean, below = 99): void {
+  for (const s of storeys.slice(from, to)) {
+    if (s.flight.to > below) continue;
+    const { start, end } = s.flight;
+    const line: P[] = [];
+    const n = 60;
+    for (let i = 0; i <= n; i += 1) {
+      const a = start + ((end - start) * i) / n;
+      if (kept(a)) line.push([uAt(stair.inner, a), pitchLine(s.flight, a) + stair.handrail]);
+    }
+    if (line.length > 2) path.poly(simplify(line, 0.01));
+    if (balusters) for (const t of treads) if (t.storey === s.index) { const a = (t.front + t.back) / 2; if (kept(a)) path.line(uAt(stair.inner, a), t.top, uAt(stair.inner, a), pitchLine(s.flight, a) + stair.handrail); }
+  }
+}
+export function floorBands(): { storey: number; spans: P[]; top: number; bottom: number }[] {
+  return storeys.slice(1).map((s) => {
+    const list = boards.filter((b) => b.storey === s.index).flatMap((b) => {
+      const pts = b.outline.filter(([x, z]) => D(x, z) <= 0.01);
+      if (pts.length < 2) return [];
+      const us = pts.map(([x, z]) => Math.max(-bore, Math.min(bore, U(x, z))));
+      return [[Math.min(...us), Math.max(...us)] as P];
+    }).sort((a, b) => a[0] - b[0]);
+    const spans: [number, number][] = [];
+    for (const [a, b] of list) { const last = spans[spans.length - 1]; if (last && a <= last[1] + 0.03) last[1] = Math.max(last[1], b); else spans.push([a, b]); }
+    return { storey: s.index, spans, top: s.floor, bottom: s.floor - 0.05 };
+  });
+}
+export function beamBands(path: Path, from: number, to: number): void {
+  storeys.slice(1).forEach((s, i) => {
+    if (s.index < from || s.index >= to) return;
+    const y = s.floor - 0.05;
+    for (const a of beams[i] ?? []) if (kept(a)) { const u0 = uAt(weightTube.collar, a); const u1 = uAt(bore, a); path.rect(Math.min(u0, u1), y - 0.2, Math.max(u0, u1), y); }
+  });
+}
+
+// ---- furniture --------------------------------------------------------------------------------------------------
+export type Solid = { d: P[]; depth: number; material: string; edges: P[][] };
+function project(shape: Shape): { outline: P[]; depth: number; edges: P[][] } {
+  const edges: P[][] = [];
+  if (shape.kind === "box") {
+    const c = Math.cos(shape.yaw); const s = Math.sin(shape.yaw);
+    const [cx, cy, cz] = shape.centre; const [sx, sy, sz] = shape.size;
+    const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => [cx + (a * sx * c - b * sz * s) / 2, cz + (a * sx * s + b * sz * c) / 2] as const);
+    const us = corners.map(([x, z]) => U(x, z)); const ds = corners.map(([x, z]) => D(x, z));
+    const u0 = Math.min(...us); const u1 = Math.max(...us); const near = ds.indexOf(Math.max(...ds)); const un = us[near]!;
+    if (un - u0 > 0.04 && u1 - un > 0.04) edges.push([[un, cy - sy / 2], [un, cy + sy / 2]]);
+    return { outline: [[u0, cy - sy / 2], [u1, cy - sy / 2], [u1, cy + sy / 2], [u0, cy + sy / 2]], depth: Math.max(...ds), edges };
+  }
+  const pts = shapePoints(shape, 0.06);
+  const o = hull(pts.map(([x, y, z]) => [U(x, z), y] as P));
+  return { outline: simplify([...o, o[0]!], 0.012).slice(0, -1), depth: Math.max(...pts.map(([x, , z]) => D(x, z))), edges };
+}
+export function furniture(from: number, to: number): { storey: number; kind: string; depth: number; solids: { outline: P[]; material: string; edges: P[][]; depth: number }[] }[] {
+  return items.filter((i) => i.storey >= from && i.storey < to).flatMap((item) => {
+    const solids = item.solids.map((s) => ({ material: s.material, ...project(s) }));
+    const depth = Math.max(...solids.map((s) => s.depth));
+    if (depth > 0) return [];
+    return [{ storey: item.storey, kind: item.kind, depth, solids: solids.sort((a, b) => a.depth - b.depth) }];
+  }).sort((a, b) => a.depth - b.depth);
+}
+
+// ---- the top ----------------------------------------------------------------------------------------------------
+export type TopPart = { group: string; kind: string; material: string; depth: number; outline: P[]; edges: P[][] };
+export function topParts(groups: readonly string[], near: "near" | "all" = "near"): TopPart[] {
+  return lanternParts.filter((p) => groups.includes(p.group)).flatMap((p) => p.shapes.map((s) => ({ group: p.group, kind: p.kind, material: p.material, ...project(s) }))).filter((p) => near === "all" || p.depth >= -0.02).sort((a, b) => a.depth - b.depth);
+}
+/** The lens's rings as the front shows them: each ring's outer edge in the three panels, cut by its section's planes. */
+export function lensCurves(path: Path, everyOther = false): void {
+  for (const section of lensSections) {
+    if (section.kind !== "panel") continue;
+    const bounds = glassBounds(section);
+    const c = Math.cos(section.centre); const s = Math.sin(section.centre);
+    for (const ring of lensRings) {
+      if (ring.zone === "back") continue;
+      if (everyOther && ring.zone === "catadioptric" && ring.stage % 2) continue;
+      const rho = Math.max(...ring.profile.map((p) => p[1]));
+      const along = Math.max(...ring.profile.filter((p) => p[1] > rho - 0.01).map((p) => p[0]));
+      const n = 240; let run: P[] = [];
+      const flush = () => { if (run.length > 2) path.poly(simplify(run, 0.0012)); run = []; };
+      for (let k = 0; k <= n; k += 1) {
+        const a = (2 * Math.PI * k) / n - Math.PI / 2;
+        const side = rho * Math.cos(a); const y = rho * Math.sin(a);
+        const x = along * c - side * s; const z = along * s + side * c;
+        const inside = bounds.every(({ normal, offset }) => normal[0] * x + normal[1] * y + normal[2] * z >= offset);
+        // The central panel stands in front of the others' edges.
+        if (inside) run.push([U(x, z), y + lens.focus]); else flush();
+      }
+      flush();
+    }
+  }
+}
+export const frameHeights = lensFrame;
+
+// ---- the reef ---------------------------------------------------------------------------------------------------
+export function reefTopLine(u0: number, u1: number, step: number, cutBed: boolean): P[] {
+  const line: P[] = [];
+  for (let u = u0; u <= u1 + 1e-9; u += step) {
+    if (cutBed && Math.abs(u) < bed.radius) continue;
+    line.push([u, reefHeight(u * sectionAlong[0], u * sectionAlong[1])]);
+  }
+  if (cutBed) {
+    const at = (u: number) => reefHeight(u * sectionAlong[0], u * sectionAlong[1]);
+    const i = line.findIndex((p) => p[0] > 0);
+    line.splice(i, 0, [-bed.radius, at(-bed.radius)], [-bed.radius, bed.floor], [bed.radius, bed.floor], [bed.radius, at(bed.radius)]);
+  }
+  return line;
+}
+export function reefBehind(u0: number, u1: number, step: number): P[] {
+  const line: P[] = [];
+  for (let u = u0; u <= u1 + 1e-9; u += step) {
+    let high = -20;
+    for (let d = -0.5; d > -34; d -= 0.5) high = Math.max(high, reefHeight(u * sectionAlong[0] + d * sectionNormal[0], u * sectionAlong[1] + d * sectionNormal[1]));
+    line.push([u, high]);
+  }
+  return line;
+}
+
+// ---- a course from above ----------------------------------------------------------------------------------------
+/** The plan of a course: its joints as lines, each once (the tenon side of every stone and the ring joints). */
+export function planOf(course: number, arc = 3): { joints: P[][]; rings: number[]; dowels: P[]; outer: number } {
+  const c = courses[course]!; const out = { x: 0, y: 0, z: 0 };
+  const joints: P[][] = []; const dots: P[] = [];
+  for (const s of stones) {
+    if (s.course !== course || s.kind === "centre") continue;
+    const outline = ringStoneOutline(arc, s.kind === "facing", templateEnds(s));
+    const points = outline.map((p) => { stonePoint(s, p, 1, out); return [U(out.x, out.z), -D(out.x, out.z)] as P; });
+    // The tenon end: from the inner arc's last point through the tenon to the outer arc's first.
+    joints.push(points.slice(arc, arc + 6));
+    for (const a of s.dowels) { const r = (s.inner + Math.min(s.outer, towerRadius(c.top))) / 2; dots.push([uAt(r, a), -dAt(r, a)]); }
+  }
+  return { joints, rings: ringJoints(c), dowels: dots, outer: towerRadius(c.top) };
+}
+
+/** The way up: the walking line, in runs that lie in the kept half or in front of the cut. */
+export function wayUp(): { behind: boolean; line: P[] }[] {
+  const runs: { behind: boolean; line: P[] }[] = []; const p = { x: 0, y: 0, z: 0 };
+  for (let s = 0; s <= walkLength; s += 0.1) {
+    walkAt(s, p); const behind = D(p.x, p.z) < 0; const q: P = [U(p.x, p.z), p.y + 0.9];
+    const last = runs[runs.length - 1];
+    if (!last || last.behind !== behind) { runs.push({ behind, line: last ? [last.line[last.line.length - 1]!, q] : [q] }); } else last.line.push(q);
+  }
+  return runs.map((r) => ({ behind: r.behind, line: simplify(r.line, 0.02) }));
+}
+export { bed, bore, courses, masonryTop, solidTop, storeys, towerRadius, weightTube, deck, cornice, weightProfile, weightAt, cableTop, lens, closingStone };

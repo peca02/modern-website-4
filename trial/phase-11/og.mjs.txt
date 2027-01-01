@@ -1,0 +1,12 @@
+// The image a shared link shows, in the three looks, with the page's own font.
+import { readFileSync } from "node:fs"; import { chromium } from "/home/user/modern-website-4/node_modules/playwright/index.mjs";
+const D = new URL(".", import.meta.url).pathname; const all = JSON.parse(readFileSync(`${D}sheets.json`, "utf8"));
+const b = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] }); const p = await b.newPage({ viewport: { width: 1200, height: 1974 }, javaScriptEnabled: false });
+await p.goto("http://localhost:3211/"); const flare = await p.evaluate(() => document.querySelector("svg path").getAttribute("d")); const box = await p.evaluate(() => document.querySelector("svg").getAttribute("viewBox"));
+const names = { line: "1 LINIJA", solid: "2 PUN PRESEK", shade: "3 SVETLO I SENKA" }; let html = "";
+Object.keys(names).forEach((look, i) => { html += `<style>${all[look].css.day.replaceAll(".dr", `.og${i}`)}</style><div style="position:absolute;top:${i * 672}px;left:0;width:1200px;height:630px;background:#D3DBDD;overflow:hidden;color:#15283A">
+<svg class="og${i}" style="--p:#D3DBDD;--i:#15283A;--g:#6F7779;--lamp:#F2E6CC;position:absolute;inset:0" width="1200" height="630" viewBox="-2570 -5430 3714 1950">${all[look].sheets.rooms.svg.replaceAll("url(#", "url(#")}</svg>
+<div style="position:absolute;left:72px;bottom:64px"><svg viewBox="${box}" style="height:74px;display:block;margin-bottom:26px"><path d="${flare}" fill="#CC3478"/></svg><div class="type-display" style="font-size:112px;line-height:1">Holdfast</div><div class="type-reading" style="font-size:34px;margin-top:22px">Fl(3) W 15s 42m 24M</div></div>
+<div style="position:absolute;top:20px;left:20px;background:#000;color:#fff;padding:6px 12px;font:600 18px Arial,sans-serif">${names[look]}</div></div>`; });
+await p.evaluate((h) => { document.body.innerHTML = `<div style="position:fixed;inset:0;background:#3c3c3c;z-index:99">${h}</div>`; }, html);
+await p.screenshot({ path: `${D}pages/og.png` }); await b.close();

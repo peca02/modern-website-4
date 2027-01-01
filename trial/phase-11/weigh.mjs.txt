@@ -1,0 +1,8 @@
+import { readFileSync, readdirSync, statSync } from "node:fs"; import { gzipSync, brotliCompressSync, constants } from "node:zlib"; import { join } from "node:path";
+const all = JSON.parse(readFileSync(new URL("./sheets.json", import.meta.url), "utf8")); const html = readFileSync("/home/user/modern-website-4/.next/server/app/index.html", "utf8");
+const br = (t) => brotliCompressSync(t, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length; const gz = (t) => gzipSync(t, { level: 9 }).length; const kb = (n) => (n / 1024).toFixed(1);
+for (const look of ["line", "solid", "shade"]) { const seen = new Set(); let library = ""; for (const s of Object.values(all[look].sheets)) for (const layer of [s.back, s.over, s.svg]) for (const m of (layer ?? "").matchAll(/<(path|circle|defs)[^]*?(\/>|<\/defs>)/g)) if (!seen.has(m[0])) { seen.add(m[0]); library += m[0]; }
+  // In the page a server component stands twice: as HTML and in the data React reads.
+  const twice = html.replace("</body>", `<svg>${library}</svg><script>self.__next_f.push([1,${JSON.stringify(library)}])</script></body>`);
+  console.log(look, "unique shapes", seen.size, "raw", kb(library.length), "KB; gz", kb(gz(library)), "; the page", kb(gz(html)), "->", kb(gz(twice)), "gz,", kb(br(html)), "->", kb(br(twice)), "br"); }
+const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; }); let js = 0; let other = 0; for (const f of walk("/home/user/modern-website-4/.next/static")) { const b = readFileSync(f); if (f.endsWith(".js") || f.endsWith(".css")) js += gzipSync(b).length; else if (f.endsWith(".woff2")) other += b.length; } console.log("all scripts and styles gz", kb(js), "fonts", kb(other));

@@ -1,0 +1,108 @@
+// Scratch: what each chapter shows, as layers and a frame for wide screens and for phones.
+import * as g from "./geometry.mts";
+import { section, whole, type Look, type Options } from "./looks.mts";
+import { beam, beamApex } from "@/lib/light.ts";
+import { corniceRadius, lantern } from "@/lib/lighthouse/lantern.ts";
+type P = g.P;
+const path = (f: (p: g.Path) => void) => { const p = new g.Path(); f(p); return p.d; };
+const rnd = (seed: number) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+
+/** The sea as an engraver rules it: a surface with the swell in it, then level lines that part as they go down. */
+export function sea(level: number, half: number): string {
+  const rock = g.reefTopLine(-half, half, 0.4, false);
+  const at = (u: number) => rock[Math.max(0, Math.min(rock.length - 1, Math.round((u + half) / 0.4)))]![1];
+  const r = rnd(7);
+  const surface = path((p) => {
+    let run: P[] = [];
+    for (let u = -half; u <= half; u += 0.5) { const y = level + 0.16 * Math.sin(u * 0.9) + 0.1 * Math.sin(u * 0.37 + 1); if (at(u) < y - 0.05) run.push([u, y]); else { if (run.length > 1) p.poly(g.simplify(run, 0.02)); run = []; } }
+    if (run.length > 1) p.poly(g.simplify(run, 0.02));
+  });
+  const lines = path((p) => {
+    let y = level - 0.3; let gap = 0.3;
+    for (let k = 0; k < 16; k += 1) {
+      let u = -half + r() * 2;
+      while (u < half) { const end = Math.min(half, u + 2 + r() * (9 - k * 0.35)); let a = NaN; for (let v = u; v <= end; v += 0.4) { const wet = at(v) < y - 0.1; if (wet && Number.isNaN(a)) a = v; if ((!wet || v + 0.4 > end) && !Number.isNaN(a)) { if (v - a > 0.5) p.line(a, y, v, y); a = NaN; } } u = end + 0.4 + r() * (0.8 + k * 0.45); }
+      y -= gap; gap *= 1.14;
+    }
+  });
+  return `<path class="sea" d="${lines}"/><path class="sea-top" d="${surface}"/>`;
+}
+/** High water, as the sheets mark it: a broken level line. */
+export const highWaterLine = (half: number) => `<path class="datum" d="${path((p) => p.line(-half, 5.4, half, 5.4))}"/>`;
+
+export function stars(seed: number, count: number, box: readonly [number, number, number, number]): string {
+  const r = rnd(seed); const sets: string[] = ["", "", ""];
+  for (let i = 0; i < count; i += 1) { const k = i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0; sets[k] += `M${Math.round((box[0] + r() * (box[2] - box[0])) * 100)} ${Math.round(-(box[1] + r() * (box[3] - box[1])) * 100)}h0`; }
+  return sets.map((d, k) => `<path class="star s${k}" d="${d}"/>`).join("");
+}
+/** The two beams that leave the lens to the sides (the third comes straight at the eye) and the glow round the lamp. */
+export function beams(length: number): string {
+  const f = g.lens.focus; const from = lantern.glazing; const s60 = Math.sin(Math.PI / 3);
+  const half = (along: number) => (along + beamApex) * Math.tan(beam.spread);
+  const wedge = (side: 1 | -1): P[] => { const a = from / s60; const b = length / s60; return [[side * from, f - half(a)], [side * length, f - half(b)], [side * length, f + half(b)], [side * from, f + half(a)]]; };
+  const rays = path((p) => { for (const side of [1, -1] as const) for (let k = -4; k <= 4; k += 1) { const a = from / s60; const b = length / s60; p.line(side * from, f + (half(a) * k) / 4, side * length, f + (half(b) * k) / 4); } });
+  return `<path class="beam-r" d="${path((p) => p.poly(wedge(1), true))}"/><path class="beam-l" d="${path((p) => p.poly(wedge(-1), true))}"/><path class="ray" d="${rays}"/>`;
+}
+export const beamDefs = (length: number) => `<defs>${([["r", 1], ["l", -1]] as const).map(([id, s]) => `<linearGradient id="beam-${id}" gradientUnits="userSpaceOnUse" x1="${s * 200}" x2="${s * length * 100}" y1="0" y2="0"><stop offset="0" stop-color="var(--lamp)" stop-opacity=".62"/><stop offset=".3" stop-color="var(--lamp)" stop-opacity=".26"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></linearGradient>`).join("")}<linearGradient id="ray" gradientUnits="userSpaceOnUse" x1="${-length * 100}" x2="${length * 100}" y1="0" y2="0"><stop offset=".12" stop-color="var(--lamp)" stop-opacity="0"/><stop offset=".47" stop-color="var(--lamp)" stop-opacity=".5"/><stop offset=".53" stop-color="var(--lamp)" stop-opacity=".5"/><stop offset=".88" stop-color="var(--lamp)" stop-opacity="0"/></linearGradient><radialGradient id="halo"><stop offset="0" stop-color="var(--lamp)" stop-opacity=".75"/><stop offset=".25" stop-color="var(--lamp)" stop-opacity=".28"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></radialGradient></defs>`;
+export const halo = `<circle class="halo" cx="0" cy="${-g.lens.focus * 100}" r="520"/>`;
+
+/** A course from above, the cut's line through it. */
+export function plan(course: number): { svg: string; radius: number } {
+  const q = g.planOf(course, 1); const circle = (r: number) => `M${Math.round(r * 100)} 0A${Math.round(r * 100)} ${Math.round(r * 100)} 0 1 1 ${-Math.round(r * 100)} 0A${Math.round(r * 100)} ${Math.round(r * 100)} 0 1 1 ${Math.round(r * 100)} 0`;
+  const inner = q.rings.slice(0, -1).map(circle).join("");
+  return { radius: q.outer, svg: `<path class="plan" d="${circle(q.outer)}"/><path class="plan-joint" d="${inner}${path((p) => { for (const j of q.joints) p.poly(j); })}"/><path class="plan-dowel" d="${q.dowels.map(([u, y]) => `M${Math.round(u * 100)} ${Math.round(-y * 100)}h0`).join("")}M0 0h0"/><path class="plan-line" d="${circle(q.outer)}"/>` };
+}
+export function way(): string {
+  const runs = g.wayUp();
+  return `<path class="way-front" d="${path((p) => { for (const r of runs) if (!r.behind) p.poly(r.line); })}"/><path class="way" d="${path((p) => { for (const r of runs) if (r.behind) p.poly(r.line); })}"/>`;
+}
+export const opt = (o: Partial<Options>): Options => ({ ...whole, ...o });
+export { section };
+export type { Look, Options };
+
+// ---- the tower from outside, and the horizon from the ship ----------------------------------------------------------
+import { stones } from "@/lib/lighthouse/tower.ts";
+import { jambAngle, openings } from "@/lib/lighthouse/openings.ts";
+const TAU = Math.PI * 2;
+const front = Math.atan2(Math.cos(-0.15), Math.sin(-0.15));
+const off = (a: number) => Math.atan2(Math.sin(front - a), Math.cos(front - a));
+/** The whole tower seen from where the cut faced: its courses and joints on the round face, its windows. */
+export function outside(look: Look, night: boolean, from: number, topSvg: string): string {
+  const mix = (v: number) => `color-mix(in oklab,var(--i) ${v.toFixed(0)}%,var(--p))`;
+  const ys = Array.from({ length: 25 }, (_, k) => from + ((44.9 - from) * k) / 24);
+  const n = 12; let strips = "";
+  for (let k = 0; k < n; k += 1) {
+    const a = -Math.PI / 2 + (Math.PI * k) / n; const b = -Math.PI / 2 + (Math.PI * (k + 1)) / n; const m = Math.sin((a + b) / 2 - 0.7) * 0.5 + 0.5; const lit = 0.5 + 0.5 * Math.sin((a + b) / 2);
+    const tone = look === "line" ? (night ? 2 + 12 * lit : 3 + 15 * (1 - lit)) : look === "solid" ? 0 : night ? 8 + 38 * lit : 12 + 34 * (1 - lit);
+    void m;
+    const fill = look === "solid" ? (night ? "var(--g)" : "var(--i)") : mix(tone);
+    strips += `<path style="fill:${fill}" d="${path((p) => p.poly([...g.simplify(ys.map((y) => [g.towerRadius(y) * Math.sin(a) - 0.01, y] as P), 0.01), ...g.simplify(ys.map((y) => [g.towerRadius(y) * Math.sin(b) + 0.01, y] as P), 0.01).reverse()], true))}"/>`;
+  }
+  const joints = path((p) => {
+    for (const c of g.courses) { if (c.top <= from || c.index > 67) continue; const r = g.towerRadius(c.top); p.line(-r, c.top, r, c.top); }
+    for (const s of stones) { if (s.kind !== "facing" || s.bottom < from || s.course > 67 || s.plain[0]) continue; const a = off(s.start + s.cut[1]); if (Math.abs(a) < 1.45) p.line(g.towerRadius(s.bottom) * Math.sin(a), s.bottom, g.towerRadius(s.bottom + s.height) * Math.sin(a), s.bottom + s.height); }
+  });
+  const holes = path((p) => { for (const o of openings) { const y0 = g.courses[o.course]!.bottom; const y1 = g.courses[o.course + o.courses - 1]!.top; const r = g.towerRadius((y0 + y1) / 2); if (Math.abs(off(o.angle)) > 1.4) continue; const us = ([-1, 1] as const).map((side) => r * Math.sin(off(jambAngle(o, side, r, 2.25, r)))); p.rect(Math.min(...us), y0, Math.max(...us), y1); } });
+  const edge = path((p) => { for (const s of [1, -1]) p.poly(g.simplify(ys.map((y) => [s * g.towerRadius(y), y] as P), 0.008)); });
+  return `${strips}<path class="joint" d="${joints}"/><path class="reveal" d="${holes}"/><path class="face-line" d="${edge}"/>${topSvg}`;
+}
+/** The horizon as the ship sees it: three towers far off, each with its light and a broken streak on the swell. */
+export function horizon(apart: number): { sea: string; lights: string } {
+  const r = rnd(5); const towers = [-apart, 0, apart]; let lights = "";
+  const shape = (x: number, s: number) => path((p) => { const ys = Array.from({ length: 12 }, (_, k) => 4 + (41 * k) / 11); p.poly([...ys.map((y) => [x + g.towerRadius(y) * s, (y - 4) * s] as P), [x + 3.5 * s, 41 * s], [x + 3.5 * s, 41.8 * s], [x + 2.4 * s, 41.8 * s], [x + 2.4 * s, 46 * s], [x + 1.3 * s, 47.6 * s], [x - 1.3 * s, 47.6 * s], [x - 2.4 * s, 46 * s], [x - 2.4 * s, 41.8 * s], [x - 3.5 * s, 41.8 * s], [x - 3.5 * s, 41 * s], ...[...ys].reverse().map((y) => [x - g.towerRadius(y) * s, (y - 4) * s] as P)], true); });
+  const lines = path((p) => { let y = -0.06; let gap = 0.07; for (let k = 0; k < 26; k += 1) { let u = -40 + r() * 3; while (u < 40) { const l = (0.6 + r() * 2.4) * (0.5 + k * 0.16); if (!towers.some((q) => Math.abs(u + l / 2 - q) < l / 2 + 0.1 + k * 0.012)) p.line(u, y, u + l, y); u += l + (0.3 + r() * 1.4) * (0.6 + k * 0.12); } y -= gap; gap *= 1.16; } });
+  const streaks = path((p) => { for (const q of towers) { let y = -0.05; let gap = 0.06; for (let k = 0; k < 17; k += 1) { const w = (0.05 + 0.014 * k) * (0.5 + r()); const o = (r() - 0.5) * 0.06 * (1 + k * 0.2); p.line(q + o - w, y, q + o + w, y); y -= gap; gap *= 1.17; } } });
+  for (const q of towers) lights += `<path class="far" d="${shape(q, 0.021)}"/><circle class="halo" cx="${q * 100}" cy="${-43.4 * 0.021 * 100}" r="62"/><circle class="lamp" cx="${q * 100}" cy="${-43.4 * 0.021 * 100}" r="6.5"/>`;
+  return { sea: `<path class="sea" d="${lines}"/><path class="streak" d="${streaks}"/>`, lights: `<path class="horizon" d="${path((p) => p.line(-60, 0, 60, 0))}"/>${lights}` };
+}
+void TAU;
+
+/** The gallery's cornice seen from outside. */
+export const gallery = () => `<path class="plate" d="${path((p) => { const c = g.cornice; const ys = Array.from({ length: 12 }, (_, k) => c.bottom + ((c.top - c.fascia - c.bottom) * k) / 11); const out = ys.map((y) => [corniceRadius(y), y] as P); p.poly([...out, [c.edge, c.top], [-c.edge, c.top], ...[...out].reverse().map(([u, y]) => [-u, y] as P)], true); })}"/>`;
+/** The sea before the tower's foot at the calm, the reef just awash. */
+export function seaFront(): { front: string; under: string } {
+  const r = rnd(3); const level = 3.7;
+  const top: P[] = []; for (let u = -60; u <= 60; u += 0.6) top.push([u, level + 0.22 * Math.sin(u * 0.55) + 0.13 * Math.sin(u * 0.23 + 2) + 0.05 * Math.sin(u * 1.7)]);
+  const lines = path((p) => { let y = level - 0.5; let gap = 0.42; for (let k = 0; k < 20; k += 1) { let u = -60 + r() * 4; while (u < 60) { const l = 2 + r() * 8; p.line(u, y, u + l, y); u += l + 0.8 + r() * (1.5 + k * 0.5); } y -= gap; gap *= 1.13; } });
+  const [front = "", under = ""] = `<path class="sea-front" d="${path((p) => p.poly([...g.simplify(top, 0.02), [60, 3.05], [-60, 3.05]], true))}"/>@@<path class="sea" d="${lines}"/>`.split("@@"); return { front: `${front}<path class="sea-top" d="${path((p) => p.poly(g.simplify(top, 0.02)))}"/>`, under };
+}
