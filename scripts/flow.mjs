@@ -81,8 +81,9 @@
 //   running while on, resting when off and while the tab is hidden; the stones, the ratchet and the climax heard as they
 //   happen, but not on scrolling back, through a jump, nor afterwards when they happened with the sound off.
 //   nojs: the page without JavaScript, wide and on a phone: one h1, ten h2, five h3 in order, every line and reading shown,
-//   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale at the margin or from
-//   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
+//   no control, Landfall's answer in words; the chapter links lead to their chapters, from the scale on the first screen or
+//   from the list in the page above the story; the page goes from day into night with its chapters, every text at 4.5:1 on its
+//   chapter's ground, which changes only in a band between two chapters, where neither text nor drawing stands; nothing wider than the screen. And with JavaScript: the landmarks, the footer
 //   under the story's end with nothing in it that takes the focus, the light label clear under its text on a phone, and the
 //   answer kept from the page.
 //   drawing: the fallback drawings: each chapter's own stands with its text and no other, at rest, flying past and turning
@@ -2391,7 +2392,7 @@ async function cursorChecks(browserWithoutScene) {
 }
 
 async function nojsChecks(browser) {
-  const screens = [["at the margin", 1440, 900], ["in the page", 375, 812], ["in the page", 768, 1024]];
+  const screens = [["on the first screen", 1440, 900], ["in the page", 375, 812], ["in the page", 768, 1024]];
   await Promise.all(screens.map(async ([place, width, height]) => {
     const at = `nojs at ${width} x ${height}`;
     const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled: false });
@@ -2408,7 +2409,7 @@ async function nojsChecks(browser) {
         answer: all("main p").some((line) => shows(line) && line.textContent === answer),
         links: all("#chapters a").filter(shows).map((link) => link.hash.slice(1)),
         targets: all('a[href^="#"]').filter((link) => !document.getElementById(link.hash.slice(1))).length,
-        place: getComputedStyle(nav).position === "fixed" ? "at the margin" : "in the page",
+        place: getComputedStyle(nav).position === "absolute" && nav.getBoundingClientRect().bottom <= innerHeight ? "on the first screen" : getComputedStyle(nav).position === "static" ? "in the page" : "elsewhere",
         clear: nav.getBoundingClientRect().bottom <= document.querySelector("main").getBoundingClientRect().top,
         wide: document.documentElement.scrollWidth - innerWidth,
       };
@@ -2420,10 +2421,40 @@ async function nojsChecks(browser) {
     check(`${at} no control shows and Landfall gives its answer in words`, got.controls === 0 && got.answer, `${got.controls} controls, answer ${got.answer}`);
     check(
       `${at} the chapters' links stand ${place}`,
-      got.place === place && got.links.join() === chapterIds.join() && got.targets === 0 && (place === "at the margin" || got.clear),
+      got.place === place && got.links.join() === chapterIds.join() && got.targets === 0 && (place === "on the first screen" || got.clear),
       JSON.stringify(got),
     );
     check(`${at} nothing is wider than the screen`, got.wide <= 0, `${got.wide}`);
+    const grounds = await page.evaluate(() => {
+      const light = (colour) => {
+        const [red, green, blue] = colour.match(/[\d.]+/g).map((channel) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      };
+      const parts = Array.from(document.querySelectorAll("section[data-chapter], footer"));
+      const groundOf = (part) => getComputedStyle(part).backgroundColor;
+      const texts = parts.flatMap((part) =>
+        Array.from(part.querySelectorAll("h1, h2, h3, p, dt, dd, legend"), (text) => ({ text, box: text.getBoundingClientRect() }))
+          .filter(({ text, box }) => text.checkVisibility() && box.height > 0)
+          .map(({ text, box }) => {
+            const [a, b] = [light(getComputedStyle(text).color), light(groundOf(part))];
+            const passage = part.querySelector("[data-passage]")?.getBoundingClientRect();
+            return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), inPassage: (passage?.height ?? 0) > 0 && box.bottom > passage.top };
+          }),
+      );
+      return {
+        levels: parts.map((part) => light(groundOf(part))),
+        lowest: Math.min(...texts.map(({ ratio }) => ratio)),
+        inPassage: texts.filter((text) => text.inPassage).length,
+        drawnIn: parts.filter((part) => part.querySelector("[data-passage]")?.checkVisibility() && part.querySelector("[data-drawing]").getBoundingClientRect().bottom > part.querySelector("[data-passage]").getBoundingClientRect().top + 1).map((part) => part.id),
+        // A passage stands wherever two neighbours' grounds differ, and only there.
+        joined: parts.slice(0, -1).every((part, i) => (groundOf(part) !== groundOf(parts[i + 1])) === (part.querySelector("[data-passage]")?.checkVisibility() ?? false)),
+      };
+    });
+    check(
+      `${at} the page goes from day into night with its chapters, every text at 4.5:1 and neither text nor drawing where the colour changes`,
+      grounds.levels.every((level, i) => i === 0 || level <= grounds.levels[i - 1]) && grounds.levels[0] > 0.6 && grounds.levels.at(-1) < 0.02 && grounds.lowest >= 4.5 && grounds.inPassage === 0 && grounds.drawnIn.length === 0 && grounds.joined,
+      JSON.stringify({ ...grounds, levels: grounds.levels.map((level) => level.toFixed(2)).join(" ") }),
+    );
     await page.locator('#chapters a[href="#night"]').click();
     const top = await page.locator("#night").evaluate((element) => element.getBoundingClientRect().top);
     check(`${at} a chapter's link leads there`, page.url().endsWith("#night") && Math.abs(top) < 1, `${page.url()}, ${top}`);
@@ -2649,8 +2680,12 @@ async function drawingChecks(browserWithoutScene) {
       const after = await pagePlace(page);
       const { shown } = await drawingsNow(page);
       check("drawing in flow a context lost keeps the place in the story", shown.length === chapterIds.length && after.y > before.y && Math.abs(after.story - before.story) < 0.003, JSON.stringify([before, after]));
-      // As a scene that comes late is shown.
-      await page.evaluate(() => (document.documentElement.dataset.scene = "ready"));
+      // As a scene that comes late is shown. The page is laid out at once, so the browser moves the scroll itself to hold
+      // what is on screen, and says so before the page has measured itself anew.
+      await page.evaluate(() => {
+        document.documentElement.dataset.scene = "ready";
+        return document.body.offsetHeight;
+      });
       await page.waitForTimeout(600);
       const back = await pagePlace(page);
       check("drawing in flow a scene that comes keeps the place in the story", (await drawingsNow(page)).shown.length === 0 && back.y < after.y && Math.abs(back.story - before.story) < 0.003, JSON.stringify([after, back]));

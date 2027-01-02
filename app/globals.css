@@ -78,6 +78,8 @@
 @custom-variant scriptless (@media (scripting: none));
 /* There the chapter list stands in the page wherever the scale does not stand at the margin (the opposite of margin-scale). */
 @custom-variant plain-list (@media (scripting: none) and (not ((min-aspect-ratio: 1 / 1) and (width >= 48rem) and (hover: hover) and (pointer: fine))));
+/* The page without JavaScript once more, by what its first script would have marked before anything is painted (lib/holdPage.ts), so its grounds never flash by where scripts run. */
+@custom-variant unscripted (&:where(:root:not([data-preloader]) *));
 @custom-variant scene-live (&:where([data-scene="ready"], [data-scene="ready"] *));
 /*
  * The preloader's state (components/Preloader.tsx): held while the site loads, then either opening, as its lines sink into
@@ -311,6 +313,25 @@
   display: grid;
   grid-template-columns: max-content 1fr;
   column-gap: 1em;
+}
+
+/* A chapter's even ground without JavaScript (components/Chapter.tsx), which its drawing's tones follow. */
+@utility own-ground {
+  --color-page: var(--ground);
+  background-color: var(--ground);
+}
+
+/* From one chapter's ground to the next one's, gently at both ends. */
+@utility ground-passage {
+  background-image: linear-gradient(
+    to bottom in oklab,
+    var(--ground),
+    color-mix(in oklab, var(--ground-next) 10%, var(--ground)) 20%,
+    color-mix(in oklab, var(--ground-next) 35%, var(--ground)) 40%,
+    color-mix(in oklab, var(--ground-next) 65%, var(--ground)) 60%,
+    color-mix(in oklab, var(--ground-next) 90%, var(--ground)) 80%,
+    var(--ground-next)
+  );
 }
 
 /*

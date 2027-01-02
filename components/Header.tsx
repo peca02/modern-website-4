@@ -12,12 +12,12 @@ import { chapterListId, storyId } from "@/lib/story";
  * link that shows on focus, the wordmark, a link to the start, the sound button, and the chapter index, which stands at the right margin
  * where a precise pointer can hover its names, and elsewhere opens from a button. All of them are links the browser
  * follows itself without JavaScript; with it components/Fog.tsx takes them over. Without it the wordmark scrolls away
- * with the page, whose text would pass under it, and the list stands open below it in place of the button, since a link
+ * with the page, whose text would pass under it, the scale with it, since it could not follow the page into the night, and the list stands open below it in place of the button, since a link
  * followed in a popover would leave it open over the page.
  */
 export function Header() {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 held:has-focus-visible:z-40 flex items-center justify-between px-margin pt-margin scriptless:absolute plain-list:static plain-list:flex-col plain-list:items-start plain-list:gap-10">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 held:has-focus-visible:z-40 flex items-center justify-between px-margin pt-margin scriptless:absolute scriptless:h-svh scriptless:items-start plain-list:static plain-list:h-auto plain-list:flex-col plain-list:items-start plain-list:gap-10">
       <a
         href={`#${storyId}`}
         className={`${chartBox} absolute top-margin left-margin z-10 bg-page opacity-0 focus:opacity-100`}

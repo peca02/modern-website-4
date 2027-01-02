@@ -40,23 +40,35 @@ function writeStory(y: number, velocity: number, publish: { story: string; chapt
  * In ordinary flow the chapters' heights change when the fallback drawings come or go (app/globals.css drawn:), which take
  * a row of their own over some texts: after a lost context, a stalled load or a scene that comes late. The story is then
  * measured anew and the page keeps its place in it, before the browser paints. A window that changes its size is
- * ScrollTrigger's own affair. Returns what ends the watch.
+ * ScrollTrigger's own affair. The browser may itself have moved the scroll by then, to hold what is on screen, and
+ * ScrollTrigger have taken that for the visitor's: so the place is the last one in the page as it was measured. Returns what
+ * ends the watch.
  */
 function keepPlaceInFlow(story: HTMLElement): () => void {
   const measure = () => ({ height: story.offsetHeight, window: `${window.innerWidth} ${window.innerHeight}` });
   let last = measure();
+  let y = window.scrollY;
+  const scrolled = () => {
+    if (story.offsetHeight === last.height) y = window.scrollY;
+  };
   const observer = new ResizeObserver(() => {
     const now = measure();
     const moved = now.height !== last.height && now.window === last.window;
     last = now;
-    if (!moved) return;
-    const place = pagePlaceAt(store.scroll.y);
-    ScrollTrigger.refresh();
-    window.scrollTo(0, Math.round(scrollAtPlace(place)));
-    ScrollTrigger.update();
+    if (moved) {
+      const place = pagePlaceAt(y);
+      ScrollTrigger.refresh();
+      window.scrollTo(0, Math.round(scrollAtPlace(place)));
+      ScrollTrigger.update();
+    }
+    y = window.scrollY;
   });
   observer.observe(story);
-  return () => observer.disconnect();
+  window.addEventListener("scroll", scrolled, { passive: true });
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("scroll", scrolled);
+  };
 }
 
 /**

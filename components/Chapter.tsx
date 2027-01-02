@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChapterDrawing } from "@/components/drawing/ChapterDrawing";
-import { chapterPlacement, type ChapterId, type Placement } from "@/lib/beats";
+import { chapterIds, chapterPlacement, type ChapterId, type Placement } from "@/lib/beats";
+import { chapterGround } from "@/lib/pageTone";
 
 /** Lines break without leaving a single word on the last one; centred lines break evenly. */
 export const placementClass: Readonly<Record<Placement, string>> = {
@@ -57,15 +58,27 @@ const clearOfDrawing: Readonly<Record<Placement, { readonly stage: string; reado
  * fixed on it: so nothing moves the text while the page scrolls, and it comes and goes in its place
  * (components/TextMotion.tsx). The stages lie over one another, so only a column whose text stands takes the pointer. A
  * jump to the chapter gives the section the focus (lib/jump.ts), without a ring, since it is no control. Where the live
- * scene does not show, the chapter's drawing stands behind its text (drawn:, app/globals.css).
+ * scene does not show, the chapter's drawing stands behind its text (drawn:, app/globals.css). Without JavaScript each
+ * chapter has its own even ground, by its hour, and where the next one's differs a band of its own after the chapter
+ * takes the one colour over into the other, so it never changes behind a text or a drawing (unscripted:).
  */
 export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: ReactNode }>) {
   const placement = chapterPlacement[id];
+  const { colour, night } = chapterGround(id);
+  const next = chapterIds[chapterIds.indexOf(id) + 1];
+  const nextColour = next ? chapterGround(next).colour : colour;
   return (
-    <section id={id} data-chapter={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="relative outline-none">
+    <section
+      id={id}
+      data-chapter={id}
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      className={`relative outline-none unscripted:own-ground ${night ? "unscripted:text-lamp" : ""}`}
+      style={{ "--ground": colour, "--ground-next": nextColour }}
+    >
       <div
         data-stage=""
-        className={`grid-page isolate min-h-svh ${clearOfDrawing[placement].stage} ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:fixed in-data-pinned:inset-x-0 in-data-pinned:top-0 in-data-pinned:h-svh`}
+        className={`grid-page isolate min-h-svh unscripted:relative ${clearOfDrawing[placement].stage} ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:fixed in-data-pinned:inset-x-0 in-data-pinned:top-0 in-data-pinned:h-svh`}
       >
         <ChapterDrawing id={id} stacked={placement === "bottom" || placement === "closing"} />
         <div
@@ -75,6 +88,7 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
           {children}
         </div>
       </div>
+      {nextColour !== colour && <div data-passage="" className="hidden h-48 ground-passage unscripted:block" />}
     </section>
   );
 }
