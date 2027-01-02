@@ -1,5 +1,5 @@
 import { gradients, looks } from "@/components/drawing/looks";
-import { library, type Layer } from "@/lib/drawing/library";
+import { library, type Layer, type Look } from "@/lib/drawing/library";
 import { beamReach } from "@/lib/drawing/light";
 import { fineScale } from "@/lib/drawing/trace";
 
@@ -7,9 +7,17 @@ export const partHref = (id: string) => `#drawing-${id}`;
 
 const centimetres = (metres: number) => Math.round(metres * 100);
 
+const urlOf = (gradient: string | undefined) => gradient && `url(#${gradient})`;
+
+function attributesOf(look: Look) {
+  const { fill, stroke, pen, opacity, fillLight, strokeLight } = looks[look];
+  const className = [fill ?? (fillLight ? undefined : "fill-none"), stroke, pen, opacity].filter(Boolean).join(" ");
+  return { className, fill: urlOf(fillLight), stroke: urlOf(strokeLight) };
+}
+
 function LayerOf({ layer }: Readonly<{ layer: Layer }>) {
   // An outline that other layers draw takes their pens, but not how a pen keeps its width, which is not inherited.
-  const look = layer.look ? looks[layer.look] : { className: "pen-steady" };
+  const look = layer.look ? attributesOf(layer.look) : { className: "pen-steady" };
   if (layer.kind === "circle") return <circle {...look} cy={-centimetres(layer.height)} r={centimetres(layer.radius)} />;
   if (layer.kind === "path") return <path {...look} d={layer.path} transform={layer.fine ? `scale(${fineScale})` : undefined} />;
   return <use {...look} href={partHref(layer.part)} x={layer.across ? centimetres(layer.across) : undefined} transform={layer.mirrored ? "scale(-1 1)" : undefined} />;

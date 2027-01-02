@@ -13,6 +13,12 @@ export const site = {
   credit: "Designed by Name Surname",
 } as const;
 
+/** What the picture of a shared link shows, for whoever does not see it (app/opengraph-image.tsx); the light's notation stands in it. */
+export const linkPicture = {
+  alt: (notation: string) =>
+    `${site.name}. A rock lighthouse drawn in section: the dome, the lens, the gallery and the rooms under it, the stair along the wall. Its light: ${notation}.`,
+} as const;
+
 /** The header (components/Header.tsx, SoundButton.tsx, ChapterIndex.tsx). `toStart` follows the wordmark for assistive technology alone. */
 export const header = {
   toStart: "to the start",

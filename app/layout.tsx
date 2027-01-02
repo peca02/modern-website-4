@@ -21,6 +21,7 @@ export function generateMetadata(): Metadata {
     title: site.title,
     description: site.description,
     applicationName: site.name,
+    openGraph: { type: "website", siteName: site.name },
   };
 }
 

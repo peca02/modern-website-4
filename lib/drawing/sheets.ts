@@ -39,7 +39,8 @@ export type SheetLayer = { readonly fade?: Fade; readonly parts: readonly Placed
 export type Frame = { readonly span: number; readonly middle: number; readonly axis: number; readonly room?: number };
 export type Sheet = { readonly layers: readonly SheetLayer[]; readonly wide: Frame; readonly portrait: Frame };
 
-const beside = 0.69;
+/** Where the tower's axis stands across a wide frame beside a text; the picture of a shared link takes it too. */
+export const beside = 0.69;
 const centred = 0.5;
 const whole = { wide: { span: 60, middle: 25, axis: beside }, portrait: { span: 62, middle: 23.6, axis: centred } } as const;
 

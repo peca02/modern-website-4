@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import "./lib/alias.mjs";
 
 const { chapterIds, isMomentId, moments, textSpan, timeOfDay } = await import("../lib/beats.ts");
-const { chapterTitles, hero, landfallControl, lineIds, lines, roomTitles, site } = await import("../lib/content.ts");
+const { chapterTitles, hero, landfallControl, lightLabel, lineIds, lines, linkPicture, roomTitles, site } = await import("../lib/content.ts");
 const { figures } = await import("../lib/figures.ts");
 const { notation } = await import("../lib/light.ts");
 const { clockTime } = await import("../lib/hours.ts");
@@ -25,6 +25,7 @@ for (const [text] of source.matchAll(/"[^"\n]*"|`[^`]*`/g)) {
 
 const running = [
   ...Object.values(site).map((text) => ["site", text]),
+  ["the link's picture", linkPicture.alt(lightLabel.full(notation))],
   ["hero", hero.tide(1, false)],
   ["hero", hero.tide(1, true)],
   ...Object.values(chapterTitles).map((text) => ["title", text]),
