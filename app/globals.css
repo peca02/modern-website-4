@@ -307,3 +307,131 @@
   grid-template-columns: max-content 1fr;
   column-gap: 1em;
 }
+
+/*
+ * The fallback drawings (components/drawing): their tones are shares of the text's colour in the page's, mixed as the page
+ * mixes its own, so one drawing serves the day, the dusk and the night; their pens keep their width at every size.
+ */
+@utility tone-* {
+  fill: color-mix(in oklab, currentcolor calc(--value(integer) * 1%), var(--color-page));
+}
+
+@utility ink-* {
+  stroke: color-mix(in oklab, currentcolor calc(--value(integer) * 1%), var(--color-page));
+}
+
+@utility pen-steady {
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-hair {
+  stroke-width: 0.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-fine {
+  stroke-width: 0.75px;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-line {
+  stroke-width: 1.1px;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-edge {
+  stroke-width: 1.7px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-way {
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-dotted {
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 5;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Dots: lines without length, whose round ends make them. */
+@utility pen-star {
+  stroke-width: 1px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-star-middling {
+  stroke-width: 1.3px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-star-bright {
+  stroke-width: 1.9px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility pen-dowel {
+  stroke-width: 3.4px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@utility stop-lamp {
+  stop-color: var(--color-lamp);
+}
+
+/* What only the burning lamp shows: --lit, set where a drawing uses the part, 0 dark to 1 lit. */
+@utility opacity-lit {
+  opacity: var(--lit, 0);
+}
+
+/* A drawing's place in its box, drawn from the tower's axis to both sides (components/drawing/ChapterDrawing.tsx). */
+@utility drawing-frame {
+  position: absolute;
+  left: var(--portrait-axis);
+  top: var(--portrait-top);
+  width: 100%;
+  height: var(--portrait-height);
+  overflow: visible;
+
+  @variant wide {
+    left: var(--axis);
+    top: 0;
+    height: 100%;
+  }
+}
+
+/* Where a drawing's sea and rock fade out: toward the text, before the chapter scale as well, and toward its foot. */
+@utility mask-drawing-text {
+  mask-image: linear-gradient(to right, transparent 40%, black 54%);
+}
+
+@utility mask-drawing-both {
+  mask-image: linear-gradient(to right, transparent 40%, black 54%, black 86%, transparent 93%);
+}
+
+@utility mask-drawing-foot {
+  mask-image: linear-gradient(to bottom, black 84%, transparent 99%);
+}
+
+@utility mask-drawing-offing {
+  mask-image: linear-gradient(to bottom, black 74%, transparent 97%);
+
+  @variant wide {
+    mask-image: linear-gradient(to bottom, black 40%, transparent 51%);
+  }
+}
+
+@utility mask-drawing-calm {
+  mask-image: linear-gradient(to bottom, black 84%, transparent 99%);
+
+  @variant wide {
+    mask-image: linear-gradient(to bottom, black 63%, transparent 75%);
+  }
+}

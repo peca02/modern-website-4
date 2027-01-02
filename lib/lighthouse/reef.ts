@@ -88,6 +88,11 @@ export const strataThickness = 0.55;
 const strataDip = 0.14;
 const strataTerrace = 0.88;
 
+/** The height at which a bedding plane lies over the place (x, z), by its number: plane 0 passes through the axis at chart datum. */
+export function beddingPlane(layer: number, x: number, z: number): number {
+  return strataThickness * layer + strataDip * (strikeX * z - strikeZ * x);
+}
+
 /**
  * Joints across the strike: shallow grooves that break the ridges and ledges into blocks, about this far apart
  * along the strike, at most this deep and this wide, wandering by this share of their spacing over these lengths

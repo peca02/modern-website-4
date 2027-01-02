@@ -1,0 +1,103 @@
+import { keyState, tide, type ChapterId } from "@/lib/beats";
+import { lens } from "@/lib/lighthouse/lantern";
+import { tideHeight } from "@/lib/lighthouse/tide";
+import { solidTop } from "@/lib/lighthouse/tower";
+import { planLast, type PartId } from "@/lib/drawing/library";
+
+/**
+ * What each chapter's fallback drawing shows (docs/ART_DIRECTION.md, Variants, Fallback), put together from the library's
+ * parts, and how it stands in its frame on a wide screen and on a portrait one.
+ */
+
+/** A part at its place in metres, drawn smaller or larger there; `lit` lets the lamp burn in it; `on` keeps it to one screen shape. */
+export type Placed = { readonly part: PartId; readonly across?: number; readonly height?: number; readonly scale?: number; readonly lit?: boolean; readonly on?: "wide" | "portrait" };
+
+/**
+ * Where a layer fades out on a wide screen: toward the text beside it (`text`), also before the chapter scale (`both`),
+ * or downward, from the horizon (`offing`) or from under the calm sea's surface (`calm`). On portrait every layer fades at
+ * its foot, toward the text below it; one that runs on under the frame fades only there (`foot`).
+ */
+export type Fade = "text" | "both" | "offing" | "calm" | "foot";
+export type SheetLayer = { readonly fade?: Fade; readonly parts: readonly Placed[] };
+
+/** The metres of height the frame holds, the height at its middle, and where the tower's axis stands across it. */
+export type Frame = { readonly span: number; readonly middle: number; readonly axis: number };
+export type Sheet = { readonly layers: readonly SheetLayer[]; readonly wide: Frame; readonly portrait: Frame };
+
+const beside = 0.69;
+const centred = 0.5;
+const whole = { wide: { span: 60, middle: 25, axis: beside }, portrait: { span: 62, middle: 23.6, axis: centred } } as const;
+
+/** The sea at the chapter's key state, the reef before it. */
+const sea = (chapter: ChapterId): Placed[] => {
+  const height = tideHeight(tide(keyState[chapter] ?? 0));
+  return [{ part: "sea-lines", height }, { part: "sea-surface", height }, { part: "rock" }];
+};
+
+const beams: Placed = { part: "beams", height: lens.focus };
+
+/** How far Landfall's lights stand apart on each screen shape. */
+const apart = { wide: 4.6, portrait: 2.05 } as const;
+const offing = (part: PartId): Placed[] =>
+  (["wide", "portrait"] as const).flatMap((on) => [-1, 0, 1].map((place) => ({ part, on, across: place * apart[on] })));
+
+/** The course from above stands over the work by this much. */
+const overWork = 1.9;
+
+export const sheets: Readonly<Record<ChapterId, Sheet>> = {
+  "low-water": { layers: [{ fade: "text", parts: sea("low-water") }, { parts: [{ part: "tower" }] }], ...whole },
+  foundation: {
+    layers: [{ fade: "both", parts: sea("foundation") }, { parts: [{ part: "first-course" }, { part: "plan-first", height: 12.2 }] }],
+    wide: { span: 22.6, middle: 8.3, axis: beside },
+    portrait: { span: 23, middle: 8.2, axis: centred },
+  },
+  courses: {
+    layers: [{ fade: "both", parts: sea("courses") }, { parts: [{ part: "base" }, { part: "plan-last", height: solidTop + overWork + planLast.radius }] }],
+    wide: { span: 24.5, middle: 11, axis: beside },
+    portrait: { span: 24.5, middle: 11, axis: centred },
+  },
+  shaft: {
+    layers: [{ fade: "text", parts: sea("shaft") }, { parts: [{ part: "shaft" }] }],
+    wide: { span: 50, middle: 22.5, axis: beside },
+    portrait: { span: 50, middle: 21, axis: centred },
+  },
+  rooms: {
+    layers: [{ fade: "foot", parts: [{ part: "tower" }, { part: "weight-down" }] }],
+    wide: { span: 23.6, middle: 34.6, axis: beside },
+    portrait: { span: 23, middle: 34.4, axis: centred },
+  },
+  lantern: {
+    layers: [{ fade: "foot", parts: [{ part: "tower" }, { part: "weight-down" }] }],
+    wide: { span: 11.4, middle: 48.2, axis: beside },
+    portrait: { span: 11.4, middle: 47.9, axis: centred },
+  },
+  climb: {
+    layers: [{ fade: "foot", parts: [{ part: "tower" }, { part: "weight-down" }, { part: "way" }] }],
+    wide: { span: 48, middle: 30, axis: beside },
+    portrait: { span: 48, middle: 29.5, axis: centred },
+  },
+  night: {
+    layers: [{ fade: "text", parts: [{ part: "stars" }, ...sea("night")] }, { parts: [{ part: "tower" }, { part: "weight-down" }] }],
+    ...whole,
+  },
+  "first-light": {
+    layers: [{ fade: "text", parts: [{ part: "stars" }, ...sea("first-light")] }, { parts: [beams, { part: "tower", lit: true }, { part: "weight-up" }] }],
+    ...whole,
+  },
+  landfall: {
+    layers: [
+      { fade: "offing", parts: [{ part: "offing" }, ...offing("far-streak")] },
+      { parts: [{ part: "stars", scale: 0.2 }, { part: "horizon" }, ...offing("far-tower"), ...offing("far-light")] },
+    ],
+    wide: { span: 11.4, middle: -1.1, axis: centred },
+    portrait: { span: 6.4, middle: 0.9, axis: centred },
+  },
+  holdfast: {
+    layers: [
+      { parts: [{ part: "stars" }, beams, { part: "outside", lit: true }, { part: "sea-front", height: 3.7 }] },
+      { fade: "calm", parts: [{ part: "sea-lines", height: 3.7 }] },
+    ],
+    wide: { span: 82, middle: 15, axis: centred },
+    portrait: { span: 62, middle: 25, axis: centred },
+  },
+};
