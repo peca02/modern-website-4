@@ -85,6 +85,13 @@
 //   the list in the page above the story; nothing wider than the screen. And with JavaScript: the landmarks, the footer
 //   under the story's end with nothing in it that takes the focus, the light label clear under its text on a phone, and the
 //   answer kept from the page.
+//   drawing: the fallback drawings: each chapter's own stands with its text and no other, at rest, flying past and turning
+//   back, Holdfast's behind the footer too; no text over one in a row of its own, and beside one the text on the left, the
+//   climb's included; in ordinary flow and without JavaScript all stand, First light's lit without it; none while the page
+//   loads or under the live scene; the chapter's after a lost context; in flow the page keeps its place in the story when
+//   the scene goes or comes; Landfall's three lights in their rhythms, with reduced motion too, two flashes never within a
+//   second, Holdfast's in step with the header's flare; First light's beams, lit lens and raised weight with the full
+//   winding, by the crank and by the keeper, and gone above the chapter.
 import { readdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
@@ -94,7 +101,7 @@ import { slowCompiler, watchOpening } from "./lib/compiler.mjs";
 import { decodePng } from "./lib/png.mjs";
 import { ensureServer, openPage, root, scrollToStory, stopServer } from "./lib/server.mjs";
 
-const { chapterIds, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
+const { chapterIds, chapterPlacement, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
 const { chapterTitles, site } = await import("../lib/content.ts");
 
 function parseArgs(argv) {
@@ -2461,6 +2468,287 @@ async function nojsChecks(browser) {
   await context.close();
 }
 
+/** A story position in each chapter at which its text stands, its drawing with it. */
+const drawnPlaces = { "low-water": 0.5, foundation: 1.62, courses: 2.7, shaft: 3.6, rooms: 4.3, lantern: 5.6, climb: 6.4, night: 7.5, "first-light": 8.78, landfall: 9.6, holdfast: 10.8 };
+
+/** The fallback drawings that show now, with their opacity, and what lies where it should not: a text over a drawing of its own row, or reaching the tower beside it. */
+const drawingsNow = (page) =>
+  page.evaluate((placements) => {
+    const wide = innerWidth >= innerHeight;
+    const shown = Array.from(document.querySelectorAll("[data-drawing]")).filter((drawing) => drawing.checkVisibility() && Number(getComputedStyle(drawing).opacity) > 0);
+    return {
+      shown: shown.map((drawing) => drawing.dataset.drawing),
+      whole: shown.every((drawing) => getComputedStyle(drawing).opacity === "1"),
+      astray: shown.flatMap((drawing) => {
+        const id = drawing.dataset.drawing;
+        const box = drawing.firstElementChild.getBoundingClientRect();
+        const text = drawing.closest("section").querySelector("[data-text-column]").getBoundingClientRect();
+        const row = !wide || ["bottom", "closing"].includes(placements[id]);
+        if (box.width < 100 || box.height < 50) return [`${id} has no room, ${box.width} x ${box.height}`];
+        if (row) return text.top >= box.bottom - 1 ? [] : [`${id}'s text at ${text.top} over the drawing to ${box.bottom}`];
+        return text.right <= innerWidth / 2 ? [] : [`${id}'s text reaches ${text.right} of ${innerWidth}`];
+      }),
+    };
+  }, chapterPlacement);
+
+/** Opens a page whose live scene is ready and never drawn, and keeps every state of the page in which a drawing showed. */
+async function visitLive(browser, options) {
+  const { context, page } = await visit(browser, {
+    compiler: { each: 0.04 },
+    before: () => {
+      window.__drawn = [];
+      const look = () => {
+        const { scene, preloader } = document.documentElement?.dataset ?? {};
+        for (const drawing of document.querySelectorAll("[data-drawing]")) if (drawing.checkVisibility()) window.__drawn.push(`${drawing.dataset.drawing} while ${preloader}, scene ${scene}`);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    },
+    ...options,
+  });
+  await reaches(page, "released");
+  return { context, page };
+}
+
+const loseContext = async (page) => {
+  await page.evaluate(() => document.querySelector("canvas[data-engine]").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await page.waitForSelector('html[data-scene="failed"]', { state: "attached", timeout: 30_000 });
+};
+
+/** What First light's drawing shows: 0 to 1 the lit lens, the beams and the weight under the deck, and the weight at the tube's foot. */
+const lampDrawn = (page) =>
+  page.evaluate(() => {
+    const of = (kind) => Array.from(document.querySelectorAll(`[data-drawing="first-light"] [data-lamp="${kind}"]`));
+    return {
+      within: of("within").map((part) => Number(part.style.getPropertyValue("--lit"))),
+      lit: of("lit").map((part) => Number(getComputedStyle(part).opacity)),
+      dark: of("dark").map((part) => Number(getComputedStyle(part).opacity)),
+    };
+  });
+
+/** Waits until the drawn lamp is out (0) or lit (1), or 10 s have passed, and says whether it is. */
+async function lampRests(page, level) {
+  let state = null;
+  for (let i = 0; i < 200; i += 1) {
+    state = await lampDrawn(page);
+    const { within, lit, dark } = state;
+    if (within.length === 1 && lit.length === 2 && dark.length === 1 && [...within, ...lit].every((value) => value === level) && dark[0] === 1 - level) return { ok: true, detail: "" };
+    await page.waitForTimeout(50);
+  }
+  return { ok: false, detail: JSON.stringify(state) };
+}
+
+/** The moments over so many seconds at which each of Landfall's drawn lights, and the header's flare, lit up and went dark. */
+const lightsOver = (page, seconds) =>
+  page.evaluate(
+    (length) =>
+      new Promise((resolve) => {
+        const lights = [0, 1, 2].map((k) => Array.from(document.querySelectorAll(`[data-drawing="landfall"] [data-sea-light="${k}"]`)).filter((part) => getComputedStyle(part).display !== "none"));
+        const watched = [...lights, [document.querySelector("[data-flare]")]].map((parts) => ({ parts, level: null, on: [], off: [], apart: false }));
+        const start = performance.now();
+        const step = () => {
+          const time = (performance.now() - start) / 1000;
+          for (const entry of watched) {
+            const levels = entry.parts.map((part) => Number(getComputedStyle(part).opacity));
+            if (levels.some((level) => level !== levels[0])) entry.apart = true;
+            const level = levels[0];
+            if (entry.level !== null && entry.level <= 0.5 && level > 0.5) entry.on.push(time);
+            if (entry.level !== null && entry.level > 0.5 && level <= 0.5) entry.off.push(time);
+            entry.level = level;
+          }
+          if (time < length) requestAnimationFrame(step);
+          else resolve(watched.map(({ parts, on, off, apart }) => ({ parts: parts.length, on, off, apart })));
+        };
+        step();
+      }),
+    seconds,
+  );
+
+const gapsOf = (times) => times.slice(1).map((time, i) => time - times[i]);
+const seconds = (times) => times.map((time) => time.toFixed(2)).join(", ");
+
+async function drawingChecks(browserWithoutScene) {
+  const standing = async (name, options) => {
+    const { context, page } = await open(browserWithoutScene, options);
+    const { height } = options.viewport;
+    const wrong = [];
+    const astray = [];
+    for (const [id, position] of Object.entries(drawnPlaces)) {
+      await scrollToStory(page, position);
+      await page.waitForFunction((goal) => getComputedStyle(document.querySelector(`[data-drawing="${goal}"]`)).opacity === "1", id, { polling: 50, timeout: 10_000 }).catch(() => undefined);
+      const now = await drawingsNow(page);
+      if (now.shown.join() !== id || !now.whole) wrong.push(`${now.shown.join(" and ") || "none"} at ${position}`);
+      astray.push(...now.astray);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(1800);
+    const end = await drawingsNow(page);
+    if (end.shown.join() !== "holdfast") wrong.push(`${end.shown.join(" and ") || "none"} behind the footer`);
+    check(`drawing each chapter shows its own and no other ${name}`, wrong.length === 0, wrong.join("; "));
+    check(`drawing no text stands over one ${name}`, astray.length === 0, astray.join("; "));
+
+    const stops = [0, 10.9, 0, 5, 4.7, 5.1, 4.8, 9.3].map((position) => Math.round(screensBetween(0, position) * height));
+    const ride = await page.evaluate(async (offsets) => {
+      const drawings = Array.from(document.querySelectorAll("[data-drawing]"));
+      const faults = new Set();
+      const look = () => {
+        const shown = drawings.filter((drawing) => drawing.checkVisibility() && Number(getComputedStyle(drawing).opacity) > 0).map((drawing) => drawing.dataset.drawing);
+        if (shown.length > 1) faults.add(`${shown.join(" with ")} at ${document.documentElement.dataset.story}`);
+      };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 1; i < offsets.length; i += 1) {
+        const started = performance.now();
+        for (let share = 0; share < 1; ) {
+          share = Math.min((performance.now() - started) / 1000, 1);
+          window.scrollTo(0, offsets[i - 1] + (offsets[i] - offsets[i - 1]) * share);
+          await frame();
+          look();
+        }
+      }
+      for (const since = performance.now(); performance.now() - since < 2500; look()) await frame();
+      return [...faults];
+    }, stops);
+    const rest = await drawingsNow(page);
+    check(`drawing never two at once, flying past and turning back ${name}`, ride.length === 0 && rest.shown.join() === "landfall" && rest.whole, [...ride, `at rest ${rest.shown.join(" and ")}`].join("; "));
+    await context.close();
+  };
+
+  const inFlow = async (name, { javaScriptEnabled = true, ...options }) => {
+    const context = await browserWithoutScene.newContext({ javaScriptEnabled, ...options });
+    const page = await context.newPage();
+    await page.goto(`http://localhost:${args.port}/`, { waitUntil: "load" });
+    if (javaScriptEnabled) await page.waitForSelector(openPage, { timeout: 60_000 });
+    const { shown, whole, astray } = await drawingsNow(page);
+    check(`drawing every chapter's stands with its text ${name}`, shown.join() === chapterIds.join() && whole && astray.length === 0, [shown.join(), ...astray].join("; "));
+    const lamp = await lampDrawn(page);
+    if (!javaScriptEnabled) check(`drawing First light's is lit ${name}`, lamp.lit.every((level) => level === 1) && lamp.within[0] === 1 && lamp.dark[0] === 0, JSON.stringify(lamp));
+    await context.close();
+  };
+
+  // The live scene's comings and goings, on a browser with WebGL whose programs are never drawn with.
+  const live = async () => {
+    const browser = await chromium.launch();
+    const pinned = async () => {
+      const { context, page } = await visitLive(browser);
+      await scrollToStory(page, 8.6);
+      const seen = await page.evaluate(() => [...new Set(window.__drawn)]);
+      check("drawing none shows while the page loads, as it opens or under the live scene", seen.length === 0, seen.join("; "));
+      await loseContext(page);
+      await page.waitForTimeout(600);
+      const { shown, whole } = await drawingsNow(page);
+      const lamp = await lampRests(page, 0);
+      check("drawing the chapter's takes the scene's place after a lost context, its lamp as the clockwork stands", shown.join() === "first-light" && whole && lamp.ok, `${shown.join()} ${lamp.detail}`);
+      await context.close();
+    };
+    const flow = async () => {
+      const { context, page } = await visitLive(browser, { reducedMotion: "reduce", viewport: { width: 375, height: 812 }, hasTouch: true });
+      await scrollToStory(page, 7.5);
+      const before = await pagePlace(page);
+      await loseContext(page);
+      await page.waitForTimeout(600);
+      const after = await pagePlace(page);
+      const { shown } = await drawingsNow(page);
+      check("drawing in flow a context lost keeps the place in the story", shown.length === chapterIds.length && after.y > before.y && Math.abs(after.story - before.story) < 0.003, JSON.stringify([before, after]));
+      // As a scene that comes late is shown.
+      await page.evaluate(() => (document.documentElement.dataset.scene = "ready"));
+      await page.waitForTimeout(600);
+      const back = await pagePlace(page);
+      check("drawing in flow a scene that comes keeps the place in the story", (await drawingsNow(page)).shown.length === 0 && back.y < after.y && Math.abs(back.story - before.story) < 0.003, JSON.stringify([after, back]));
+      await context.close();
+    };
+    try {
+      await Promise.all([pinned(), flow()]);
+    } finally {
+      await browser.close();
+    }
+  };
+
+  const flashes = async (name, options) => {
+    const { context, page } = await open(browserWithoutScene, options);
+    await scrollToStory(page, 9.6);
+    const [occulting, group, holdfast] = await lightsOver(page, 32);
+    const whole = [occulting, group, holdfast].every(({ parts, apart }) => parts === 2 && !apart);
+    const near = (gap, goal) => Math.abs(gap - goal) < 0.15;
+    const dark = occulting.off.flatMap((off) => occulting.on.filter((on) => on > off).slice(0, 1).map((on) => on - off));
+    check(`drawing Landfall's light on the left is dark 2 s in every 8 ${name}`, whole && dark.length >= 3 && dark.every((length) => near(length, 2)) && gapsOf(occulting.on).every((gap) => near(gap, 8)), `dark ${seconds(dark)}, on at ${seconds(occulting.on)}`);
+    const rhythm = (light, period, flashesAGroup) => {
+      const long = period - 2.5 * (flashesAGroup - 1);
+      const gaps = gapsOf(light.on);
+      // Whole groups, between two long gaps: as many short ones as flashes but one.
+      const longs = gaps.flatMap((gap, i) => (near(gap, long) ? [i] : []));
+      return gaps.every((gap) => near(gap, 2.5) || near(gap, long)) && longs.length >= 2 && longs.slice(1).every((at, i) => at - longs[i] === flashesAGroup);
+    };
+    check(`drawing the one in the middle flashes twice every 10 s ${name}`, rhythm(group, 10, 2), seconds(group.on));
+    check(`drawing the one on the right flashes three times every 15 s ${name}`, rhythm(holdfast, 15, 3), seconds(holdfast.on));
+    const close = group.on.filter((time) => holdfast.on.some((other) => Math.abs(other - time) < 1));
+    check(`drawing the two flash at least a second apart ${name}`, close.length === 0, seconds(close));
+    await context.close();
+  };
+
+  const inStep = async () => {
+    const { context, page } = await open(browserWithoutScene);
+    await scrollToStory(page, 9.6);
+    // The first flash of a group: the next two follow before the ship takes the page away.
+    await page.waitForFunction(
+      () => {
+        const lit = Number(getComputedStyle(document.querySelector('[data-drawing="landfall"] [data-sea-light="2"]')).opacity) > 0.5;
+        const now = performance.now();
+        const first = lit && now - (window.__flash ?? now) > 5000;
+        if (lit || window.__flash === undefined) window.__flash = now;
+        return first;
+      },
+      undefined,
+      { polling: "raf", timeout: 40_000 },
+    );
+    await page.locator('[data-landfall-control] input[type="radio"]').last().click({ force: true });
+    const [, , holdfast, flare] = await lightsOver(page, 4);
+    // A flash starts at the beam's edge, the flare at its axis, a tenth of a second later, as with the live scene.
+    check("drawing after the right answer the header's flare flashes with Holdfast's light", holdfast.on.length >= 1 && holdfast.on.every((time) => flare.on.some((other) => Math.abs(other - time) < 0.2)), `light ${seconds(holdfast.on)}, flare ${seconds(flare.on)}`);
+    await context.close();
+  };
+
+  const lamp = async (name, options) => {
+    const { context, page } = await open(browserWithoutScene, options);
+    await scrollToStory(page, 8.2);
+    const dark = await lampRests(page, 0);
+    const field = page.locator('[data-crank-control] input[type="range"]');
+    await field.focus();
+    for (let i = 0; i < 9; i += 1) await page.keyboard.press("PageUp");
+    await waitForCrank(page, 90);
+    const nearly = await lampRests(page, 0);
+    await page.keyboard.press("End");
+    const wound = await lampRests(page, 1);
+    await scrollToStory(page, 7.9);
+    const back = await lampRests(page, 0);
+    await scrollToStory(page, 8.78);
+    const keeper = await lampRests(page, 1);
+    await scrollToStory(page, 7.9);
+    const again = await lampRests(page, 0);
+    const all = { dark, nearly, wound, back, keeper, again };
+    check(`drawing First light's beams come on with the full winding and go above the chapter ${name}`, Object.values(all).every(({ ok }) => ok), JSON.stringify(all));
+    await context.close();
+  };
+
+  const still = { reducedMotion: "reduce", viewport: { width: 1440, height: 900 } };
+  await Promise.all([
+    flashes("in full motion", {}),
+    flashes("with reduced motion", { ...still, viewport: { width: 375, height: 812 }, hasTouch: true }),
+    standing("on a wide screen", { viewport: { width: 1440, height: 900 } }),
+    standing("on a nearly square one", { viewport: { width: 820, height: 800 } }),
+    standing("on a phone", { viewport: { width: 375, height: 812 }, hasTouch: true }),
+    (async () => {
+      await lamp("in full motion", {});
+      await lamp("with reduced motion", still);
+      await inFlow("with reduced motion", still);
+      await inFlow("with reduced motion on a phone", { ...still, viewport: { width: 375, height: 812 } });
+      await inFlow("on a low screen", { viewport: { width: 900, height: 500 } });
+      await inFlow("without JavaScript", { viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+      await inFlow("without JavaScript on a phone", { viewport: { width: 375, height: 812 }, javaScriptEnabled: false });
+    })(),
+    inStep().then(live),
+  ]);
+}
+
 /** In the page before its own code: keeps every AudioContext, measures what it plays, and counts the one-shot sounds. */
 function listen() {
   window.__sound = { contexts: [], shots: [], hidden: false, meter: null };
@@ -2609,7 +2897,7 @@ async function soundChecks(browser) {
   }
 }
 
-const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, sound: soundChecks, nojs: nojsChecks };
+const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, sound: soundChecks, nojs: nojsChecks, drawing: drawingChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

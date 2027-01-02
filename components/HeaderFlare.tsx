@@ -47,8 +47,7 @@ export function HeaderFlare() {
     let steady = true;
     let full = false;
     let live = false;
-    /** When the winding turned full, when the last flash started, and the time since the last beam a frame ago, seconds. */
-    let wound = 0;
+    /** When the last flash started, and the time since the last beam a frame ago, seconds. */
     let flashed = 0;
     let before = 0;
     let written = 1;
@@ -65,8 +64,8 @@ export function HeaderFlare() {
       const climax = full && !wasFull;
       first = false;
 
-      if (climax) wound = now;
-      const since = live ? sinceBeam(store.lens.angle, store.lens.bearing) : sinceBeam(lensFullSpeed * (now - wound), groupBearing);
+      if (climax) store.woundAt = now;
+      const since = live ? sinceBeam(store.lens.angle, store.lens.bearing) : sinceBeam(lensFullSpeed * (now - store.woundAt), groupBearing);
       // The climax's flash is a beam crossing the camera, so the first flash starts with it.
       if (climax && !atOnce) flashed = now;
       else if (atOnce || live !== wasLive || store.clock.frozen) flashed = now - since;

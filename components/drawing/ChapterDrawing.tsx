@@ -18,14 +18,16 @@ const percent = (share: number) => `${Number((share * 100).toFixed(2))}%`;
 const roomFor = ({ span, room }: Frame) => (room ? `${Number(((span / room) * 100).toFixed(2))}vw` : undefined);
 const topOf = (frame: Frame) => frame.middle + frame.span / 2;
 
-function Part({ part, across = 0, height = 0, scale, lit, on }: Placed) {
+function Part({ part, across = 0, height = 0, scale, lit, on, lamp, seaLight }: Placed) {
   const place = across !== 0 || height !== 0 ? `translate(${centimetres(across)} ${-centimetres(height)})` : "";
   return (
     <use
       href={partHref(part)}
       transform={`${place}${scale ? `scale(${scale})` : ""}` || undefined}
       className={on ? shapes[on] : undefined}
-      style={lit ? { "--lit": 1 } : undefined}
+      data-lamp={lit ? "within" : lamp}
+      data-sea-light={seaLight}
+      style={lit ? { "--lit": 1 } : lamp === "dark" ? { opacity: 0 } : undefined}
     />
   );
 }
@@ -37,7 +39,7 @@ function Part({ part, across = 0, height = 0, scale, lit, on }: Placed) {
  * (drawn:), and comes and goes with the chapter's text (components/TextMotion.tsx). Its view box is
  * the wide frame's height, drawn from the tower's axis to both sides; a portrait screen only sets it at another place and
  * size (drawing-frame in app/globals.css), so the drawing stands in the page once. Decorative: the text beside it says
- * what it shows.
+ * what it shows. What moves in two of them is components/drawing/DrawingLight.tsx's.
  */
 export function ChapterDrawing({ id, stacked }: Readonly<{ id: ChapterId; stacked: boolean }>) {
   const { layers, wide, portrait } = sheets[id];

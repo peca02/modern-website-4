@@ -104,6 +104,11 @@ export type Store = {
    */
   lens: { angle: number; time: number; bearing: number };
   /**
+   * The moment the winding last turned full, in gsap.ticker's seconds (components/HeaderFlare.tsx): from it the light keeps
+   * its rhythm wherever no live scene turns the lens, the header's flare and the drawn light of Landfall in step.
+   */
+  woundAt: number;
+  /**
    * The lamp's flame on the scene clock (scene/lantern/lampLight.ts advanceLamp, called by the Director every frame):
    * its level, 0 dark to 1 lit full; whether the winding stands at or above a third; the clock time the flame started
    * catching or dying (NaN before the first frame, which takes the end state at once); and its level then.
@@ -163,6 +168,7 @@ export const store: Store = {
   text: { count: 0, spans: chapterIds.map(() => ({ top: 0, bottom: 0, share: 0 })) },
   interaction: { stone: 0, stoneTouched: false, stoneSetAt: Number.NaN, crank: 0, crankTouched: false, landfall: "none", shipTurn: 0, shipUnderWay: 0 },
   lens: { angle: 0, time: 0, bearing: 0 },
+  woundAt: 0,
   lamp: { level: 0, lit: false, since: Number.NaN, from: 0 },
   flash: { level: 0, full: null, since: Number.NaN },
   ship: { turn: 0, ahead: 0, heading: shipCourse.heading, heave: 0, pitch: 0, roll: 0 },
