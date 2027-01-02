@@ -589,6 +589,7 @@ DOM, CSS and fonts
 - The sounds as built, heard one by one: accepted all but the foghorn; timber and iron added for the rooms', the shaft's and the top's parts, as proposed; the climax sounds as the light striking out over the sea, without a horn, over a bell, a deep horn, a steam siren and the diaphone agreed before (phase 10b, step 5; docs/ART_DIRECTION.md, Sound).
 - Courses' paragraph stays without a shade of its own on small wide screens, over one shown in a picture (phase 10b, step 6; docs/ART_DIRECTION.md, Page tone and palette). The stronger edge's scrim at Courses' start, seen before and after: accepted.
 - The next session plans phase 11 first (after phase 10b, step 6).
+- Phase 11's plan, from pictures (step 1): the look line, chosen over the two others; what each chapter shows, the flashing lights and the beams that come on, and the night without JavaScript told as proposals the owner did not object to (docs/ART_DIRECTION.md, Variants). The trial code behind the pictures: branch claude/funny-hypatia-0ayeil, commit c88d1b27ca54522667f02188a9bb023c314c704e, trial/phase-11/, never for main.
 - The stall where the lamp lights on a first visit is not looked for now; it is taken up if it comes back (after phase 10b, step 5).
 - The phone's frame rate and blur are left to phase 12.
 - The hand lamp's even fill taken away among the clockwork and in the lens, where it painted the burner yellow; the stairs and the door stay as bright as in step 1 (docs/ART_DIRECTION.md, Light).
