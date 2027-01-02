@@ -18,6 +18,7 @@ import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
 import { lampUniforms } from "@/scene/lantern/lampLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { trialUniforms } from "@/scene/trial";
 import { screenDoorGlsl } from "@/scene/tower/screenDoor";
 
 /**
@@ -117,6 +118,7 @@ const fragmentShader = /* glsl */ `
   ${rockGlsl}
   ${screenDoorGlsl}
   uniform vec3 uCapWater;
+  uniform float uNeverLower;
   varying vec3 vCapWorld;
   varying float vCapInside;
   void main() {
@@ -125,6 +127,7 @@ const fragmentShader = /* glsl */ `
       // dissolve, scene/section.ts), so it vanishes behind the rock as the rock fades in.
       if (!screenDoorHidden(uSectionClosed)) discard;
       vec3 p = vCapWorld;
+      if (p.y < uNeverLower) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
       vec3 n = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float footprint = max(length(fwidth(p)), 1e-4);
       vec3 albedo;
@@ -151,7 +154,7 @@ class CapMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...cap, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...cap, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel, ...trialUniforms },
       patchMap: rockPatchMap("vCapWorld", "1.0", "0.0", "towerSunlight(vCapWorld)"),
       color: palette.granite,
       roughness: 0.84,

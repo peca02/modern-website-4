@@ -38,6 +38,12 @@ import { StormSpray } from "@/scene/storm/StormSpray";
 import { WallWater } from "@/scene/storm/WallWater";
 import { Works } from "@/scene/Works";
 import type { TierName } from "@/types/quality";
+import { noiseFromTable } from "@/lib/lighthouse/noise";
+import { bindNoiseTable } from "@/scene/noiseTable";
+
+const address = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+const noAntialias = address.get("aa") === "0";
+const forcedDpr = Number(address.get("dpr") ?? 0);
 
 function hasWebGL2(): boolean {
   try {
@@ -74,10 +80,10 @@ export function Scene() {
 
   return (
     <Canvas
-      dpr={[1, tiers[tier].maxDpr]}
+      dpr={forcedDpr > 0 ? Math.min(forcedDpr, window.devicePixelRatio) : [1, tiers[tier].maxDpr]}
       gl={{
         // With the chain the scene antialiases in its buffer (scene/Post.tsx), and the canvas only takes its output.
-        antialias: !chain,
+        antialias: !chain && !noAntialias,
         alpha: false,
         stencil: true,
         powerPreference: "high-performance",
@@ -87,7 +93,10 @@ export function Scene() {
       camera={{ fov: 32, near: 0.1, far: 30000, position: [0, 3.5, 26] }}
       shadows="percentage"
       frameloop="never"
-      onCreated={({ gl }) => {
+      onCreated={(root) => {
+        const { gl } = root;
+        Object.assign(window, { __root: root, __store: store });
+        if (noiseFromTable) bindNoiseTable(gl.getContext());
         markLoaded("context");
         // The section cuts through materials' own clipping planes (scene/section.ts).
         gl.localClippingEnabled = true;

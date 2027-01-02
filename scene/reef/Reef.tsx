@@ -19,6 +19,7 @@ import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
 import { handLampUniforms } from "@/scene/handLamp";
 import { lampUniforms } from "@/scene/lantern/lampLight";
 import { contactGlsl, sunShadowUniforms } from "@/scene/sunShadow";
+import { trialUniforms } from "@/scene/trial";
 
 /** Still water, the wet line the tide left (scene/direction.ts) and the swell's reach above the water, in metres. */
 const reef = {
@@ -29,11 +30,15 @@ const vertexShader = /* glsl */ `
   ${noiseGlsl}
   ${reefGlsl}
   attribute float occlusion;
+  attribute vec3 aReef;
+  uniform bool uBaked;
   varying vec3 vReefWorld;
   varying float vReefOcclusion;
   void main() {
     vec2 reefSlope;
-    float reefY = reefHeight(position.xz, reefSlope);
+    float reefY;
+    if (uBaked) { reefY = aReef.x; reefSlope = aReef.yz; }
+    else reefY = reefHeight(position.xz, reefSlope);
     csm_Position = vec3(position.x, reefY, position.z);
     csm_Normal = normalize(vec3(-reefSlope.x, 1.0, -reefSlope.y));
     vReefWorld = (modelMatrix * vec4(csm_Position, 1.0)).xyz;
@@ -57,12 +62,14 @@ const fragmentShader = /* glsl */ `
   ${bedHoleGlsl}
   uniform vec3 uReefWater;
   uniform float uBedLevel;
+  uniform float uNeverLower;
   varying vec3 vReefWorld;
   varying float vReefOcclusion;
   float reefCanopy;
   void main() {
     {
       vec3 p = vReefWorld;
+      if (p.y < uNeverLower) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
       if (reefCutAway(p, uBedLevel)) discard;
       vec3 n = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float footprint = max(length(fwidth(p)), 1e-4);
@@ -89,7 +96,7 @@ class ReefMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...reef, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...reef, ...sectionUniforms, ...sunShadowUniforms, uBedLevel: bedState.uBedLevel, ...trialUniforms },
       patchMap,
       clippingPlanes: sectionPlanes,
       clipShadows: true,
@@ -117,7 +124,7 @@ class ReefDepthMaterial extends CustomShaderMaterial<typeof MeshDepthMaterial> {
           if (reefCutAway(vReefWorld, uBedLevel)) discard;
         }
       `,
-      uniforms: { ...sectionUniforms, uBedLevel: bedState.uBedLevel },
+      uniforms: { ...sectionUniforms, uBedLevel: bedState.uBedLevel, ...trialUniforms },
       patchMap: sectionPatchMap(),
       clippingPlanes: sectionPlanes,
       clipShadows: true,

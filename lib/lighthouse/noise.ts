@@ -55,7 +55,48 @@ export function gradientNoise(x: number, y: number, out: NoiseSample): NoiseSamp
   return out;
 }
 
-export const noiseGlsl = /* glsl */ `
+/** The lattice's gradients, two neighbours a texel, for the trial's noise from a table. */
+export const noiseTableSize = 512;
+export function noiseTableData(): Float32Array {
+  const size = noiseTableSize;
+  const wrapped = (c: number) => (c & (size - 1)) - ((c & (size - 1)) >= size / 2 ? size : 0);
+  const data = new Float32Array(size * size * 4);
+  for (let j = 0; j < size; j += 1) {
+    for (let i = 0; i < size; i += 1) {
+      const [x, y] = gradientAt(wrapped(i), wrapped(j));
+      data.set([x, y], (j * size + i) * 4);
+      data.set([x, y], (j * size + ((i + size - 1) & (size - 1))) * 4 + 2);
+    }
+  }
+  return data;
+}
+
+export const noiseFromTable = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("noise") === "table";
+
+const tableGlsl = /* glsl */ `
+uniform highp sampler2D uNoiseTable;
+vec2 noiseGradient(vec2 i) {
+  return texelFetch(uNoiseTable, ivec2(i) & 511, 0).xy;
+}
+vec3 gradientNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  ivec2 c = ivec2(i) & 511;
+  vec4 lower = texelFetch(uNoiseTable, c, 0);
+  vec4 upper = texelFetch(uNoiseTable, ivec2(c.x, (c.y + 1) & 511), 0);
+  vec4 gx = vec4(lower.xz, upper.xz);
+  vec4 gy = vec4(lower.yw, upper.yw);
+  vec4 v = gx * (f.x - vec4(0.0, 1.0, 0.0, 1.0)) + gy * (f.y - vec4(0.0, 0.0, 1.0, 1.0));
+  float both = u.x * u.y;
+  vec4 w = vec4(1.0 - u.x - u.y + both, u.x - both, u.y - both, both);
+  float k = v.x - v.y - v.z + v.w;
+  return vec3(dot(w, v), vec2(dot(w, gx), dot(w, gy)) + du * (u.yx * k + v.yz - v.x));
+}
+`;
+
+const hashGlsl = /* glsl */ `
 uvec2 noiseMix(uvec2 v) {
   v = v * 1664525u + 1013904223u;
   v.x += v.y * 1664525u;
@@ -98,3 +139,5 @@ vec3 gradientNoise(vec2 p) {
   return vec3(dot(w, v), vec2(dot(w, gx), dot(w, gy)) + du * (u.yx * k + v.yz - v.x));
 }
 `;
+
+export const noiseGlsl = noiseFromTable ? tableGlsl : hashGlsl;

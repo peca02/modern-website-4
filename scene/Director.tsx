@@ -29,6 +29,7 @@ import { updateBreaks } from "@/scene/storm/breaks";
 import { advanceStormWaves } from "@/scene/storm/waves";
 import { createShadowState, sunShadowUniforms, updateSunShadow } from "@/scene/sunShadow";
 import { updateShaftLight } from "@/scene/tower/shaftLight";
+import { updateTrial } from "@/scene/trial";
 
 /**
  * Where a side column's centre sits across a wide screen (components/Chapter.tsx: five of twelve columns from
@@ -156,6 +157,7 @@ export function Director() {
     }
 
     updateSection(store.story.position);
+    updateTrial();
     updateShaftLight(store.story.position);
     advanceStormWaves(store.storm, store.story.position, store.clock.time, instant);
     updateBreaks();

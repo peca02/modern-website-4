@@ -12,6 +12,7 @@ import {
   NotEqualStencilFunc,
   ReplaceStencilOp,
   Vector3,
+  type Group as Group3,
   type IUniform,
 } from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
@@ -32,8 +33,11 @@ import {
   masonryTop,
   ringJoints,
   ringMiddle,
+  ringStoneOutline,
+  sectionNormal,
   solidCourses,
   stones,
+  stoneWorld,
   templateEnds,
   towerGlsl,
   towerProfileGlsl,
@@ -42,7 +46,8 @@ import {
 } from "@/lib/lighthouse/tower";
 import { palette } from "@/lib/palette";
 import { store } from "@/lib/store";
-import { bedCutEnd, closingSet, rainWetness } from "@/scene/direction";
+import { bedCutEnd, closingSet, rainWetness, sectionOffset } from "@/scene/direction";
+import { trial, trialUniforms } from "@/scene/trial";
 import { graniteGlsl, rainUniforms, rockWater, wetGlintGlsl } from "@/scene/reef/rock";
 import { sectionClosedGlsl, sectionPatchMap, sectionPlanes, sectionUniforms } from "@/scene/section";
 import { atmosphere, skyGlsl } from "@/scene/sky/atmosphere";
@@ -133,14 +138,40 @@ function withStones(geometry: BufferGeometry, group: readonly Stone[]): BufferGe
   return geometry;
 }
 
-type Group = { key: string; geometry: BufferGeometry; insideOut: BufferGeometry; count: number };
+type Group = { key: string; geometry: BufferGeometry; insideOut: BufferGeometry; count: number; cut: BufferGeometry | null; cutInsideOut: BufferGeometry | null; cutCount: number };
+
+/** Whether the section's plane, which stands on the axis while any stone is there, meets the stone on its way in or in its seat. */
+function crossesPlane(stone: Stone): boolean {
+  const [nx, nz] = sectionNormal;
+  const at = { x: 0, y: 0, z: 0 };
+  let low = Infinity;
+  let high = -Infinity;
+  const outline =
+    stone.kind === "centre"
+      ? Array.from({ length: 48 }, (_, k) => ({ u: Math.cos((k * Math.PI) / 24), da: Math.sin((k * Math.PI) / 24), v: 1, dr: 0 }))
+      : ringStoneOutline(6, stone.kind === "facing", templateEnds(stone));
+  for (const point of outline) {
+    for (let t = 0; t <= 20; t += 1) {
+      stoneWorld(stone, point, 0, t / 20, 1, at);
+      const distance = nx * at.x + nz * at.z;
+      low = Math.min(low, distance);
+      high = Math.max(high, distance);
+    }
+  }
+  return low < 0.02 && high > -0.02;
+}
 
 /** One template per kind of stone, tenon direction and plain ends; a template no stone uses is not built. */
 function createGroups(): Group[] {
   const groups: Group[] = [];
   const centres = stones.filter((stone) => stone.kind === "centre");
-  const add = (key: string, geometry: BufferGeometry, count: number) => groups.push({ key, geometry, insideOut: insideOut(geometry), count });
-  add("centre", withStones(createCentreStone(), centres), centres.length);
+  const add = (key: string, make: () => BufferGeometry, group: readonly Stone[]) => {
+    const geometry = withStones(make(), group);
+    const crossed = group.filter(crossesPlane);
+    const cut = crossed.length > 0 ? withStones(make(), crossed) : null;
+    groups.push({ key, geometry, insideOut: insideOut(geometry), count: group.length, cut, cutInsideOut: cut ? insideOut(cut) : null, cutCount: crossed.length });
+  };
+  add("centre", createCentreStone, centres);
   const allEnds: TemplateEnds[] = [
     { mortise: false, tenon: false },
     { mortise: true, tenon: false },
@@ -156,9 +187,8 @@ function createGroups(): Group[] {
           return own.mortise === ends.mortise && own.tenon === ends.tenon;
         });
         if (group.length === 0) continue;
-        const geometry = createRingStone(kind === "facing", tenon < 0, ends);
         const key = `${kind}${tenon < 0 ? " mirrored" : ""}${ends.mortise ? " plain mortise" : ""}${ends.tenon ? " plain tenon" : ""}`;
-        add(key, withStones(geometry, group), group.length);
+        add(key, () => createRingStone(kind === "facing", tenon < 0, ends), group);
       }
     }
   }
@@ -250,6 +280,7 @@ const fragmentShader = /* glsl */ `
   ${showGlsl}
   ${wetGlintGlsl}
   uniform vec3 uStoneWater;
+  uniform bool uPlainJoints;
   varying vec3 vStoneWorld;
   varying vec4 vStoneLocal;
   varying vec4 vStoneShape;
@@ -331,6 +362,15 @@ const fragmentShader = /* glsl */ `
       vec3 p = vStoneWorld;
       vec3 n = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float footprint = max(length(fwidth(p)), 1e-4);
+      bool buried = stoneBuried(p, n);
+      if (uPlainJoints && buried) {
+        stoneSunlit = 0.12;
+        stoneSkyOpen = 0.35 * openingSkyOpen(p, n);
+        stoneBounce = vec3(0.0);
+        csm_DiffuseColor = vec4(diffuse * (0.76 + 0.2 * (vStoneLook.y - 0.5)), 1.0);
+        csm_Roughness = 0.72;
+        csm_Emissive = vec3(0.0);
+      } else {
       vec3 albedo;
       float surfaceRoughness;
       vec3 bumped;
@@ -338,7 +378,6 @@ const fragmentShader = /* glsl */ `
       stoneSkyOpen = shaftSkyOpen(p, n);
       stoneBounce = shaftBounce(stoneSkyOpen);
       stoneSunlit = inShaft(p) ? towerSunlight(p) : 1.0;
-      bool buried = stoneBuried(p, n);
       if (buried) {
         // Near the tone of the joints drawn on the faces (line, below), so a joint reads as one line near and far.
         stoneSunlit = 0.12;
@@ -356,6 +395,7 @@ const fragmentShader = /* glsl */ `
       // A set stone glints once: a light that switches on at once and dies away.
       csm_Emissive = uSunLight * (0.08 * vStoneLook.z) * albedo;
       if (!buried) csm_Emissive += uSunLight * wetGlint(p, n, footprint, vStoneShape.w - vStoneLocal.w, vStoneLook.y);
+      }
     }
   }
 `;
@@ -367,7 +407,7 @@ class StoneMaterial extends CustomShaderMaterial<typeof MeshStandardMaterial> {
       baseMaterial: MeshStandardMaterial,
       vertexShader,
       fragmentShader,
-      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...stoneUniforms, ...rainUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms },
+      uniforms: { ...atmosphere, ...handLampUniforms, ...lampUniforms, ...stoneUniforms, ...rainUniforms, ...sectionUniforms, ...sunShadowUniforms, ...shaftLightUniforms, ...trialUniforms },
       patchMap: sectionPatchMap(skyPatchMap("vStoneWorld", "stoneSunlit", "stoneSkyOpen", "stoneBounce")),
       clippingPlanes: sectionPlanes,
       clipShadows: true,
@@ -618,8 +658,14 @@ export function Courses() {
   const lastClosing = useRef(Number.NaN);
   const jumps = useRef(0);
 
+  const full = useRef<Group3>(null);
+  const cut = useRef<Group3>(null);
+
   useFrame(() => {
     const position = store.story.position;
+    const open = sectionOffset(position) < 20;
+    if (full.current) full.current.visible = !trial.cut;
+    if (cut.current) cut.current.visible = trial.cut && open;
     stoneUniforms.uStory.value = position;
     const { interaction } = store;
     const closing = closingShown(closingProgress(position, interaction.stone), store.motion === "still");
@@ -645,14 +691,34 @@ export function Courses() {
             <stoneMaterial />
             <stoneDepthMaterial attach="customDepthMaterial" />
           </instancedMesh>
-          <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} renderOrder={1}>
-            <stoneBackStencilMaterial />
-          </instancedMesh>
-          <instancedMesh args={[group.insideOut, undefined, group.count]} frustumCulled={false} renderOrder={1}>
-            <stoneFrontStencilMaterial />
-          </instancedMesh>
         </group>
       ))}
+      <group ref={full}>
+        {groups.map((group) => (
+          <group key={group.key}>
+            <instancedMesh args={[group.geometry, undefined, group.count]} frustumCulled={false} renderOrder={1}>
+              <stoneBackStencilMaterial />
+            </instancedMesh>
+            <instancedMesh args={[group.insideOut, undefined, group.count]} frustumCulled={false} renderOrder={1}>
+              <stoneFrontStencilMaterial />
+            </instancedMesh>
+          </group>
+        ))}
+      </group>
+      <group ref={cut}>
+        {groups.map((group) =>
+          group.cut && group.cutInsideOut ? (
+            <group key={group.key}>
+              <instancedMesh args={[group.cut, undefined, group.cutCount]} frustumCulled={false} renderOrder={1}>
+                <stoneBackStencilMaterial />
+              </instancedMesh>
+              <instancedMesh args={[group.cutInsideOut, undefined, group.cutCount]} frustumCulled={false} renderOrder={1}>
+                <stoneFrontStencilMaterial />
+              </instancedMesh>
+            </group>
+          ) : null,
+        )}
+      </group>
       <mesh geometry={capQuad} frustumCulled={false} renderOrder={2} receiveShadow>
         <stoneCapMaterial />
       </mesh>

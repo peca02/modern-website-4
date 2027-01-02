@@ -22,6 +22,7 @@ import { ScrollStage } from "@/components/ScrollStage";
 import { Scrim } from "@/components/Scrim";
 import { StoneControl } from "@/components/StoneControl";
 import { StoreSync } from "@/components/StoreSync";
+import { PhoneTest } from "@/components/PhoneTest";
 import { TextMotion } from "@/components/TextMotion";
 import { Turns } from "@/components/Turns";
 import { roomIds } from "@/lib/beats";
@@ -119,6 +120,7 @@ export default function Home() {
         </main>
       </ScrollStage>
       <TextMotion />
+      <PhoneTest />
       <DrawingLight />
       <DrawingLibrary />
     </>

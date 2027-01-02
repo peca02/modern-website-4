@@ -198,6 +198,14 @@ export function createReefMesh(): BufferGeometry {
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new BufferAttribute(normals, 3, true));
   geometry.setAttribute("occlusion", new BufferAttribute(occlusion, 1));
+  const baked = new Float32Array(vertexCount * 3);
+  const slope: Gradient = { x: 0, z: 0 };
+  for (let i = 0; i < vertexCount; i += 1) {
+    baked[i * 3] = reefHeight(positions[i * 3] ?? 0, positions[i * 3 + 2] ?? 0, slope);
+    baked[i * 3 + 1] = slope.x;
+    baked[i * 3 + 2] = slope.z;
+  }
+  geometry.setAttribute("aReef", new BufferAttribute(baked, 3));
   geometry.setIndex(new BufferAttribute(indices, 1));
   // The flat grid's bounds, raised to hold the rock the shader lifts it to.
   const centre = new Vector3(worldX((along[0] + along[1]) / 2, (across[0] + across[1]) / 2), 0, worldZ((along[0] + along[1]) / 2, (across[0] + across[1]) / 2));
