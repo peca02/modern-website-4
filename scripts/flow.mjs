@@ -93,6 +93,8 @@
 //   the scene goes or comes; Landfall's three lights in their rhythms, with reduced motion too, two flashes never within a
 //   second, Holdfast's in step with the header's flare; First light's beams, lit lens and raised weight with the full
 //   winding, by the crank and by the keeper, and gone above the chapter.
+//   head: what a shared link and a browser's tab show: the title, the description and the site's name; the link's picture
+//   and its words; the icons for a tab, for search results and for a phone's home screen; each picture as large as it says.
 import { readdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { highWater } from "../lib/lighthouse/tide.ts";
@@ -103,7 +105,9 @@ import { decodePng } from "./lib/png.mjs";
 import { ensureServer, openPage, root, scrollToStory, stopServer } from "./lib/server.mjs";
 
 const { chapterIds, chapterPlacement, moments, screensBetween, textChapterAt, textSpan, thresholds } = await import("../lib/beats.ts");
-const { chapterTitles, site } = await import("../lib/content.ts");
+const { chapterTitles, lightLabel, site } = await import("../lib/content.ts");
+const { notation } = await import("../lib/light.ts");
+const { hexToRgb, palette } = await import("../lib/palette.ts");
 
 function parseArgs(argv) {
   const args = { only: null, port: 3101, reuse: false };
@@ -2932,7 +2936,42 @@ async function soundChecks(browser) {
   }
 }
 
-const suites = { load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, sound: soundChecks, nojs: nojsChecks, drawing: drawingChecks };
+/** The head's tags and the pictures behind them, which are drawn while the site is built (app/opengraph-image.tsx, icon.tsx, apple-icon.tsx). */
+async function headChecks(browser) {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`http://localhost:${args.port}/`);
+  const { title, meta, icons } = await page.evaluate(() => ({
+    title: document.title,
+    meta: Object.fromEntries(Array.from(document.head.querySelectorAll("meta[name], meta[property]"), (tag) => [tag.getAttribute("property") ?? tag.name, tag.content])),
+    icons: Array.from(document.head.querySelectorAll('link[rel$="icon"]'), ({ rel, sizes, href }) => ({ rel, sizes: sizes.value, href })),
+  }));
+  await context.close();
+  const shared = (prefix) => meta[`${prefix}:title`] === site.title && meta[`${prefix}:description`] === site.description;
+  check("head the title, the description and the site's name", title === site.title && meta.description === site.description && shared("og") && shared("twitter") && meta["og:site_name"] === site.name, title);
+
+  // The address is the site's own, which a local build does not know: only its path is this server's.
+  const drawn = async (href) => {
+    const { pathname, search } = new URL(href);
+    const answer = await fetch(`http://localhost:${args.port}${pathname}${search}`);
+    if (!answer.ok || answer.headers.get("content-type") !== "image/png") throw new Error(`${pathname} answers ${answer.status}, ${answer.headers.get("content-type")}`);
+    return decodePng(Buffer.from(await answer.arrayBuffer()));
+  };
+  const coloured = (image, x, y, name) => image.at(x, y).every((channel, i) => Math.abs(channel - 255 * hexToRgb(palette[name])[i]) <= 1);
+  const link = await drawn(meta["og:image"]);
+  const size = `${link.width}x${link.height}`;
+  check("head a shared link shows its picture, large, on the day page's colour", size === "1200x630" && size === `${meta["og:image:width"]}x${meta["og:image:height"]}` && coloured(link, 4, 4, "seaFog") && meta["twitter:card"] === "summary_large_image" && meta["twitter:image"] === meta["og:image"], size);
+  check("head the picture's words name the site and give its light", meta["og:image:alt"]?.startsWith(site.name) && meta["og:image:alt"].includes(lightLabel.full(notation)), meta["og:image:alt"]);
+  const marks = await Promise.all(icons.map(async ({ rel, sizes, href }) => ({ rel, sizes, image: await drawn(href) })));
+  check(
+    "head the icons, the accent on deep water, for a tab, search results and a phone's home screen",
+    marks.map(({ rel, sizes }) => `${rel} ${sizes}`).join() === "icon 32x32,icon 192x192,apple-touch-icon 180x180" &&
+      marks.every(({ sizes, image }) => sizes === `${image.width}x${image.height}` && coloured(image, 0, 0, "nightWater") && coloured(image, image.width / 2, image.height / 2, "light")),
+    marks.map(({ rel, image }) => `${rel} ${image.width}x${image.height}`).join(),
+  );
+}
+
+const suites = { head: headChecks, load: loadChecks, header: headerChecks, tab: tabChecks, reload: reloadChecks, texts: textsChecks, lines: linesChecks, stone: stoneChecks, crank: crankChecks, light: lightChecks, flare: flareChecks, landfall: landfallChecks, holdfast: holdfastChecks, readings: readingsChecks, cursor: cursorChecks, sound: soundChecks, nojs: nojsChecks, drawing: drawingChecks };
 const server = await ensureServer(args.port, args.reuse);
 // Without WebGL the scene fails over to the page colour and frames stay fast; these checks concern the DOM.
 const browser = await chromium.launch({ args: ["--disable-webgl", "--disable-3d-apis"] });

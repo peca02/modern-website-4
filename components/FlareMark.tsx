@@ -23,6 +23,16 @@ const n = (value: number) => Number(value.toFixed(4));
 export const flareViewBox = [minX, -headRadius, headRadius - minX, maxY + headRadius].map(n).join(" ");
 export const flarePath = `M${n(pointX)} ${n(pointY)}L${n(rightX)} ${n(rightY)}A${headRadius} ${headRadius} 0 1 0 ${n(leftX)} ${n(leftY)}Z`;
 
+/** Where on its axis, from the head's centre toward the point, the mark looks centred: between the middle of its mass and that of its length. */
+const middle = 0.8;
+
+/** The view box of a square with the mark in its middle, as tall as this share of it (the site's icon). */
+export function flareSquare(share: number): string {
+  const side = (maxY + headRadius) / share;
+  const [x, y] = turned(0, middle);
+  return [x - side / 2, y - side / 2, side, side].map(n).join(" ");
+}
+
 export function FlareMark({ className }: Readonly<{ className?: string }>) {
   return (
     <svg viewBox={flareViewBox} aria-hidden="true" focusable="false" className={className}>
