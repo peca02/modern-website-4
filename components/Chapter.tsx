@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChapterDrawing } from "@/components/drawing/ChapterDrawing";
 import { chapterPlacement, type ChapterId, type Placement } from "@/lib/beats";
 
 /** Lines break without leaving a single word on the last one; centred lines break evenly. */
@@ -37,11 +38,26 @@ const roomBelow: Readonly<Record<Placement, string>> = {
 };
 
 /**
+ * With a fallback drawing the text stands clear of it: in a row under it on portrait, and on a wide screen too where it
+ * stands low in the frame (stacked); the climb's, which stands in the middle of the live scene, on the left like the others.
+ */
+const clearOfDrawing: Readonly<Record<Placement, { readonly stage: string; readonly text: string }>> = {
+  side: { stage: "drawn:drawing-rows wide:drawn:grid-rows-none", text: "drawn:row-start-2 wide:drawn:row-start-auto" },
+  centre: {
+    stage: "drawn:drawing-rows wide:drawn:grid-rows-none",
+    text: "drawn:row-start-2 drawn:items-start drawn:text-left drawn:text-pretty md:drawn:col-start-1 wide:drawn:row-start-auto wide:drawn:col-span-5",
+  },
+  bottom: { stage: "drawn:drawing-rows", text: "drawn:row-start-2" },
+  closing: { stage: "drawn:drawing-rows", text: "drawn:row-start-2" },
+};
+
+/**
  * A chapter in normal vertical flow. When motion is allowed the scroll driver (components/ScrollStage.tsx) sets
  * data-pinned on the section, and the in-data-pinned: variant takes its text out of the flow into a stage of one screen,
  * fixed on it: so nothing moves the text while the page scrolls, and it comes and goes in its place
  * (components/TextMotion.tsx). The stages lie over one another, so only a column whose text stands takes the pointer. A
- * jump to the chapter gives the section the focus (lib/jump.ts), without a ring, since it is no control.
+ * jump to the chapter gives the section the focus (lib/jump.ts), without a ring, since it is no control. Where the live
+ * scene does not show, the chapter's drawing stands behind its text (drawn:, app/globals.css).
  */
 export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: ReactNode }>) {
   const placement = chapterPlacement[id];
@@ -49,11 +65,12 @@ export function Chapter({ id, children }: Readonly<{ id: ChapterId; children: Re
     <section id={id} data-chapter={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="relative outline-none">
       <div
         data-stage=""
-        className={`grid-page min-h-svh ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:fixed in-data-pinned:inset-x-0 in-data-pinned:top-0 in-data-pinned:h-svh`}
+        className={`grid-page isolate min-h-svh ${clearOfDrawing[placement].stage} ${roomBelow[placement]} in-data-pinned:pointer-events-none in-data-pinned:fixed in-data-pinned:inset-x-0 in-data-pinned:top-0 in-data-pinned:h-svh`}
       >
+        <ChapterDrawing id={id} stacked={placement === "bottom" || placement === "closing"} />
         <div
           data-text-column=""
-          className={`pointer-events-auto flex flex-col gap-6 data-out:pointer-events-none ${placementClass[placement]} ${textColour[id]}`}
+          className={`pointer-events-auto flex flex-col gap-6 data-out:pointer-events-none ${placementClass[placement]} ${clearOfDrawing[placement].text} ${textColour[id]}`}
         >
           {children}
         </div>

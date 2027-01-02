@@ -94,6 +94,11 @@
 /* The visitor's own cursor stands in for the native one, in either of its colours (components/Cursor.tsx). */
 @custom-variant own-cursor (&:where([data-cursor], [data-cursor] *));
 @custom-variant in-data-pinned (&:where([data-pinned] *));
+/*
+ * The fallback drawings stand (components/drawing): wherever the live scene does not, but not while it may still come
+ * under the preloader's cover. So also without JavaScript, which sets none of these, and after a lost context.
+ */
+@custom-variant drawn (&:where(:root:not([data-scene="ready"], [data-preloader="held"]:not([data-scene="failed"]), [data-preloader="opening"]) *));
 
 /*
  * The visitor's own cursor (components/Cursor.tsx): its dot, drawn by the system, so it never lags. Every element takes it,
@@ -376,10 +381,10 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* A dowel's own size on the sheet, 10 cm, or the dots would run together on a small one. */
 @utility pen-dowel {
-  stroke-width: 3.4px;
+  stroke-width: 10;
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
 }
 
 @utility stop-lamp {
@@ -389,6 +394,72 @@
 /* What only the burning lamp shows: --lit, set where a drawing uses the part, 0 dark to 1 lit. */
 @utility opacity-lit {
   opacity: var(--lit, 0);
+}
+
+/*
+ * A drawing in its chapter's stage, behind the text: in a row of its own over it, across the page's margins and up to the
+ * header or, on a wide screen, to the top, so that no text lies over it; or, beside the text of a wide screen, as large as
+ * the stage. In ordinary flow, where the text may be taller than a screen, the row has a height of its own, and the
+ * drawing beside a text stays in view while that scrolls past.
+ */
+@utility drawing-rows {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+@utility drawing-place {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  min-height: 50svh;
+  margin: -1rem calc(-1 * var(--spacing-margin)) 1.5rem;
+  will-change: opacity;
+
+  @variant wide {
+    margin-block: -5rem 0;
+  }
+
+  @variant in-data-pinned {
+    min-height: 0;
+  }
+}
+
+@utility drawing-beside {
+  position: absolute;
+  grid-area: auto;
+  inset: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+@utility drawing-window {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(100%, var(--portrait-room, 100%));
+  overflow: hidden;
+
+  @variant wide {
+    height: min(100%, var(--wide-room, 100%));
+  }
+}
+
+@utility drawing-stays {
+  position: sticky;
+  inset: 0 auto auto;
+  height: 100svh;
+  /* In ordinary flow its foot scrolls into view as the chapter ends. */
+  mask-image: linear-gradient(to bottom, black 88%, transparent 99%);
+
+  @variant in-data-pinned {
+    mask-image: none;
+  }
+
+  /* A nearly square screen has no room beside the text for a drawing as tall as itself: a smaller one stands under the header. */
+  @media (max-aspect-ratio: 133 / 100) {
+    inset: 3rem auto auto;
+    height: 75vw;
+    margin-top: 3rem;
+    mask-image: linear-gradient(to bottom, black 88%, transparent 99%);
+  }
 }
 
 /* A drawing's place in its box, drawn from the tower's axis to both sides (components/drawing/ChapterDrawing.tsx). */
@@ -424,7 +495,8 @@
   mask-image: linear-gradient(to bottom, black 74%, transparent 97%);
 
   @variant wide {
-    mask-image: linear-gradient(to bottom, black 40%, transparent 51%);
+    mask-image: linear-gradient(to bottom, black 80%, transparent 99%), linear-gradient(to right, black 86%, transparent 93%);
+    mask-composite: intersect;
   }
 }
 
@@ -432,6 +504,6 @@
   mask-image: linear-gradient(to bottom, black 84%, transparent 99%);
 
   @variant wide {
-    mask-image: linear-gradient(to bottom, black 63%, transparent 75%);
+    mask-image: linear-gradient(to bottom, black 89%, transparent 99%);
   }
 }

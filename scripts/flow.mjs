@@ -1402,6 +1402,8 @@ async function standingChecks(browser) {
   const off = [];
   for (const [width, height] of [[1440, 900], [1920, 945], [375, 812]]) {
     const { context, page } = await open(browser, { viewport: { width, height } });
+    // As over the live scene; beside its fallback drawing the climb's stands on the left (the suite drawing).
+    await page.evaluate(() => (document.documentElement.dataset.scene = "ready"));
     const columns = await page.evaluate(() => ["climb", "holdfast"].map((id) => document.querySelector(`#${id} [data-text-column]`).getBoundingClientRect()).map(({ left, right }) => (left + right) / 2));
     if (columns.some((middle) => Math.abs(middle - width / 2) > 1)) off.push(`${width}: ${columns.join(" and ")}`);
     await context.close();

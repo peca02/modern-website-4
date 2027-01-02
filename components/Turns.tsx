@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 export function Turns({ centred = false, children }: Readonly<{ centred?: boolean; children: ReactNode }>) {
   return (
     <div
-      className={`flex flex-col gap-6 in-data-pinned:grid in-data-pinned:*:col-start-1 in-data-pinned:*:row-start-1 ${centred ? "items-center" : ""}`}
+      className={`flex flex-col gap-6 in-data-pinned:grid in-data-pinned:*:col-start-1 in-data-pinned:*:row-start-1 ${centred ? "items-center drawn:items-start" : ""}`}
     >
       {children}
     </div>

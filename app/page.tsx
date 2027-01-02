@@ -3,6 +3,7 @@ import { Chapter } from "@/components/Chapter";
 import { ChapterTitle } from "@/components/ChapterTitle";
 import { CrankControl } from "@/components/CrankControl";
 import { Cursor } from "@/components/Cursor";
+import { DrawingLibrary } from "@/components/drawing/DrawingLibrary";
 import { FirstLightTitle } from "@/components/FirstLightTitle";
 import { Fog } from "@/components/Fog";
 import { Footer } from "@/components/Footer";
@@ -117,6 +118,7 @@ export default function Home() {
         </main>
       </ScrollStage>
       <TextMotion />
+      <DrawingLibrary />
     </>
   );
 }

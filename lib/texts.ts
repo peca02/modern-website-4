@@ -22,6 +22,11 @@ export function chapterStands(chapter: ChapterId): boolean {
   return store.motion === "still" || within(textSpan(chapter));
 }
 
+/** Whether a chapter's fallback drawing stands: as long as its text does, and the last one's to the story's end, behind the footer. */
+export function drawingStands(chapter: ChapterId): boolean {
+  return store.motion === "still" || textChapterAt(store.story.position) === chapter;
+}
+
 /** The chapter whose text the visitor has before them: while the chapters are pinned the next one's comes a little before it starts. */
 export function chapterOnScreen(): ChapterId {
   return store.motion === "still" ? (chapterIds[store.story.chapter] ?? "low-water") : textChapterAt(store.story.position);

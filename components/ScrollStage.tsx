@@ -6,7 +6,7 @@ import { gsap, ScrollSmoother, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { applyPageTone } from "@/lib/pageTone";
 import { openPage, takeScrollRestoration } from "@/lib/place";
 import { store } from "@/lib/store";
-import { chapterIdAt, setStoryBounds, storyAtScroll, storySpanAt } from "@/lib/story";
+import { chapterIdAt, pagePlaceAt, scrollAtPlace, setStoryBounds, storyAtScroll, storySpanAt } from "@/lib/story";
 
 const smoothSeconds = 1.2;
 
@@ -34,6 +34,29 @@ function writeStory(y: number, velocity: number, publish: { story: string; chapt
     html.dataset.chapter = id;
     publish.chapter = id;
   }
+}
+
+/**
+ * In ordinary flow the chapters' heights change when the fallback drawings come or go (app/globals.css drawn:), which take
+ * a row of their own over some texts: after a lost context, a stalled load or a scene that comes late. The story is then
+ * measured anew and the page keeps its place in it, before the browser paints. A window that changes its size is
+ * ScrollTrigger's own affair. Returns what ends the watch.
+ */
+function keepPlaceInFlow(story: HTMLElement): () => void {
+  const measure = () => ({ height: story.offsetHeight, window: `${window.innerWidth} ${window.innerHeight}` });
+  let last = measure();
+  const observer = new ResizeObserver(() => {
+    const now = measure();
+    const moved = now.height !== last.height && now.window === last.window;
+    last = now;
+    if (!moved) return;
+    const place = pagePlaceAt(store.scroll.y);
+    ScrollTrigger.refresh();
+    window.scrollTo(0, Math.round(scrollAtPlace(place)));
+    ScrollTrigger.update();
+  });
+  observer.observe(story);
+  return () => observer.disconnect();
 }
 
 /**
@@ -122,7 +145,11 @@ export function ScrollStage({ children, footer }: Readonly<{ children: ReactNode
           openPage();
         });
 
+        const storyElement = story.current;
+        const unwatch = full || !storyElement ? undefined : keepPlaceInFlow(storyElement);
+
         return () => {
+          unwatch?.();
           smoother?.kill();
           for (const section of sections) delete section.dataset.pinned;
           for (const length of lengths) length.style.height = "";

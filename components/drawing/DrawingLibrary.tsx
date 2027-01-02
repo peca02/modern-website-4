@@ -28,11 +28,11 @@ function DyingLight({ id, stops }: Readonly<{ id: string; stops: readonly (reado
 
 /**
  * The parts of every fallback drawing, once in the page (PROMPT.md §3.4); components/drawing/ChapterDrawing.tsx puts them
- * together. It takes no room, but it is not display: none, under which gradients would not paint.
+ * together. Where they show it takes no room, but is not display: none, under which gradients would not paint.
  */
 export function DrawingLibrary() {
   return (
-    <svg aria-hidden="true" focusable="false" className="absolute size-0">
+    <svg aria-hidden="true" focusable="false" className="absolute hidden size-0 drawn:block">
       <defs>
         <DyingLight id={gradients.beam} stops={[[0, 0.62], [0.3, 0.26], [1, 0]]} />
         <DyingLight id={gradients.ray} stops={[[0, 0.5], [0.85, 0]]} />

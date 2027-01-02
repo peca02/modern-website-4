@@ -4,16 +4,17 @@ import { isChapterId, isMomentId, type ChapterId, type MomentId } from "@/lib/be
 import { gsap, motion, useGSAP } from "@/lib/gsap";
 import { watchJumps } from "@/lib/jump";
 import { store } from "@/lib/store";
-import { chapterStands, momentStands } from "@/lib/texts";
+import { chapterStands, drawingStands, momentStands } from "@/lib/texts";
 
 /** The climb's lines: their size far away and as they pass the camera, and the seconds they take to leave. */
 const depth = { far: 0.72, near: 1.5, passes: 0.36 };
 
 type Text = {
   readonly element: HTMLElement;
-  readonly chapter: ChapterId;
-  /** Every moment round it: a room's log line shows in its own and in its room's. */
-  readonly moments: readonly MomentId[];
+  /** Whether the story wants it on screen now. */
+  readonly stands: () => boolean;
+  /** The chapter's fallback drawing. */
+  readonly drawing: boolean;
   /** It comes from the depth and passes the camera, instead of fading in its place. */
   readonly deep: boolean;
   /** The preloader brings it to its place, where it then stands at once. */
@@ -25,6 +26,11 @@ type Text = {
 const chapterOf = (element: HTMLElement): ChapterId | null => {
   const id = element.closest<HTMLElement>("section[data-chapter]")?.dataset.chapter;
   return isChapterId(id) ? id : null;
+};
+
+/** A text is hidden by opacity alone, so a screen reader still reads it; a drawing, which is not read, leaves the page (data-away), so its many parts cost a scrolled frame nothing. */
+const putAway = ({ element, drawing }: Text, away: boolean) => {
+  if (drawing) element.toggleAttribute("data-away", away);
 };
 
 function momentsRound(element: HTMLElement): MomentId[] {
@@ -47,14 +53,20 @@ function momentsRound(element: HTMLElement): MomentId[] {
  * happens under the fog, every text takes its state at once; at the story's start the hero waits for the preloader to call
  * it in (store.opening.texts), and its title takes the place of the name the preloader has brought there. The served HTML holds every text visible, so without JavaScript all stand.
  * Hidden by opacity alone: a text keeps its place, so nothing round it moves, and a screen reader reads all of them in
- * their order at any time; a column whose text is out takes no pointer. It reads the store every frame through
+ * their order at any time; a column whose text is out takes no pointer. A chapter's fallback drawing
+ * (components/drawing/ChapterDrawing.tsx) comes and goes with its text. It reads the store every frame through
  * gsap.ticker, never React state. Renders nothing.
  */
 export function TextMotion() {
   useGSAP(() => {
-    const texts = Array.from(document.querySelectorAll<HTMLElement>("[data-text]")).flatMap((element): Text[] => {
+    const texts = Array.from(document.querySelectorAll<HTMLElement>("[data-text], [data-drawing]")).flatMap((element): Text[] => {
       const chapter = chapterOf(element);
-      return chapter ? [{ element, chapter, moments: momentsRound(element), deep: element.dataset.text === "depth", carried: element.dataset.text === "carried", shown: null, tween: null }] : [];
+      if (!chapter) return [];
+      const drawing = element.dataset.drawing !== undefined;
+      // Every moment round it: a room's log line shows in its own and in its room's.
+      const moments = momentsRound(element);
+      const stands = drawing ? () => drawingStands(chapter) : () => chapterStands(chapter) && moments.every(momentStands);
+      return [{ element, stands, drawing, deep: element.dataset.text === "depth", carried: element.dataset.text === "carried", shown: null, tween: null }];
     });
     const columns = Array.from(document.querySelectorAll<HTMLElement>("[data-text-column]")).flatMap((element) => {
       const chapter = chapterOf(element);
@@ -77,7 +89,7 @@ export function TextMotion() {
       if (store.story.position !== position) forward = store.story.position > position;
       position = store.story.position;
       const changed = texts.filter((text) => {
-        const stands = store.opening.texts && chapterStands(text.chapter) && text.moments.every(momentStands);
+        const stands = store.opening.texts && text.stands();
         if (stands === text.shown && !(landed && text.tween)) return false;
         text.shown = stands;
         text.tween?.kill();
@@ -88,7 +100,10 @@ export function TextMotion() {
       for (const { element, chapter } of columns) element.toggleAttribute("data-out", !chapterStands(chapter));
 
       if (landed || variant === "still") {
-        for (const { element, shown } of changed) gsap.set(element, { opacity: shown ? 1 : 0, clearProps: "transform" });
+        for (const text of changed) {
+          putAway(text, !text.shown);
+          gsap.set(text.element, { opacity: text.shown ? 1 : 0, clearProps: "transform" });
+        }
         return;
       }
       const { duration, ease } = motion();
@@ -100,13 +115,18 @@ export function TextMotion() {
           clearProps: "transform",
           onComplete: () => {
             text.tween = null;
+            putAway(text, !text.shown);
           },
         });
       };
       const showing = ({ element }: Text) => Number(gsap.getProperty(element, "opacity")) > 0;
       for (const text of changed) {
+        if (text.shown) continue;
         // One still waiting to enter has nothing to take away.
-        if (text.shown || !showing(text)) continue;
+        if (!showing(text)) {
+          putAway(text, true);
+          continue;
+        }
         const seconds = text.deep ? depth.passes : duration.beat;
         play(text, {}, { opacity: 0, ...(text.deep && { scale: forward ? depth.near : depth.far }), duration: seconds, ease: ease.lift });
         gone = Math.max(gone, time + seconds);
@@ -119,6 +139,7 @@ export function TextMotion() {
         }
         // One called back on its way out stands alone in its place, so it need not wait, and comes back from where it is.
         const back = showing(text);
+        putAway(text, false);
         const from = text.deep && !back ? { scale: forward ? depth.far : depth.near } : {};
         play(text, from, { opacity: 1, ...(text.deep && { scale: 1 }), duration: duration.set, delay: back ? 0 : Math.max(gone - time, 0), ease: ease.set });
       }

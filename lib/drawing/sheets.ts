@@ -14,14 +14,14 @@ export type Placed = { readonly part: PartId; readonly across?: number; readonly
 
 /**
  * Where a layer fades out on a wide screen: toward the text beside it (`text`), also before the chapter scale (`both`),
- * or downward, from the horizon (`offing`) or from under the calm sea's surface (`calm`). On portrait every layer fades at
+ * or downward, from the horizon and before the chapter scale (`offing`) or from under the calm sea's surface (`calm`). On portrait every layer fades at
  * its foot, toward the text below it; one that runs on under the frame fades only there (`foot`).
  */
 export type Fade = "text" | "both" | "offing" | "calm" | "foot";
 export type SheetLayer = { readonly fade?: Fade; readonly parts: readonly Placed[] };
 
-/** The metres of height the frame holds, the height at its middle, and where the tower's axis stands across it. */
-export type Frame = { readonly span: number; readonly middle: number; readonly axis: number };
+/** On a wide screen the frame is the whole screen beside a text, and what stands over the text in Landfall and Holdfast. The metres of height it holds, the height at its middle, and where the tower's axis stands across it; `room`: metres that must find room across the screen, or the drawing is smaller. */
+export type Frame = { readonly span: number; readonly middle: number; readonly axis: number; readonly room?: number };
 export type Sheet = { readonly layers: readonly SheetLayer[]; readonly wide: Frame; readonly portrait: Frame };
 
 const beside = 0.69;
@@ -41,8 +41,11 @@ const apart = { wide: 4.6, portrait: 2.05 } as const;
 const offing = (part: PartId): Placed[] =>
   (["wide", "portrait"] as const).flatMap((on) => [-1, 0, 1].map((place) => ({ part, on, across: place * apart[on] })));
 
-/** The course from above stands over the work by this much. */
+/** In Courses the course from above stands over the work by this much on a wide screen; on portrait, where the drawing's row is low, beside it. */
 const overWork = 1.9;
+const besideWork = { work: 4.9, plan: -6.9, height: 8.2 } as const;
+const moved = (parts: readonly Placed[], across: number): Placed[] => parts.map((placed) => ({ ...placed, across: (placed.across ?? 0) + across, on: "portrait" }));
+const onWide = (parts: readonly Placed[]): Placed[] => parts.map((placed) => ({ ...placed, on: "wide" }));
 
 export const sheets: Readonly<Record<ChapterId, Sheet>> = {
   "low-water": { layers: [{ fade: "text", parts: sea("low-water") }, { parts: [{ part: "tower" }] }], ...whole },
@@ -52,9 +55,18 @@ export const sheets: Readonly<Record<ChapterId, Sheet>> = {
     portrait: { span: 23, middle: 8.2, axis: centred },
   },
   courses: {
-    layers: [{ fade: "both", parts: sea("courses") }, { parts: [{ part: "base" }, { part: "plan-last", height: solidTop + overWork + planLast.radius }] }],
+    layers: [
+      { fade: "both", parts: [...onWide(sea("courses")), ...moved(sea("courses"), besideWork.work)] },
+      {
+        parts: [
+          ...onWide([{ part: "base" }, { part: "plan-last", height: solidTop + overWork + planLast.radius }]),
+          ...moved([{ part: "base" }], besideWork.work),
+          ...moved([{ part: "plan-last", height: besideWork.height }], besideWork.plan),
+        ],
+      },
+    ],
     wide: { span: 24.5, middle: 11, axis: beside },
-    portrait: { span: 24.5, middle: 11, axis: centred },
+    portrait: { span: 14.8, middle: 6.2, axis: centred, room: 24.4 },
   },
   shaft: {
     layers: [{ fade: "text", parts: sea("shaft") }, { parts: [{ part: "shaft" }] }],
@@ -86,10 +98,10 @@ export const sheets: Readonly<Record<ChapterId, Sheet>> = {
   },
   landfall: {
     layers: [
-      { fade: "offing", parts: [{ part: "offing" }, ...offing("far-streak")] },
-      { parts: [{ part: "stars", scale: 0.2 }, { part: "horizon" }, ...offing("far-tower"), ...offing("far-light")] },
+      { fade: "offing", parts: [{ part: "offing" }, ...offing("far-streak"), { part: "horizon" }] },
+      { parts: [{ part: "stars", scale: 0.2 }, ...offing("far-tower"), ...offing("far-light")] },
     ],
-    wide: { span: 11.4, middle: -1.1, axis: centred },
+    wide: { span: 5.9, middle: 1.65, axis: centred, room: 14.4 },
     portrait: { span: 6.4, middle: 0.9, axis: centred },
   },
   holdfast: {
@@ -97,7 +109,7 @@ export const sheets: Readonly<Record<ChapterId, Sheet>> = {
       { parts: [{ part: "stars" }, beams, { part: "outside", lit: true }, { part: "sea-front", height: 3.7 }] },
       { fade: "calm", parts: [{ part: "sea-lines", height: 3.7 }] },
     ],
-    wide: { span: 82, middle: 15, axis: centred },
+    wide: { span: 58.5, middle: 26.8, axis: centred },
     portrait: { span: 62, middle: 25, axis: centred },
   },
 };
