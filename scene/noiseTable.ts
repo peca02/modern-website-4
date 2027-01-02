@@ -14,9 +14,9 @@ export function bindNoiseTable(gl: WebGLRenderingContext | WebGL2RenderingContex
   for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
   gl.activeTexture(was);
   const told = new WeakSet<WebGLProgram>();
-  const use = gl.useProgram.bind(gl);
+  const takeProgram = gl.useProgram.bind(gl);
   gl.useProgram = (program) => {
-    use(program);
+    takeProgram(program);
     if (!program || told.has(program)) return;
     told.add(program);
     const at = gl.getUniformLocation(program, "uNoiseTable");

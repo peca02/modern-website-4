@@ -198,12 +198,12 @@ export function PhoneTest() {
           <button type="button" className={button} onClick={() => void navigator.clipboard.writeText(table)}>
             Kopiraj tabelu
           </button>
-          <a className={button} href="/?tier=low&noise=table&aa=0&try=1&dpr=2">
+          <button type="button" className={button} onClick={() => window.location.assign("/?tier=low&noise=table&aa=0&try=1&dpr=2")}>
             Isprobaj predlog
-          </a>
-          <a className={button} href="/">
+          </button>
+          <button type="button" className={button} onClick={() => window.location.assign("/")}>
             Sajt kao sada
-          </a>
+          </button>
         </div>
       ) : (
         <p className="type-ui">{awake ? "Ne diraj ekran dok ne piše „Gotovo“." : "Na svakih petnaestak sekundi dodirni ovu tablu, da se ekran ne ugasi."}</p>
