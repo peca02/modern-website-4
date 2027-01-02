@@ -627,6 +627,7 @@ DOM, CSS and fonts
 - The guard against single black frames goes in whether or not it proves to be the cure (phase 7b, step 2; scene/Post.tsx).
 - Phase 7b's plan (step 1): the heavy storm over the milder, the low last frame over one at the light's height; the spray is judged in real frames once it is built and corrected if it does not please (docs/ART_DIRECTION.md, Signature moments 7).
 - The two other towers are visible from the moment they enter the frame, not faded in on the way, and all three must not seem to float: the owner's corrections after seeing step 3b on the site; on the way out this was met (moved farther off, a horizon line in Landfall) and accepted ("looks great").
+- A phone on its side (screens under 560 px) keeps the live scene, its text scrolling over it; the still frames are for reduced motion alone (phase 12's plan; PROMPT.md §3.4; docs/ART_DIRECTION.md, Variants).
 
 ## Decisions made without asking
 Each in one line: what, and where it lives (docs/ART_DIRECTION.md sections named without the file).

@@ -81,7 +81,7 @@ Verified with the rest of the stack (exact versions in CLAUDE.md):
 - Typography classes: `type-display`, `type-title`, `type-body`, `type-log`, `type-reading`, `type-ui` (roles in docs/ART_DIRECTION.md, Typography).
 - Quality tiers: four (what each loses: docs/ART_DIRECTION.md, Variants).
 - Colours: lib/palette.ts is the single source of the hex values; app/globals.css (@theme) holds the same values, and scripts/check-palette.mjs, run together with lint, fails when they differ. The palette table in docs/ART_DIRECTION.md is the spec both follow.
-- Screens shorter than 560 px get the reduced-motion variant (still frames, no pins), because a chapter's text does not fit one such screen.
+- Screens shorter than 560 px (a phone on its side) get no pins, because a chapter's text does not fit one such screen: the text scrolls with the page and the live scene follows the scroll. The still frames are for reduced motion alone (the owner, phase 12's plan).
 - Footer credit: "Designed by" with a placeholder for the owner's name, replaced by the owner at the end of the project.
 - Fallback drawings: the tower's parts are drawn once in a shared SVG library (`<defs>`) in the HTML, and each chapter's drawing references them with `<use>`, so the HTML stays light without JavaScript.
 
